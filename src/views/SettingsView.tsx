@@ -14,6 +14,7 @@ import {
   RotateCcw,
   Settings2,
   ShieldAlert,
+  Terminal,
   UserRound,
 } from "lucide-react";
 import { motion } from "motion/react";
@@ -89,11 +90,12 @@ export function SettingsView() {
             {t("common.change")}
           </Button>
         </Row>
-        <Row icon={QrCode} title={t("settings.steam")}>
+        <Row icon={Download} title={t("settings.steam")}>
           <Segmented<SteamLogin>
             value={settings.steamLogin}
             onChange={(v) => void saveSettings({ steamLogin: v })}
             options={[
+              { value: "steam-console", label: t("depots.console"), icon: Terminal },
               { value: "qr", label: t("depots.qr"), icon: QrCode },
               { value: "username", label: t("depots.username"), icon: UserRound },
             ]}

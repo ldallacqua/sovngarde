@@ -120,7 +120,7 @@ enum IniAction {
 #[derive(Subcommand)]
 enum ConfigAction {
     Show,
-    /// Keys: workspace-root, game-path, steam-login, steam-username, graphics-preset, display-width,
+    /// Keys: workspace-root, game-path, steam-login (steam-console | qr | username), steam-username, graphics-preset, display-width,
     /// display-height, window-mode, allow-adult-content, language
     Set {
         key: String,

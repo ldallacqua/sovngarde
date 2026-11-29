@@ -18,9 +18,10 @@ use sovngarde_core::pipeline::{self, RunOptions};
 use sovngarde_core::settings::{self, Settings};
 use sovngarde_core::snapshot::{self, VerifyReport};
 use sovngarde_core::status::{self, StatusReport};
+use sovngarde_core::steam_console::{self, ConsoleStatus};
 use sovngarde_core::tweaks::{self, TweakState};
 use sovngarde_core::workspace::Layout;
-use sovngarde_core::{constants, context, launch, mo2};
+use sovngarde_core::{constants, context, launch, mo2, steam};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
@@ -228,12 +229,19 @@ fn open_steam(app: AppHandle, action: String) -> CommandResult<()> {
         "install" => format!("steam://install/{id}"),
         "run" => format!("steam://rungameid/{id}"),
         "validate" => format!("steam://validate/{id}"),
+        "console" => steam_console::CONSOLE_URL.to_string(),
         "store" => format!("https://store.steampowered.com/app/{id}/"),
         "anniversary-store" => format!("https://store.steampowered.com/app/{}/", constants::SKYRIM_AE_UPGRADE_APP_ID),
         "download-steam" => "https://store.steampowered.com/about/".to_string(),
         other => return Err(format!("Unknown Steam action '{other}'")),
     };
     app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+}
+
+/// Where each 1.5.97 depot stands in the Steam client's console download.
+#[tauri::command]
+async fn steam_console_status() -> CommandResult<ConsoleStatus> {
+    blocking(|| Ok(steam_console::status(steam::steam_root().as_deref()))).await
 }
 
 /// Open a documentation / account page in the browser (allow-listed hosts only).
@@ -319,6 +327,7 @@ pub fn run() {
             open_mo2,
             open_folder,
             open_steam,
+            steam_console_status,
             open_link,
             screen_resolution,
             bridge_info,

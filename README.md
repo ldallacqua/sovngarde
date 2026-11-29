@@ -20,7 +20,7 @@ Sovngarde walks you through a guided journey, and you can watch every action liv
 | 2 | **Skyrim SE** | Finds the game through Steam (or a folder you pick). Can open Steam to install it. |
 | 3 | **DLCs & AE** | Checks Dawnguard/Hearthfire/Dragonborn and requires the Anniversary Upgrade: all Creation Club content stays in the game. |
 | 4 | **Sovngarde copy** | Copies the game to `C:\Games\Sovngarde\Stock Game`. **Your Steam install is never modified.** |
-| 5 | **1.5.97 depots** | DepotDownloader compares the copy with the official 1.5.97 depots and downloads only what differs. Sign in by scanning a QR code with the Steam app — shown right inside Sovngarde. |
+| 5 | **1.5.97 depots** | Downloads the official 1.5.97 depots through the Steam app you already use — **no sign-in**: paste three commands into the Steam console and Sovngarde does the rest. Alternative: DepotDownloader with a QR sign-in, which downloads only what differs. |
 | 6 | **Replace & verify** | Confirms `SkyrimSE.exe` is 1.5.97, moves leftover mod files to `Quarantine/` (never deleted; Anniversary content stays), seals a BLAKE3 manifest. |
 | 7 | **Mod Organizer 2** | Downloads portable MO2, points it at the Stock Game, creates the `Default` profile with local INIs and saves. |
 | 8 | **SKSE64** | Installs SKSE 2.0.20 — loader into the Stock Game, scripts as an MO2 mod. |
@@ -89,7 +89,7 @@ cargo run -p sovngarde-cli -- setup --from mod-organizer
 ## What Sovngarde will never do
 
 - Modify your Steam installation of Skyrim.
-- Ask for or see your Steam password (DepotDownloader handles sign-in; QR login needs no password at all).
+- Ask for or see your Steam password (the default route needs no sign-in; DepotDownloader handles its own, and QR login needs no password at all).
 - Delete game files — anything removed from the Stock Game goes to `Quarantine/`.
 - Write an INI without backing it up first.
 

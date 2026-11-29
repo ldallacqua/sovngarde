@@ -25,14 +25,20 @@
 - **Anniversary Edition only, with all of its content.** The Anniversary Upgrade is required. Every Creation Club
   file stays in the game copy, and Sovngarde installs **Backported Extended ESL Support (BEES)** so that content
   loads on 1.5.97. Special Edition without the upgrade is not supported for now.
+- **The app repository is public.** Releases and the updater's `latest.json` come from its GitHub Releases.
+- **No Steam sign-in by default.** The 1.5.97 depots download through the Steam client's console, which is
+  already signed in (see `downgrade` in [PIPELINE.md](PIPELINE.md)); DepotDownloader with a QR sign-in stays as
+  the fallback.
+- **Manifest format:** TOML files in the modlist repo, published as one signed JSON file (see "Manifest
+  format" below).
 
 ## Assessment: is a GitHub-hosted manifest a good idea?
 
 Yes — it is how Wabbajack-style tools work, it is free and versioned, and pull requests give us review of list
 changes. It needs five guard rails:
 
-1. **A separate, public modlist repository** (for example `sovngarde-modlist`). The app repo is private, so
-   clients cannot read it; and a separate repo lets the list change without an app release.
+1. **A separate, public modlist repository** (for example `sovngarde-modlist`). The app repo is public too,
+   but a separate repo lets the list change, be reviewed and be released without an app release.
 2. **Clients read tagged releases, never `main`.** A bad push must not break every install. Two channels:
    `stable` and `beta`.
 3. **The manifest is signed** (ed25519 / minisign) and the app refuses unsigned or tampered manifests. The
@@ -89,16 +95,69 @@ changes. It needs five guard rails:
   `wabbajack-cli` (proven downloads, hashing and binary patches, but a separate .NET tool and a less
   integrated experience). The vision above points to our own installer.
 
-## Manifest draft (to refine)
+## Manifest format (decided 2026-11-29)
 
-One JSON file per release, validated by a JSON Schema kept in the modlist repo:
+**Written as TOML, one file per mod; published as one signed JSON file.** Same idea as packwiz (Minecraft
+modpacks), which works well at this scale.
+
+**In the modlist repo (what people edit and review):**
+
+```
+modlist.toml          list name, version, channel, game, minAppVersion, load order, INI tweak ids
+mods/<slug>.toml      one file per mod: source, install method, FOMOD choices, priority, why it is in the list
+files/                files we author (INIs, configs, our own patches), installed as-is
+```
+
+```toml
+# mods/example-mod.toml (example values)
+name = "Example Mod"
+why = "One line on why it is in the list."
+priority = 120
+
+[source]
+nexus = { mod = 12345, file = 67890 }
+# Filled in by `sovngarde modlist build`, never by hand:
+size = 104857600
+blake3 = "…"
+
+[install]
+kind = "fomod"   # "plain" | "fomod" | "paths"
+
+[[install.choices]]
+step = "Main"
+group = "Resolution"
+select = ["2K"]
+```
+
+**What the app downloads (one file per release):** `manifest.json`, written by a `sovngarde modlist build`
+command from the TOML files. The command checks every mod against Nexus, fills in sizes and hashes, sorts keys
+into one canonical form and signs the result (`manifest.json.minisig`). Our `files/` ship as a release asset
+(`files.zip`), and the manifest lists each file's hash.
+
+**Why this split:**
+
+- **TOML for writing:** it takes comments (why a mod is there, why this FOMOD choice) and has no indentation
+  traps, unlike YAML. One file per mod means small, readable diffs in pull requests. Rust reads it with the
+  `toml` crate, and editors validate it with the same JSON Schema (Taplo / Even Better TOML).
+- **JSON for shipping:** one file to download, check and sign, in one canonical form; `serde_json` parses it
+  fast; any tool or AI can read it.
+- **One schema, no drift:** the Rust types in `crates/core/src/manifest.rs` are the source of truth;
+  `schemars` generates `manifest.schema.json` from them for the build command, editors and CI.
+- **Size is not a problem:** the manifest only *references* mods (Nexus ids + size + hash), never contains
+  them; roughly 1 KB per mod, so a 1,000-mod list is about 1 MB (much less gzipped). The mod files come from
+  Nexus with each user's account.
+
+Fields of the published JSON:
 
 - `schema`, `version`, `channel`, `game` (`skyrimse`, `1.5.97`, `edition: anniversary`), `minAppVersion`
-- `mods[]`: `id`, `name`, `source` (`nexus { modId, fileId }` or `url` or `bundled`), `size`, `hash`,
+- `mods[]`: `id`, `name`, `source` (`nexus { modId, fileId }` or `url` or `bundled`), `size`, `blake3`,
   `install` (`plain` | `fomod { choices }` | `paths`), `priority`, `optional`
 - `plugins[]`: load order, enabled flag
 - `ini`: tweak ids from `data/ini-tweaks.json` plus raw overrides
 - `files[]`: our own config files, with target path and hash
+
+FOMOD choices are recorded by the step, group and option names of `ModuleConfig.xml`. If an author renames
+them in a new file version, the build command fails and the list has to be re-pinned.
 
 Install state is recorded locally in a lockfile (for example `Sovngarde/modlist.lock.json`), so an update is a
 diff between the lockfile and the new manifest: added, removed and changed mods.
@@ -107,12 +166,12 @@ diff between the lockfile and the new manifest: added, removed and changed mods.
 
 0. ~~**UI first:** replace the activity panel with per-stage live feedback~~ — done 2026-11-29 (see "Live
    feedback" in [DESIGN.md](DESIGN.md)).
-1. **Open decisions:** make the app repo public or publish releases from a public repo; JSON manifest + JSON
-   Schema.
+1. ~~**Open decisions:** public repo; manifest format~~ — decided 2026-11-29 (see "Decisions" and "Manifest
+   format").
 2. ~~**Anniversary-only** changes above (without BEES until the downloader exists)~~ — done 2026-11-29; the
    "Still to do" items above remain.
-3. **Manifest in core:** `crates/core/src/manifest.rs` with parsing, schema version check, signature
-   verification and tests.
+3. **Manifest in core:** `crates/core/src/manifest.rs` with the types (+ `schemars` schema), TOML loading,
+   `sovngarde modlist build` (TOML → canonical JSON), schema version check, signature verification and tests.
 4. **Modlist repo skeleton** with BEES plus 2–4 small mods that exercise the flow (at least one FOMOD).
 5. **Downloader:** Nexus Premium download links, resumable downloads into `downloads/`, hash check.
 6. **Installer:** extract archives, run FOMOD (`ModuleConfig.xml`) with the recorded choices into an MO2 mod

@@ -47,7 +47,8 @@ On deep Windows paths set `CARGO_TARGET_DIR` to a short folder if linking fails.
 2. **The Stock Game stays vanilla 1.5.97** (plus the SKSE loader). Mods go through MO2. Never write mods into it.
 3. **Nothing is deleted from the Stock Game** — non-vanilla files are moved to `Quarantine/` with a reason.
 4. **Every INI write is backed up first** (`tweaks.rs` handles this — use it, don't write INIs directly).
-5. **No credentials in Sovngarde.** Steam sign-in happens inside DepotDownloader (QR or its own console).
+5. **No credentials in Sovngarde.** The default depot route uses the Steam client's console (no sign-in);
+   the DepotDownloader routes sign in inside DepotDownloader (QR or its own console).
    The Nexus key is typed by the user and stored in Windows Credential Manager, never in files or logs.
 6. **Steps are idempotent.** A re-run must detect finished work and report `Skipped`.
 7. **Frontend ↔ backend types are mirrored by hand.** Changing a serialized Rust type means updating

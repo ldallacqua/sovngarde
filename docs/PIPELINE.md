@@ -36,23 +36,45 @@ Logs how many non-vanilla files the seal step will quarantine.
 
 ## downgrade
 
+Pinned depot manifests (`constants.rs`):
+
+| Depot | Content | Manifest |
+|-------|---------|----------|
+| 489831 | Game data (BSAs) | 7848722008564294070 |
+| 489832 | Masters, launcher, INIs | 8702665189575304780 |
+| 489833 | `SkyrimSE.exe` | 2289561010626853674 |
+
+Two routes, picked in the stage (setting `steamLogin`):
+
+### Steam console (default, `steam-console`) — no sign-in
+
+`steam_console.rs`. The Steam client is already signed in and owns the game, so its console command
+`download_depot 489830 <depot> <manifest>` can fetch the old manifests.
+
+1. Opens the console (`steam.exe steam://open/console`) and logs the three commands. Steam cannot run a console
+   command from outside, so the user pastes them (the stage shows each with a Copy button).
+2. Polls every second: Steam's `logs/console_log.txt` (`Downloading depot … (N MB)`, `Depot download complete
+   : "…\depot_<id>" (N files, manifest <id>)`, `Depot download failed : <reason>`) and the download folder
+   `<Steam>/steamapps/content/app_489830/depot_<id>`. Progress is the folder size against the announced size.
+   A completion with another manifest id fails the step (Steam sent another build). Without any log line, a
+   folder that stops changing for 2 minutes counts as finished.
+3. When all three are done, moves the files into the Stock Game (rename on the same drive, copy + remove across
+   drives) and removes the emptied download folders.
+
+Trade-offs: whole depots (several GB), no resume, and Valve can refuse old manifests. The stage's
+`steam_console_status` command drives the per-depot rows; a failure points to the QR route.
+
+### DepotDownloader (`qr` or `username`)
+
 1. Downloads DepotDownloader (GitHub release) into `Tools/`.
-2. For each pinned depot manifest (`constants.rs`):
-
-   | Depot | Content | Manifest |
-   |-------|---------|----------|
-   | 489831 | Game executable & data | 7848722008564294070 |
-   | 489832 | Launcher / shared | 8702665189575304780 |
-   | 489833 | English audio & strings | 2289561010626853674 |
-
-   runs `DepotDownloader -app 489830 -depot <id> -manifest <id> -dir "Stock Game" -validate -os windows`
+2. Runs `DepotDownloader -app 489830 -depot <id> -manifest <id> -dir "Stock Game" -validate -os windows`
    (plus `-qr` for QR sign-in, or `-username <name>`).
    `-validate` hashes the existing files and downloads only differing chunks.
-3. **Sign-in.** QR (default): output is captured, the console QR is parsed and streamed as `steamQr`
+3. **Sign-in.** QR: output is captured, the console QR is parsed and streamed as `steamQr`
    events; the user scans it with the Steam mobile app. Username: a console window opens and the user types
    the password and Steam Guard code into DepotDownloader directly. Sovngarde never sees credentials.
-4. Re-inspects the copy and reports the resulting version.
 
+Both routes end by re-inspecting the copy: the step fails unless `SkyrimSE.exe` now reports 1.5.97.
 Skipped when the Stock Game is already 1.5.97.
 
 ## seal

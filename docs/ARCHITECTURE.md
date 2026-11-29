@@ -80,7 +80,10 @@ Settings live in `%APPDATA%\Sovngarde\settings.json` (`SOVNGARDE_CONFIG_DIR` ove
 ## Why these choices
 
 - **Tauri + Rust**: small binary, instant startup, native file/process work without a Node runtime.
-- **Copy first, then DepotDownloader `-validate` into the copy**: only changed chunks are downloaded
-  (a few hundred MB instead of ~15 GB) and the Steam install is never at risk.
+- **Copy first, then replace the changed files in the copy**: the Steam install is never at risk.
+- **Steam console by default, DepotDownloader as the fallback**: asking for a Steam sign-in puts people off, and
+  the Steam client is already signed in. Its `download_depot` command needs no sign-in but downloads whole
+  depots and cannot be started from outside (the user pastes the commands). DepotDownloader `-validate`
+  downloads only changed chunks (a few hundred MB instead of several GB) but needs a QR or password sign-in.
 - **Hand-written MCP server**: newline-delimited JSON-RPC over stdio is small; no SDK dependency to track.
 - **Tweak catalog as JSON**: adding a tweak is a data change that an AI can make safely.

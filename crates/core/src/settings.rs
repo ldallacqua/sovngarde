@@ -19,7 +19,8 @@ pub struct Settings {
     pub workspace_root: PathBuf,
     /// Use this Skyrim folder instead of auto-detecting the Steam install.
     pub game_path_override: Option<PathBuf>,
-    /// How DepotDownloader signs in to Steam.
+    /// How the 1.5.97 depots are downloaded: the Steam app's console (no sign-in) or
+    /// DepotDownloader with a QR or username sign-in.
     pub steam_login: SteamLogin,
     /// Only used with [`SteamLogin::Username`]. The password is typed by the user
     /// directly into DepotDownloader's console — Sovngarde never sees it.
@@ -43,7 +44,7 @@ impl Default for Settings {
         Self {
             workspace_root: default_workspace_root(),
             game_path_override: None,
-            steam_login: SteamLogin::Qr,
+            steam_login: SteamLogin::SteamConsole,
             steam_username: None,
             graphics_preset: GraphicsPreset::High,
             display: DisplaySettings::default(),
@@ -57,8 +58,11 @@ impl Default for Settings {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "kebab-case")]
 pub enum SteamLogin {
-    /// Scan a QR code with the Steam mobile app. No password involved.
+    /// The Steam client's console (`download_depot`): it is already signed in, so there
+    /// is no sign-in at all. See `steam_console.rs`.
     #[default]
+    SteamConsole,
+    /// DepotDownloader; scan a QR code with the Steam mobile app. No password involved.
     Qr,
     /// Username + password + Steam Guard, typed into DepotDownloader's console.
     Username,
@@ -181,9 +185,12 @@ pub fn apply_key(settings: &mut Settings, key: &str, value: &str) -> Result<()> 
         "game-path" => settings.game_path_override = optional(value).map(PathBuf::from),
         "steam-login" => {
             settings.steam_login = match value {
+                "steam-console" => SteamLogin::SteamConsole,
                 "qr" => SteamLogin::Qr,
                 "username" => SteamLogin::Username,
-                other => return Err(Error::Other(format!("unknown steam-login '{other}' (qr | username)"))),
+                other => {
+                    return Err(Error::Other(format!("unknown steam-login '{other}' (steam-console | qr | username)")));
+                }
             }
         }
         "steam-username" => settings.steam_username = optional(value),

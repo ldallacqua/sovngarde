@@ -48,6 +48,7 @@ pub mod skse;
 pub mod snapshot;
 pub mod status;
 pub mod steam;
+pub mod steam_console;
 pub mod tweaks;
 pub mod workspace;
 

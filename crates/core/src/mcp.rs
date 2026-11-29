@@ -29,9 +29,10 @@ const INSTRUCTIONS: &str = "Sovngarde manages a Skyrim Special Edition 1.5.97 in
 instance. Start with get_status (or get_ai_context for a readable briefing). The Stock Game folder must stay vanilla: \
 change the game through MO2 mods and the profile INIs (Skyrim.ini, SkyrimPrefs.ini, SkyrimCustom.ini). Prefer the \
 curated tweaks (list_tweaks / set_tweaks) over raw INI edits. Every INI write is backed up automatically. Respect the \
-player's preferences in settings (allowAdultContent, graphicsPreset, display). The 'downgrade' step needs the USER to \
-sign in to Steam: prefer asking them to run it from the Sovngarde desktop app (it shows the QR code); from here it \
-opens a console window on their desktop. Never ask the user for passwords or API keys.";
+player's preferences in settings (allowAdultContent, graphicsPreset, display). The 'downgrade' step needs the USER: by \
+default they paste three download_depot commands into the Steam console (no sign-in; the commands are in the step \
+log), or they sign in to Steam for DepotDownloader. Prefer asking them to run it from the Sovngarde desktop app, \
+which shows the commands or the QR code. Never ask the user for passwords or API keys.";
 
 pub fn serve(workspace: Option<PathBuf>) -> Result<()> {
     let stdin = std::io::stdin();
@@ -164,8 +165,9 @@ fn tool_definitions() -> Vec<Value> {
         ),
         tool(
             "run_setup_steps",
-            "Run pipeline steps in order and return their log. 'downgrade' needs the user to sign in to Steam in a \
-             console window that opens on their desktop — prefer asking them to use the desktop app for it.",
+            "Run pipeline steps in order and return their log. 'downgrade' waits for the user: they paste commands \
+             into the Steam console (or sign in to Steam for DepotDownloader) — prefer asking them to use the desktop \
+             app for it.",
             json!({ "steps": { "type": "array", "items": { "type": "string", "enum": steps } } }),
             &["steps"],
         ),

@@ -17,10 +17,11 @@ use crate::download::human_bytes;
 use crate::events::{Reporter, StepContext, StepId, StepStatus};
 use crate::game::{self, Edition, GameInstall, GameStore};
 use crate::mo2;
-use crate::settings::Settings;
+use crate::settings::{Settings, SteamLogin};
 use crate::skse;
 use crate::snapshot;
 use crate::steam;
+use crate::steam_console;
 use crate::tweaks;
 use crate::workspace::{Layout, WorkspaceState, is_within};
 use crate::{Error, Result};
@@ -253,15 +254,31 @@ fn step_downgrade(settings: &Settings, layout: &Layout, options: &RunOptions, ct
     }
     let current = stock.version.map(|v| v.to_string()).unwrap_or_else(|| "unknown".into());
     ctx.info(format!("Stock Game is {current}; fetching the {TARGET_GAME_VERSION} depots from Steam"));
-    for depot in DOWNGRADE_DEPOTS {
-        ctx.info(format!("Depot {} · manifest {} — {}", depot.depot_id, depot.manifest_id, depot.description));
+    let console = settings.steam_login == SteamLogin::SteamConsole;
+    if console {
+        let root = steam::steam_root().ok_or_else(|| {
+            Error::Precondition(
+                "Steam was not found. Install Steam and sign in, or pick \"Sign in with QR\" in this stage.".into(),
+            )
+        })?;
+        steam_console::run(ctx, layout, &root)?;
+    } else {
+        for depot in DOWNGRADE_DEPOTS {
+            ctx.info(format!("Depot {} · manifest {} — {}", depot.depot_id, depot.manifest_id, depot.description));
+        }
+        let exe = downgrade::ensure_depotdownloader(ctx, layout)?;
+        downgrade::run(ctx, layout, settings, &exe, options.login_surface)?;
     }
-    let exe = downgrade::ensure_depotdownloader(ctx, layout)?;
-    downgrade::run(ctx, layout, settings, &exe, options.login_surface)?;
     let after = stock_install(layout).and_then(|s| s.version);
     if after != Some(TARGET_GAME_VERSION) {
+        let hint = if console {
+            " Steam may have sent the current build instead of the old one; pick \"Sign in with QR\" in this stage and \
+             run it again."
+        } else {
+            ""
+        };
         return Err(Error::Other(format!(
-            "After DepotDownloader the game reports version {}, expected {TARGET_GAME_VERSION}.",
+            "After the download the game reports version {}, expected {TARGET_GAME_VERSION}.{hint}",
             after.map(|v| v.to_string()).unwrap_or_else(|| "unknown".into())
         )));
     }

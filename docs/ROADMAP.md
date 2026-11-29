@@ -3,7 +3,8 @@
 ## Now (0.1)
 
 - Guided, live journey from Steam install to a playable 1.5.97 + MO2 + SKSE setup.
-- QR Steam sign-in inside the app; delta depot download into the copy.
+- Depot download without sign-in through the Steam console (default); QR sign-in with DepotDownloader as the
+  delta fallback.
 - Sealed BLAKE3 manifest, quarantine instead of delete.
 - INI Studio with curated tweaks; Nexus API key in Credential Manager.
 - MCP server + `AI_CONTEXT.md`; bilingual UI.

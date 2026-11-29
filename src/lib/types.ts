@@ -39,7 +39,7 @@ export interface RunFinished {
   error: string | null;
 }
 
-export type SteamLogin = "qr" | "username";
+export type SteamLogin = "steam-console" | "qr" | "username";
 export type GraphicsPreset = "Low" | "Medium" | "High" | "Ultra";
 export type WindowMode = "fullscreen" | "borderless" | "windowed";
 export type Language = "en-US" | "pt-BR";
@@ -184,6 +184,35 @@ export interface BridgeInfo {
 }
 
 export type FolderId = "workspace" | "stock" | "mo2" | "profile" | "downloads" | "quarantine" | "backups" | "source";
-export type SteamAction = "install" | "run" | "validate" | "store" | "anniversary-store" | "download-steam";
+export type SteamAction =
+  | "install"
+  | "run"
+  | "validate"
+  | "console"
+  | "store"
+  | "anniversary-store"
+  | "download-steam";
+
+/** One 1.5.97 depot downloaded through the Steam console (crates/core/src/steam_console.rs). */
+export type ConsoleDepotState = "waiting" | "downloading" | "ready" | "failed";
+
+export interface ConsoleDepot {
+  depotId: number;
+  manifestId: string;
+  description: string;
+  command: string;
+  state: ConsoleDepotState;
+  bytes: number;
+  totalBytes: number | null;
+  files: number | null;
+  message: string | null;
+  confirmed: boolean;
+}
+
+export interface ConsoleStatus {
+  steamFound: boolean;
+  logFound: boolean;
+  depots: ConsoleDepot[];
+}
 export const PROFILE_INIS = ["Skyrim.ini", "SkyrimPrefs.ini", "SkyrimCustom.ini"] as const;
 export type ProfileIni = (typeof PROFILE_INIS)[number];

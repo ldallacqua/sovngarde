@@ -8,6 +8,7 @@ import prefsIni from "../../crates/core/data/templates/SkyrimPrefs.ini?raw";
 import tweakCatalog from "../../crates/core/data/ini-tweaks.json";
 import type { Backend } from "./backend";
 import type {
+  ConsoleDepot,
   GameInstall,
   LogLevel,
   ModEntry,
@@ -87,7 +88,7 @@ export function createMockBackend(): Backend {
   let settings: Settings = stored ?? {
     workspaceRoot: "C:\\Games\\Sovngarde",
     gamePathOverride: null,
-    steamLogin: "qr",
+    steamLogin: "steam-console",
     steamUsername: null,
     graphicsPreset: "High",
     display: { width: null, height: null, mode: "borderless" },
@@ -95,6 +96,22 @@ export function createMockBackend(): Backend {
     language: null,
     nexus: null,
   };
+
+  // Steam console route: depots the simulated Steam client "downloads".
+  const consoleDepots: ConsoleDepot[] = [
+    { depotId: 489831, manifestId: "7848722008564294070", description: "Skyrim Special Edition - disk content (BSAs)", size: 9.6 * GB },
+    { depotId: 489832, manifestId: "8702665189575304780", description: "Skyrim Special Edition - core (masters, launcher, INIs)", size: 1.4 * GB },
+    { depotId: 489833, manifestId: "2289561010626853674", description: "Skyrim Special Edition - executable (SkyrimSE.exe)", size: 23 * 1024 ** 2 },
+  ].map(({ size, ...d }) => ({
+    ...d,
+    command: `download_depot 489830 ${d.depotId} ${d.manifestId}`,
+    state: "waiting" as const,
+    bytes: 0,
+    totalBytes: size,
+    files: null,
+    message: null,
+    confirmed: false,
+  }));
 
   // `?edition=special` previews a Special Edition without the Anniversary Upgrade.
   const special = new URLSearchParams(window.location.search).get("edition") === "special";
@@ -218,9 +235,44 @@ export function createMockBackend(): Backend {
         return { status: "done", message: "Stock Game created — 1214 copied, 0 already present" };
       case "downgrade": {
         log(step, "info", "Stock Game is 1.6.1170.0; fetching the 1.5.97.0 depots from Steam");
-        log(step, "info", "Depot 489831 · manifest 7848722008564294070 — Game executable & data");
-        log(step, "info", "Depot 489832 · manifest 8702665189575304780 — Shared content");
-        log(step, "info", "Depot 489833 · manifest 2289561010626853674 — English audio & strings");
+        if (settings.steamLogin === "steam-console") {
+          log(step, "info", "Downloading through the Steam app — no sign-in needed");
+          log(step, "info", "Opened the Steam console");
+          log(step, "info", "Paste each command into the Steam console (Ctrl+V, then Enter), one at a time:");
+          for (const d of consoleDepots) log(step, "info", d.command);
+          const total = consoleDepots.reduce((n, d) => n + (d.totalBytes ?? 0), 0);
+          let before = 0;
+          for (const [i, d] of consoleDepots.entries()) {
+            progress(step, i === 0 ? null : before / total, i === 0 ? "Waiting for the Steam console — paste the first command" : `${i} of 3 depots ready — paste the next command`);
+            for (let w = 0; w < 18; w++) {
+              guard();
+              await sleep(100);
+            }
+            const size = d.totalBytes ?? 0;
+            d.state = "downloading";
+            d.confirmed = true;
+            log(step, "info", `Steam is downloading depot ${d.depotId} (${(size / GB).toFixed(1)} GB)`);
+            await animate(step, i === 2 ? 900 : 3600, (f) => {
+              d.bytes = Math.round(f * size);
+              return `Steam is downloading depot ${d.depotId} — ${(d.bytes / GB).toFixed(1)} GB / ${(size / GB).toFixed(1)} GB`;
+            });
+            d.state = "ready";
+            d.files = i === 2 ? 1 : 17 + i * 4;
+            log(step, "success", `Depot ${d.depotId} downloaded (${d.files} files, ${(size / GB).toFixed(1)} GB)`);
+            before += size;
+          }
+          progress(step, null, "Moving the 1.5.97 files into the Stock Game");
+          await sleep(700);
+          for (const d of consoleDepots) {
+            log(step, "success", `Depot ${d.depotId}: ${d.files} files moved into the Stock Game`);
+            Object.assign(d, { state: "waiting", bytes: 0, files: null, confirmed: false });
+          }
+          state.stock = { ...state.stock!, version: "1.5.97.0", isTargetVersion: true };
+          return { status: "done", message: "Game files replaced with 1.5.97.0 (was 1.6.1170.0)" };
+        }
+        log(step, "info", "Depot 489831 · manifest 7848722008564294070 — Skyrim Special Edition - disk content (BSAs)");
+        log(step, "info", "Depot 489832 · manifest 8702665189575304780 — Skyrim Special Edition - core (masters, launcher, INIs)");
+        log(step, "info", "Depot 489833 · manifest 2289561010626853674 — Skyrim Special Edition - executable (SkyrimSE.exe)");
         await sleep(500);
         log(step, "success", "DepotDownloader 3.4.0 ready");
         if (settings.steamLogin === "qr") {
@@ -392,6 +444,7 @@ export function createMockBackend(): Backend {
     openMo2: async () => {},
     openFolder: async () => {},
     openSteam: async () => {},
+    steamConsoleStatus: async () => ({ steamFound: true, logFound: true, depots: consoleDepots.map((d) => ({ ...d })) }),
     openLink: async (url) => {
       window.open(url, "_blank", "noopener");
     },

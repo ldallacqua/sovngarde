@@ -43,7 +43,8 @@ command and JSON for the installed executable.
 - The Stock Game stays vanilla; change the game through MO2 mods and the profile INIs.
 - Prefer curated tweaks over raw INI edits; every INI write is backed up.
 - Respect the player's settings (`allowAdultContent`, `graphicsPreset`, `display`).
-- The `downgrade` step needs the user to sign in to Steam — ask them to run it from the desktop app.
+- The `downgrade` step needs the user: they paste three commands into the Steam console (no sign-in), or sign
+  in to Steam for DepotDownloader — ask them to run it from the desktop app.
 - Never ask the user for passwords or API keys.
 
 ## Context file
