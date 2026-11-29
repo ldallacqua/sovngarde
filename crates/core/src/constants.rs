@@ -1,0 +1,80 @@
+//! Pinned versions, Steam depot manifests, download locations and folder names.
+//!
+//! Everything that might need a bump when the modding ecosystem moves lives here,
+//! so a human or an AI agent can update it in one place.
+
+use crate::game::GameVersion;
+
+pub const APP_NAME: &str = "Sovngarde";
+pub const USER_AGENT: &str = concat!("Sovngarde/", env!("CARGO_PKG_VERSION"));
+
+/// Steam app id of The Elder Scrolls V: Skyrim Special Edition.
+pub const SKYRIM_SE_APP_ID: u32 = 489_830;
+
+/// The game version every Sovngarde workspace targets.
+pub const TARGET_GAME_VERSION: GameVersion = GameVersion::new(1, 5, 97, 0);
+
+/// A Steam depot pinned to a specific manifest.
+#[derive(Debug, Clone, Copy, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DepotPin {
+    pub depot_id: u32,
+    pub manifest_id: u64,
+    pub description: &'static str,
+}
+
+/// Depot manifests that make up Skyrim SE 1.5.97 (released 2019-11-21).
+///
+/// Sources: the community "Skyrim Manifest List (SSE/AE)" on Nexus Mods and SteamDB
+/// depot history. The exe depot manifest yields a `SkyrimSE.exe` of 34,769,792 bytes.
+pub const DOWNGRADE_DEPOTS: [DepotPin; 3] = [
+    DepotPin {
+        depot_id: 489_831,
+        manifest_id: 7_848_722_008_564_294_070,
+        description: "Skyrim Special Edition - disk content (BSAs)",
+    },
+    DepotPin {
+        depot_id: 489_832,
+        manifest_id: 8_702_665_189_575_304_780,
+        description: "Skyrim Special Edition - core (masters, launcher, INIs)",
+    },
+    DepotPin {
+        depot_id: 489_833,
+        manifest_id: 2_289_561_010_626_853_674,
+        description: "Skyrim Special Edition - executable (SkyrimSE.exe)",
+    },
+];
+
+/// Expected size of the 1.5.97 `SkyrimSE.exe`, used as a cheap sanity check.
+pub const SKYRIM_SE_1597_EXE_SIZE: u64 = 34_769_792;
+
+// --- Tools -------------------------------------------------------------------------------
+
+pub const DEPOTDOWNLOADER_REPO: &str = "SteamRE/DepotDownloader";
+pub const DEPOTDOWNLOADER_ASSET: &str = "DepotDownloader-windows-x64.zip";
+
+pub const MO2_REPO: &str = "ModOrganizer2/modorganizer";
+/// Used when the GitHub API is unreachable (rate limit, offline mirror, ...).
+pub const MO2_FALLBACK_VERSION: &str = "2.5.2";
+
+/// SKSE64 build for runtime 1.5.97. This version will never change.
+pub const SKSE_VERSION: &str = "2.0.20";
+pub const SKSE_ARCHIVE: &str = "skse64_2_00_20.7z";
+pub const SKSE_URL: &str = "https://skse.silverlock.org/beta/skse64_2_00_20.7z";
+/// Name of the MO2 mod that holds SKSE's Papyrus scripts.
+pub const SKSE_SCRIPTS_MOD: &str = "SKSE64 Scripts";
+
+// --- Workspace layout --------------------------------------------------------------------
+
+pub const STOCK_GAME_DIR: &str = "Stock Game";
+pub const MO2_DIR: &str = "MO2";
+pub const TOOLS_DIR: &str = "Tools";
+pub const DOWNLOADS_DIR: &str = "Downloads";
+pub const QUARANTINE_DIR: &str = "Quarantine";
+pub const BACKUPS_DIR: &str = "Backups";
+pub const STATE_DIR: &str = ".sovngarde";
+pub const STATE_FILE: &str = "sovngarde.json";
+pub const AI_CONTEXT_FILE: &str = "AI_CONTEXT.md";
+pub const MO2_PROFILE: &str = "Default";
+/// Title of the MO2 executable entry used by the Play button.
+pub const MO2_SKSE_EXECUTABLE: &str = "SKSE";

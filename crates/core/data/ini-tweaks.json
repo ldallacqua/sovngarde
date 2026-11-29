@@ -1,0 +1,165 @@
+{
+  "_comment": "Curated INI tweaks for Skyrim SE 1.5.97. Each setting has an 'on' value and an optional 'off' value; when 'off' is null, disabling restores the value from the base template (game preset INI) or removes the key. Keep tweaks safe: no uGridsToLoad, no physics-breaking VSync changes. Files: Skyrim.ini, SkyrimPrefs.ini, SkyrimCustom.ini (all in the MO2 profile).",
+  "tweaks": [
+    {
+      "id": "mouse-acceleration-off",
+      "title": "Disable mouse acceleration",
+      "description": "Raw, consistent mouse movement for camera and menus.",
+      "category": "controls",
+      "defaultEnabled": true,
+      "settings": [
+        { "file": "SkyrimPrefs.ini", "section": "Controls", "key": "bMouseAcceleration", "on": "0", "off": "1" }
+      ]
+    },
+    {
+      "id": "skip-intro-logo",
+      "title": "Skip the Bethesda intro logo",
+      "description": "Go straight to the main menu when the game starts.",
+      "category": "interface",
+      "defaultEnabled": true,
+      "settings": [
+        { "file": "Skyrim.ini", "section": "General", "key": "sIntroSequence", "on": "", "off": null }
+      ]
+    },
+    {
+      "id": "always-active",
+      "title": "Keep running when alt-tabbed",
+      "description": "The game keeps running in the background, so you can tab out to your AI assistant or a guide without the game freezing.",
+      "category": "interface",
+      "defaultEnabled": true,
+      "settings": [
+        { "file": "Skyrim.ini", "section": "General", "key": "bAlwaysActive", "on": "1", "off": "0" }
+      ]
+    },
+    {
+      "id": "archive-invalidation",
+      "title": "Loose files override archives",
+      "description": "Classic archive invalidation so loose mod files always win over BSA contents.",
+      "category": "modding",
+      "defaultEnabled": true,
+      "settings": [
+        { "file": "Skyrim.ini", "section": "Archive", "key": "bInvalidateOlderFiles", "on": "1", "off": "0" },
+        { "file": "Skyrim.ini", "section": "Archive", "key": "sResourceDataDirsFinal", "on": "", "off": "STRINGS\\" }
+      ]
+    },
+    {
+      "id": "enable-file-selection",
+      "title": "Enable plugin file selection",
+      "description": "Required by the vanilla launcher and some tools to respect your plugin list.",
+      "category": "modding",
+      "defaultEnabled": true,
+      "settings": [
+        { "file": "SkyrimPrefs.ini", "section": "Launcher", "key": "bEnableFileSelection", "on": "1", "off": "0" }
+      ]
+    },
+    {
+      "id": "subtitles",
+      "title": "Subtitles",
+      "description": "Show subtitles for dialogue and general NPC chatter.",
+      "category": "interface",
+      "defaultEnabled": true,
+      "settings": [
+        { "file": "SkyrimPrefs.ini", "section": "Interface", "key": "bDialogueSubtitles", "on": "1", "off": "0" },
+        { "file": "SkyrimPrefs.ini", "section": "Interface", "key": "bGeneralSubtitles", "on": "1", "off": "0" }
+      ]
+    },
+    {
+      "id": "papyrus-logging",
+      "title": "Papyrus script logging",
+      "description": "Writes script logs to Documents\\My Games\\Skyrim Special Edition\\Logs\\Script. Turn on when debugging mods (great input for an AI assistant); leave off for performance.",
+      "category": "debug",
+      "defaultEnabled": false,
+      "settings": [
+        { "file": "Skyrim.ini", "section": "Papyrus", "key": "bEnableLogging", "on": "1", "off": "0" },
+        { "file": "Skyrim.ini", "section": "Papyrus", "key": "bEnableTrace", "on": "1", "off": "0" },
+        { "file": "Skyrim.ini", "section": "Papyrus", "key": "bLoadDebugInformation", "on": "1", "off": "0" }
+      ]
+    },
+    {
+      "id": "no-depth-of-field",
+      "title": "Disable depth of field",
+      "description": "Removes the blur on distant objects. Sharper image, tiny performance gain.",
+      "category": "visuals",
+      "defaultEnabled": false,
+      "settings": [
+        { "file": "SkyrimPrefs.ini", "section": "Imagespace", "key": "bDoDepthOfField", "on": "0", "off": "1" }
+      ]
+    },
+    {
+      "id": "high-quality-shadows",
+      "title": "High quality shadows",
+      "description": "4K shadow maps and longer shadow distance. Costs some GPU performance.",
+      "category": "visuals",
+      "defaultEnabled": false,
+      "settings": [
+        { "file": "SkyrimPrefs.ini", "section": "Display", "key": "iShadowMapResolution", "on": "4096", "off": null },
+        { "file": "SkyrimPrefs.ini", "section": "Display", "key": "fShadowDistance", "on": "8000.0000", "off": null }
+      ]
+    },
+    {
+      "id": "extended-grass",
+      "title": "Extended grass distance",
+      "description": "Grass fades out further away. Noticeable GPU cost with grass mods.",
+      "category": "visuals",
+      "defaultEnabled": false,
+      "settings": [
+        { "file": "SkyrimPrefs.ini", "section": "Grass", "key": "fGrassStartFadeDistance", "on": "7000.0000", "off": null }
+      ]
+    },
+    {
+      "id": "full-water-reflections",
+      "title": "Full water reflections",
+      "description": "Water reflects distant land, objects, trees and sky.",
+      "category": "visuals",
+      "defaultEnabled": false,
+      "settings": [
+        { "file": "SkyrimPrefs.ini", "section": "Water", "key": "bReflectLODObjects", "on": "1", "off": null },
+        { "file": "SkyrimPrefs.ini", "section": "Water", "key": "bReflectLODLand", "on": "1", "off": null },
+        { "file": "SkyrimPrefs.ini", "section": "Water", "key": "bReflectLODTrees", "on": "1", "off": null },
+        { "file": "SkyrimPrefs.ini", "section": "Water", "key": "bReflectSky", "on": "1", "off": null }
+      ]
+    },
+    {
+      "id": "no-quest-markers",
+      "title": "Hide quest markers",
+      "description": "Immersive navigation: no floating markers and no compass quest markers.",
+      "category": "immersion",
+      "defaultEnabled": false,
+      "settings": [
+        { "file": "SkyrimPrefs.ini", "section": "GamePlay", "key": "bShowFloatingQuestMarkers", "on": "0", "off": "1" },
+        { "file": "SkyrimPrefs.ini", "section": "GamePlay", "key": "bShowQuestMarkers", "on": "0", "off": "1" }
+      ]
+    },
+    {
+      "id": "hide-compass",
+      "title": "Hide the compass",
+      "description": "Removes the compass from the HUD for a cleaner, more immersive screen.",
+      "category": "immersion",
+      "defaultEnabled": false,
+      "settings": [
+        { "file": "SkyrimPrefs.ini", "section": "Interface", "key": "bShowCompass", "on": "0", "off": "1" }
+      ]
+    },
+    {
+      "id": "hide-crosshair",
+      "title": "Hide the crosshair",
+      "description": "No crosshair outside of aiming. Pairs well with immersive HUD setups.",
+      "category": "immersion",
+      "defaultEnabled": false,
+      "settings": [
+        { "file": "SkyrimPrefs.ini", "section": "MAIN", "key": "bCrosshairEnabled", "on": "0", "off": "1" }
+      ]
+    },
+    {
+      "id": "fewer-autosaves",
+      "title": "Fewer autosaves",
+      "description": "No autosave when waiting or resting. Saves still happen on travel and pause.",
+      "category": "gameplay",
+      "defaultEnabled": false,
+      "settings": [
+        { "file": "SkyrimPrefs.ini", "section": "MAIN", "key": "bSaveOnWait", "on": "0", "off": "1" },
+        { "file": "SkyrimPrefs.ini", "section": "MAIN", "key": "bSaveOnRest", "on": "0", "off": "1" }
+      ]
+    }
+  ]
+}

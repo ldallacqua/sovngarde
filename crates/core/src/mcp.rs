@@ -1,0 +1,274 @@
+//! Minimal Model Context Protocol server over stdio (newline-delimited JSON-RPC 2.0).
+//!
+//! This is the "AI bridge": an MCP client such as Claude Code can inspect the setup
+//! and change it (INI tweaks, settings, pipeline steps) through typed tools.
+//! Register it with the repo's `.mcp.json`, or:
+//! `claude mcp add sovngarde -- <path>/sovngarde.exe mcp`
+//! (the desktop executable accepts the same `mcp` argument).
+//!
+//! Only stdout carries protocol messages; diagnostics go to stderr.
+
+use std::io::{BufRead, Write};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+
+use serde_json::{Value, json};
+
+use crate::downgrade::LoginSurface;
+use crate::events::{BufferReporter, PipelineEvent, StepContext, StepId};
+use crate::pipeline::{self, RunOptions};
+use crate::settings;
+use crate::workspace::Layout;
+use crate::{Error, Result};
+use crate::{context, launch, mo2, snapshot, status, tweaks};
+
+const SUPPORTED_PROTOCOLS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+
+const INSTRUCTIONS: &str = "Sovngarde manages a Skyrim Special Edition 1.5.97 install with a portable Mod Organizer 2 \
+instance. Start with get_status (or get_ai_context for a readable briefing). The Stock Game folder must stay vanilla: \
+change the game through MO2 mods and the profile INIs (Skyrim.ini, SkyrimPrefs.ini, SkyrimCustom.ini). Prefer the \
+curated tweaks (list_tweaks / set_tweaks) over raw INI edits. Every INI write is backed up automatically. Respect the \
+player's preferences in settings (allowAdultContent, graphicsPreset, display). The 'downgrade' step needs the USER to \
+sign in to Steam: prefer asking them to run it from the Sovngarde desktop app (it shows the QR code); from here it \
+opens a console window on their desktop. Never ask the user for passwords or API keys.";
+
+pub fn serve(workspace: Option<PathBuf>) -> Result<()> {
+    let stdin = std::io::stdin();
+    let mut stdout = std::io::stdout();
+    eprintln!("sovngarde MCP server ready (stdio)");
+    for line in stdin.lock().lines() {
+        let line = line.map_err(Error::IoPlain)?;
+        let line = line.trim().trim_start_matches('\u{feff}');
+        if line.is_empty() {
+            continue;
+        }
+        let message: Value = match serde_json::from_str(line) {
+            Ok(v) => v,
+            Err(e) => {
+                write_message(&mut stdout, &error_response(Value::Null, -32700, &format!("Parse error: {e}")))?;
+                continue;
+            }
+        };
+        // Notifications (no id) need no response.
+        let Some(id) = message.get("id").cloned() else { continue };
+        let method = message.get("method").and_then(Value::as_str).unwrap_or_default();
+        let params = message.get("params").cloned().unwrap_or_else(|| json!({}));
+        let response = match method {
+            "initialize" => ok_response(id, initialize(&params)),
+            "ping" => ok_response(id, json!({})),
+            "tools/list" => ok_response(id, json!({ "tools": tool_definitions() })),
+            "tools/call" => ok_response(id, call_tool(&workspace, &params)),
+            "resources/list" => ok_response(id, json!({ "resources": [] })),
+            "prompts/list" => ok_response(id, json!({ "prompts": [] })),
+            other => error_response(id, -32601, &format!("Method not found: {other}")),
+        };
+        write_message(&mut stdout, &response)?;
+    }
+    Ok(())
+}
+
+fn write_message(out: &mut impl Write, message: &Value) -> Result<()> {
+    writeln!(out, "{}", serde_json::to_string(message)?)?;
+    out.flush()?;
+    Ok(())
+}
+
+fn ok_response(id: Value, result: Value) -> Value {
+    json!({ "jsonrpc": "2.0", "id": id, "result": result })
+}
+
+fn error_response(id: Value, code: i64, message: &str) -> Value {
+    json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
+}
+
+fn initialize(params: &Value) -> Value {
+    let requested = params.get("protocolVersion").and_then(Value::as_str).unwrap_or_default();
+    let version = SUPPORTED_PROTOCOLS.iter().find(|v| **v == requested).copied().unwrap_or(SUPPORTED_PROTOCOLS[0]);
+    json!({
+        "protocolVersion": version,
+        "capabilities": { "tools": { "listChanged": false } },
+        "serverInfo": { "name": "sovngarde", "title": "Sovngarde", "version": env!("CARGO_PKG_VERSION") },
+        "instructions": INSTRUCTIONS,
+    })
+}
+
+fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
+    json!({
+        "name": name,
+        "description": description,
+        "inputSchema": { "type": "object", "properties": properties, "required": required, "additionalProperties": false },
+    })
+}
+
+fn ini_file_schema() -> Value {
+    json!({ "type": "string", "enum": mo2::PROFILE_INIS, "description": "Profile INI file" })
+}
+
+fn tool_definitions() -> Vec<Value> {
+    let steps: Vec<&str> = StepId::ALL.iter().map(|s| s.as_str()).collect();
+    vec![
+        tool(
+            "get_status",
+            "Full status: source game, Stock Game version, MO2/SKSE, setup steps, readiness, settings and paths.",
+            json!({}),
+            &[],
+        ),
+        tool(
+            "get_ai_context",
+            "Readable Markdown briefing of the whole setup (mods, plugins, tweaks, quarantine).",
+            json!({}),
+            &[],
+        ),
+        tool("list_tweaks", "List curated INI tweaks with their current enabled state.", json!({}), &[]),
+        tool(
+            "set_tweaks",
+            "Enable and/or disable curated INI tweaks by id. Returns the updated list.",
+            json!({
+                "enable": { "type": "array", "items": { "type": "string" } },
+                "disable": { "type": "array", "items": { "type": "string" } }
+            }),
+            &[],
+        ),
+        tool("read_ini", "Return the full text of a profile INI.", json!({ "file": ini_file_schema() }), &["file"]),
+        tool(
+            "get_ini_value",
+            "Read one value from a profile INI.",
+            json!({ "file": ini_file_schema(), "section": { "type": "string" }, "key": { "type": "string" } }),
+            &["file", "section", "key"],
+        ),
+        tool(
+            "set_ini_value",
+            "Set a raw value in a profile INI (null removes the key). Backed up first. Prefer set_tweaks when a tweak exists.",
+            json!({
+                "file": ini_file_schema(),
+                "section": { "type": "string" },
+                "key": { "type": "string" },
+                "value": { "type": ["string", "null"] }
+            }),
+            &["file", "section", "key", "value"],
+        ),
+        tool("list_mods", "Mods in the MO2 profile (highest priority first).", json!({}), &[]),
+        tool("list_plugins", "Plugins in the MO2 profile, in load order.", json!({}), &[]),
+        tool("verify_stock", "Hash-check the Stock Game against its sealed 1.5.97 manifest.", json!({}), &[]),
+        tool(
+            "update_setting",
+            "Change a Sovngarde setting. Values are strings. graphics-preset: Low|Medium|High|Ultra; window-mode: \
+             fullscreen|borderless|windowed; display-width/height: pixels or 'auto'; booleans: true|false; language: \
+             en-US|pt-BR|auto. Run the 'ini' step afterwards to apply preset/display changes.",
+            json!({
+                "key": { "type": "string", "enum": settings::KEYS },
+                "value": { "type": "string" }
+            }),
+            &["key", "value"],
+        ),
+        tool(
+            "run_setup_steps",
+            "Run pipeline steps in order and return their log. 'downgrade' needs the user to sign in to Steam in a \
+             console window that opens on their desktop — prefer asking them to use the desktop app for it.",
+            json!({ "steps": { "type": "array", "items": { "type": "string", "enum": steps } } }),
+            &["steps"],
+        ),
+        tool("launch_game", "Start Skyrim through MO2 + SKSE (starts Steam if needed).", json!({}), &[]),
+    ]
+}
+
+fn text_result(text: String, is_error: bool) -> Value {
+    json!({ "content": [{ "type": "text", "text": text }], "isError": is_error })
+}
+
+fn call_tool(workspace: &Option<PathBuf>, params: &Value) -> Value {
+    let name = params.get("name").and_then(Value::as_str).unwrap_or_default();
+    let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+    match run_tool(workspace, name, &args) {
+        Ok(value) => {
+            let text = match value {
+                Value::String(s) => s,
+                other => serde_json::to_string_pretty(&other).unwrap_or_default(),
+            };
+            text_result(text, false)
+        }
+        Err(e) => text_result(format!("Error: {e}"), true),
+    }
+}
+
+fn str_arg<'a>(args: &'a Value, key: &str) -> Result<&'a str> {
+    args.get(key).and_then(Value::as_str).ok_or_else(|| Error::Other(format!("missing string argument '{key}'")))
+}
+
+fn list_arg(args: &Value, key: &str) -> Vec<String> {
+    args.get(key)
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+        .unwrap_or_default()
+}
+
+fn run_tool(workspace: &Option<PathBuf>, name: &str, args: &Value) -> Result<Value> {
+    // Reload settings on every call: the desktop app may have changed them.
+    let settings = settings::load_for(workspace.as_deref());
+    let layout = Layout::new(&settings.workspace_root);
+    Ok(match name {
+        "get_status" => serde_json::to_value(status::collect(&settings))?,
+        "get_ai_context" => Value::String(context::markdown(&status::collect(&settings))),
+        "list_tweaks" => serde_json::to_value(tweaks::states(&layout)?)?,
+        "set_tweaks" => {
+            let states = tweaks::apply(
+                &layout,
+                settings.graphics_preset,
+                &list_arg(args, "enable"),
+                &list_arg(args, "disable"),
+            )?;
+            serde_json::to_value(states)?
+        }
+        "read_ini" => Value::String(tweaks::read_file(&layout, str_arg(args, "file")?)?),
+        "get_ini_value" => {
+            json!(tweaks::get_value(&layout, str_arg(args, "file")?, str_arg(args, "section")?, str_arg(args, "key")?)?)
+        }
+        "set_ini_value" => {
+            let (file, section, key) = (str_arg(args, "file")?, str_arg(args, "section")?, str_arg(args, "key")?);
+            let value = args.get("value").and_then(Value::as_str);
+            tweaks::set_value(&layout, file, section, key, value)?;
+            json!({ "ok": true, "file": file, "section": section, "key": key, "value": value })
+        }
+        "list_mods" => serde_json::to_value(mo2::read_modlist(&layout))?,
+        "list_plugins" => serde_json::to_value(mo2::read_plugins(&layout))?,
+        "verify_stock" => serde_json::to_value(snapshot::verify(&StepContext::detached(StepId::Finalize), &layout)?)?,
+        "update_setting" => {
+            let mut s = settings::load();
+            settings::apply_key(&mut s, str_arg(args, "key")?, str_arg(args, "value")?)?;
+            settings::save(&s)?;
+            serde_json::to_value(s)?
+        }
+        "run_setup_steps" => {
+            let steps = list_arg(args, "steps")
+                .iter()
+                .map(|s| StepId::parse(s).ok_or_else(|| Error::Other(format!("unknown step '{s}'"))))
+                .collect::<Result<Vec<_>>>()?;
+            let reporter = Arc::new(BufferReporter::default());
+            let options = RunOptions { login_surface: LoginSurface::Console, ..RunOptions::default() };
+            let result =
+                pipeline::run_steps(&steps, &settings, &options, reporter.clone(), Arc::new(AtomicBool::new(false)));
+            let log: Vec<String> = reporter
+                .events
+                .lock()
+                .map(|events| {
+                    events
+                        .iter()
+                        .filter_map(|e| match e {
+                            PipelineEvent::Log { level, message, step, .. } => {
+                                Some(format!("[{}] {:?}: {message}", step.map(|s| s.as_str()).unwrap_or("-"), level))
+                            }
+                            _ => None,
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            json!({ "ok": result.is_ok(), "error": result.err().map(|e| e.to_string()), "log": log })
+        }
+        "launch_game" => {
+            launch::play(&layout)?;
+            json!({ "ok": true, "message": "Skyrim is launching through MO2 + SKSE" })
+        }
+        other => return Err(Error::Other(format!("unknown tool '{other}'"))),
+    })
+}

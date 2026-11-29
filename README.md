@@ -1,0 +1,104 @@
+<p align="center">
+  <img src="public/sovngarde.svg" width="96" alt="Sovngarde emblem" />
+</p>
+
+<h1 align="center">Sovngarde</h1>
+
+<p align="center"><b>Skyrim, forged your way.</b><br/>
+A fast desktop companion that turns a Steam copy of Skyrim Special Edition into a clean, moddable
+<b>1.5.97</b> setup with a portable <b>Mod Organizer 2</b> — and opens a bridge so an AI can help you shape it.</p>
+
+---
+
+## What it does
+
+Sovngarde walks you through a guided journey, and you can watch every action live:
+
+| # | Stage | What happens |
+|---|-------|--------------|
+| 1 | **Welcome** | What Sovngarde is and what it will (and won't) touch. |
+| 2 | **Skyrim SE** | Finds the game through Steam (or a folder you pick). Can open Steam to install it. |
+| 3 | **DLCs & AE** | Checks Dawnguard/Hearthfire/Dragonborn and counts Creation Club content. |
+| 4 | **Sovngarde copy** | Copies the game to `C:\Games\Sovngarde\Stock Game`. **Your Steam install is never modified.** |
+| 5 | **1.5.97 depots** | DepotDownloader compares the copy with the official 1.5.97 depots and downloads only what differs. Sign in by scanning a QR code with the Steam app — shown right inside Sovngarde. |
+| 6 | **Replace & verify** | Confirms `SkyrimSE.exe` is 1.5.97, moves non-1.5.97 files to `Quarantine/` (never deleted), seals a BLAKE3 manifest. |
+| 7 | **Mod Organizer 2** | Downloads portable MO2, points it at the Stock Game, creates the `Default` profile with local INIs and saves. |
+| 8 | **SKSE64** | Installs SKSE 2.0.20 — loader into the Stock Game, scripts as an MO2 mod. |
+| 9 | **Nexus Mods** | Optional: paste your personal API key; stored in Windows Credential Manager, optionally shared with MO2. |
+| 10 | **Game options** | Graphics preset, resolution, window mode, adult-content preference and curated INI tweaks. |
+| 11 | **Ready** | Final checks, then **Play** (MO2 + SKSE). |
+
+Every step is **idempotent** — run it again and it either does nothing or finishes what was left.
+
+## The AI bridge
+
+Sovngarde speaks the [Model Context Protocol](https://modelcontextprotocol.io). Connect Claude Code (or any
+MCP client) and it can read your setup, toggle tweaks, edit INIs (always backed up) and run setup steps while
+you watch in the app:
+
+```powershell
+claude mcp add sovngarde -- "C:\path\to\sovngarde-desktop.exe" mcp
+```
+
+See [docs/AI_BRIDGE.md](docs/AI_BRIDGE.md). The repository itself is AI-ready: start with [AGENTS.md](AGENTS.md).
+
+## Stack
+
+- **Rust** core (`crates/core`) — all automation, UI-agnostic, unit-tested.
+- **Tauri 2** desktop shell (`src-tauri`) — thin IPC layer over the core.
+- **CLI + MCP server** (`crates/cli`, binary `sovngarde`).
+- **React 19 + TypeScript + Tailwind v4 + Motion** UI (`src/`), bilingual **en-US / pt-BR**.
+
+## Develop
+
+Prerequisites: Windows 10/11, [Rust](https://rustup.rs) (stable), Node 22+, [pnpm](https://pnpm.io), and the
+[Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) (WebView2 + MSVC build tools).
+
+```powershell
+pnpm install
+```
+
+```powershell
+pnpm app:dev
+```
+
+`pnpm app:dev` runs the desktop app with hot reload. `pnpm dev` alone serves the UI in a browser with a
+**simulated backend** — handy for design work without Skyrim installed.
+
+```powershell
+cargo test --workspace
+```
+
+```powershell
+pnpm build
+```
+
+> **Long paths on Windows:** if the MSVC linker fails because the checkout path is very deep, set
+> `CARGO_TARGET_DIR` to a short folder (for example `C:\t\sovngarde`).
+
+CLI examples:
+
+```powershell
+cargo run -p sovngarde-cli -- status
+```
+
+```powershell
+cargo run -p sovngarde-cli -- setup --from mod-organizer
+```
+
+## What Sovngarde will never do
+
+- Modify your Steam installation of Skyrim.
+- Ask for or see your Steam password (DepotDownloader handles sign-in; QR login needs no password at all).
+- Delete game files — anything removed from the Stock Game goes to `Quarantine/`.
+- Write an INI without backing it up first.
+
+## Roadmap
+
+One-button restore to a known-good snapshot (Wabbajack-style), mod lists the AI can install for you, and more —
+see [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## License
+
+[MIT](LICENSE). Skyrim is a trademark of Bethesda Softworks; Sovngarde is an unofficial fan tool and ships no
+game files. Mod Organizer 2, SKSE64 and DepotDownloader are downloaded from their official sources at runtime.

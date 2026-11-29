@@ -1,0 +1,27 @@
+﻿[package]
+name = "sovngarde-desktop"
+description = "Sovngarde desktop app (Tauri shell around sovngarde-core)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lib]
+name = "sovngarde_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "sovngarde-desktop"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sovngarde-core = { path = "../crates/core" }
+tauri = { version = "~2.12", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"

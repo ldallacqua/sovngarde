@@ -1,0 +1,129 @@
+// The guided journey shown in the UI. Each stage maps to zero or more core
+// pipeline steps (crates/core/src/pipeline.rs); UI-only stages (welcome, DLC,
+// Nexus) keep their acknowledgement in localStorage.
+
+import type { StatusReport, StepId, StepStatus } from "./types";
+
+export type StageId =
+  | "welcome"
+  | "skyrim"
+  | "dlc"
+  | "copy"
+  | "depots"
+  | "apply"
+  | "mo2"
+  | "skse"
+  | "nexus"
+  | "options"
+  | "ready";
+
+export interface StageDef {
+  id: StageId;
+  /** Core steps this stage runs, in order. */
+  steps: StepId[];
+  optional?: boolean;
+  /** Rough duration shown to the user. */
+  estimate?: string;
+}
+
+export const STAGES: StageDef[] = [
+  { id: "welcome", steps: [] },
+  { id: "skyrim", steps: ["detect"] },
+  { id: "dlc", steps: [], optional: true },
+  { id: "copy", steps: ["stock-copy"], estimate: "3–10 min" },
+  { id: "depots", steps: ["downgrade"], estimate: "5–15 min" },
+  { id: "apply", steps: ["seal"], estimate: "1–2 min" },
+  { id: "mo2", steps: ["mod-organizer"], estimate: "1 min" },
+  { id: "skse", steps: ["skse"], estimate: "10 s" },
+  { id: "nexus", steps: [], optional: true },
+  { id: "options", steps: ["ini"], estimate: "5 s" },
+  { id: "ready", steps: ["finalize"] },
+];
+
+export const STEP_TO_STAGE: Record<StepId, StageId> = {
+  detect: "skyrim",
+  "stock-copy": "copy",
+  downgrade: "depots",
+  seal: "apply",
+  "mod-organizer": "mo2",
+  skse: "skse",
+  ini: "options",
+  finalize: "ready",
+};
+
+export type StageState = "locked" | "available" | "running" | "done" | "failed";
+
+const ACK_KEY = "sovngarde.acknowledged";
+
+export function loadAcknowledged(): Set<StageId> {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(ACK_KEY) ?? "[]") as StageId[]);
+  } catch {
+    return new Set();
+  }
+}
+
+export function saveAcknowledged(ids: Set<StageId>) {
+  try {
+    localStorage.setItem(ACK_KEY, JSON.stringify([...ids]));
+  } catch {
+    /* storage unavailable: acknowledgements last for this session only */
+  }
+}
+
+/** Whether a stage's goal is met, judged from the real state on disk. */
+export function isStageComplete(id: StageId, status: StatusReport, ack: Set<StageId>, live: Partial<Record<StepId, StepStatus>>): boolean {
+  const step = (s: StepId) => live[s] ?? status.steps.find((v) => v.id === s)?.status ?? "pending";
+  const finished = (s: StepId) => step(s) === "done" || step(s) === "skipped";
+  switch (id) {
+    case "welcome":
+      return ack.has("welcome");
+    case "skyrim":
+      return status.sourceGame !== null || status.stockGame !== null;
+    case "dlc":
+      return ack.has("dlc");
+    case "copy":
+      return status.stockGame !== null;
+    case "depots":
+      return status.stockGame?.isTargetVersion === true;
+    case "apply":
+      return status.stockManifestFiles !== null && finished("seal");
+    case "mo2":
+      return status.mo2Installed && finished("mod-organizer");
+    case "skse":
+      return status.skseInstalled;
+    case "nexus":
+      return status.settings.nexus !== null || ack.has("nexus");
+    case "options":
+      return status.profileReady && finished("ini");
+    case "ready":
+      return status.ready && finished("finalize");
+  }
+}
+
+export function stageState(
+  def: StageDef,
+  status: StatusReport,
+  ack: Set<StageId>,
+  live: Partial<Record<StepId, StepStatus>>,
+): StageState {
+  const liveStatuses = def.steps.map((s) => live[s]);
+  if (liveStatuses.includes("running")) return "running";
+  if (isStageComplete(def.id, status, ack, live)) return "done";
+  const recorded = def.steps.map((s) => live[s] ?? status.steps.find((v) => v.id === s)?.status);
+  if (recorded.includes("failed")) return "failed";
+  return "available";
+}
+
+/** The first stage that still needs the user. */
+export function currentStage(status: StatusReport, ack: Set<StageId>, live: Partial<Record<StepId, StepStatus>>): StageId {
+  return STAGES.find((s) => !isStageComplete(s.id, status, ack, live))?.id ?? "ready";
+}
+
+/** Core steps from `stage` to the end that are not finished yet. */
+export function remainingSteps(from: StageId, status: StatusReport, ack: Set<StageId>, live: Partial<Record<StepId, StepStatus>>): StepId[] {
+  const start = STAGES.findIndex((s) => s.id === from);
+  return STAGES.slice(start)
+    .filter((s) => !isStageComplete(s.id, status, ack, live) || s.id === "ready")
+    .flatMap((s) => s.steps);
+}

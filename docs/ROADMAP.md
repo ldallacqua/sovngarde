@@ -1,0 +1,27 @@
+# Roadmap
+
+## Now (0.1)
+
+- Guided, live journey from Steam install to a playable 1.5.97 + MO2 + SKSE setup.
+- QR Steam sign-in inside the app; delta depot download into the copy.
+- Sealed BLAKE3 manifest, quarantine instead of delete.
+- INI Studio with curated tweaks; Nexus API key in Credential Manager.
+- MCP server + `AI_CONTEXT.md`; bilingual UI.
+
+## Next
+
+- **Snapshots & one-button restore.** Wabbajack-style: record the modlist (MO2 `modlist.txt`, archives by
+  Nexus file id + hash, INI diffs) as a manifest; restore = verify Stock Game against the sealed manifest,
+  re-fetch missing archives, rebuild `mods/` and the profile. Evaluate driving the Wabbajack engine
+  (`wabbajack-cli`) instead of reimplementing installers.
+- **Restore to stock**: put quarantined files back or re-validate against the depots.
+- **Depot cache**: keep downloaded 1.5.97 chunks so a second machine/workspace downgrades offline.
+- **AI installs mods**: MCP tools to search Nexus, download (premium API or manual "Slow download"
+  hand-off), install into MO2 and place plugins, always reversible via snapshots.
+- **LOOT** integration for plugin sorting.
+- **Signed releases** with auto-update (Tauri updater).
+
+## Later
+
+- Skyrim VR and Anniversary Edition (1.6.x) targets.
+- Shareable "profiles" (modlist + INIs) that a friend can restore with one click.

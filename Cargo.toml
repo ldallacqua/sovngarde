@@ -1,0 +1,21 @@
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/cli", "src-tauri"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/ldallacqua/sovngarde"
+authors = ["Sovngarde contributors"]
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+opt-level = 3
+strip = true
+panic = "abort"
+
+# Hashing and archive extraction are hot paths; keep them fast even in debug builds.
+[profile.dev.package."*"]
+opt-level = 2

@@ -1,0 +1,70 @@
+# AGENTS.md — working on Sovngarde
+
+Instructions for AI coding agents (and humans) changing this repository. Read this first.
+
+## What this is
+
+A Windows desktop app that builds a clean Skyrim SE **1.5.97** + portable **Mod Organizer 2** setup from a
+Steam install, and exposes it to AI agents over MCP. Product overview: [README.md](README.md).
+
+## Map
+
+| Path | What lives there |
+|------|------------------|
+| `crates/core/src/` | **All logic.** Pipeline steps, Steam discovery, copy, downgrade, MO2, SKSE, INIs, Nexus, MCP server. UI-agnostic. |
+| `crates/core/src/constants.rs` | Pinned versions, depot manifests, URLs, folder names. Bump versions here only. |
+| `crates/core/data/ini-tweaks.json` | Curated INI tweak catalog (data, not code). |
+| `crates/core/data/templates/` | Base `Skyrim.ini` / `SkyrimPrefs.ini` per graphics preset. |
+| `crates/cli/` | `sovngarde` CLI and `sovngarde mcp` stdio server. |
+| `src-tauri/src/lib.rs` | Tauri commands — thin wrappers over core. Keep logic out of here. |
+| `src/lib/` | Frontend state (`store.ts`), IPC client (`backend.ts`), browser mock (`mock.ts`), i18n, journey model. |
+| `src/views/stages/` | One component per journey stage. |
+| `src/components/` | Design-system pieces (`ui.tsx`), background, title bar, activity panel, QR. |
+| `docs/` | Architecture, pipeline, AI bridge, design and roadmap notes. |
+
+Deeper dives: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/PIPELINE.md](docs/PIPELINE.md),
+[docs/AI_BRIDGE.md](docs/AI_BRIDGE.md), [docs/DESIGN.md](docs/DESIGN.md).
+
+## Commands
+
+```powershell
+pnpm install              # frontend deps
+pnpm dev                  # UI in a browser with the simulated backend (no Skyrim needed)
+pnpm app:dev              # full desktop app
+pnpm typecheck            # tsc --noEmit
+pnpm build                # typecheck + vite build
+cargo test --workspace    # Rust tests
+cargo clippy --workspace --all-targets -- -D warnings
+cargo run -p sovngarde-cli -- status --json
+```
+
+On deep Windows paths set `CARGO_TARGET_DIR` to a short folder if linking fails.
+
+## Invariants — do not break
+
+1. **The Steam install is read-only.** Only `steam.rs`/`game.rs` read it; everything else works on the workspace copy.
+2. **The Stock Game stays vanilla 1.5.97** (plus the SKSE loader). Mods go through MO2. Never write mods into it.
+3. **Nothing is deleted from the Stock Game** — non-1.5.97 files are moved to `Quarantine/` with a reason.
+4. **Every INI write is backed up first** (`tweaks.rs` handles this — use it, don't write INIs directly).
+5. **No credentials in Sovngarde.** Steam sign-in happens inside DepotDownloader (QR or its own console).
+   The Nexus key is typed by the user and stored in Windows Credential Manager, never in files or logs.
+6. **Steps are idempotent.** A re-run must detect finished work and report `Skipped`.
+7. **Frontend ↔ backend types are mirrored by hand.** Changing a serialized Rust type means updating
+   `src/lib/types.ts` (and `mock.ts`) in the same change. Rust serializes camelCase.
+
+## Conventions
+
+- Code, comments, commits and core log lines: **English**. UI strings: `src/lib/i18n.ts`, in **both**
+  `en` and `pt` (TypeScript enforces the same shape).
+- Rust: edition 2024, `thiserror` errors with actionable messages, progress through `StepContext`.
+- Frontend: React 19 function components, Zustand store, Tailwind v4 tokens from `src/styles.css`,
+  animation through `motion/react` with shared timings in `src/lib/motion.ts`. Respect reduced motion.
+- New pipeline step: add a `StepId` variant (in order), a `step_*` fn in `pipeline.rs`, wire it in `run_step`,
+  map it to a journey stage in `src/lib/journey.ts`, simulate it in `mock.ts`, document it in `docs/PIPELINE.md`.
+- New INI tweak: add it to `crates/core/data/ini-tweaks.json`; optionally translate it under `tweaks` in `i18n.ts`.
+- New MCP tool: `tool_definitions()` + `call_tool()` in `crates/core/src/mcp.rs`, and list it in `docs/AI_BRIDGE.md`.
+
+## Testing without Skyrim
+
+`pnpm dev` runs the whole journey against `src/lib/mock.ts`, including a fake Steam QR. Rust tests build fake
+game folders in temp directories (`SOVNGARDE_CONFIG_DIR` isolates settings).

@@ -1,0 +1,279 @@
+// Global UI state (zustand). The backend is the source of truth; this store
+// caches its last status report and folds the live event stream into it.
+
+import { create } from "zustand";
+import type { Backend } from "./backend";
+import { getBackend } from "./backend";
+import { detectLanguage, translator } from "./i18n";
+import type { StageId } from "./journey";
+import { STAGES, STEP_TO_STAGE, currentStage, loadAcknowledged, saveAcknowledged } from "./journey";
+import type { Language, LogLevel, PipelineEvent, Settings, StatusReport, StepId, StepStatus } from "./types";
+
+export type View = "journey" | "studio" | "mods" | "bridge" | "settings";
+
+export interface LogEntry {
+  id: number;
+  step: StepId | null;
+  level: LogLevel;
+  message: string;
+  timestamp: string;
+}
+
+export interface Toast {
+  id: number;
+  kind: "success" | "error" | "info";
+  text: string;
+}
+
+interface Progress {
+  fraction: number | null;
+  message: string;
+}
+
+interface StoreState {
+  backend: Backend | null;
+  status: StatusReport | null;
+  bootError: string | null;
+  language: Language;
+  view: View;
+  stage: StageId;
+  /** +1 when moving forward through the journey, -1 backwards (drives transitions). */
+  direction: 1 | -1;
+  ack: Set<StageId>;
+  running: boolean;
+  runningStep: StepId | null;
+  liveStatus: Partial<Record<StepId, StepStatus>>;
+  progress: Partial<Record<StepId, Progress>>;
+  qr: { step: StepId; rows: string[] } | null;
+  qrSignedIn: boolean;
+  log: LogEntry[];
+  follow: boolean;
+  activityOpen: boolean;
+  toasts: Toast[];
+  screen: [number, number] | null;
+
+  init(): Promise<void>;
+  refresh(): Promise<void>;
+  setView(view: View): void;
+  goToStage(stage: StageId, fromUser?: boolean): void;
+  acknowledge(stage: StageId, advance?: boolean): void;
+  run(steps: StepId[]): Promise<void>;
+  cancel(): Promise<void>;
+  saveSettings(patch: Partial<Settings>): Promise<void>;
+  setLanguage(language: Language | null): Promise<void>;
+  setFollow(follow: boolean): void;
+  setActivityOpen(open: boolean): void;
+  clearLog(): void;
+  toast(kind: Toast["kind"], text: string): void;
+  dismissToast(id: number): void;
+}
+
+let logId = 0;
+let toastId = 0;
+let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+const MAX_LOG = 3000;
+
+const stageIndex = (id: StageId) => STAGES.findIndex((s) => s.id === id);
+
+export const useStore = create<StoreState>((set, get) => ({
+  backend: null,
+  status: null,
+  bootError: null,
+  language: detectLanguage(null),
+  view: "journey",
+  stage: "welcome",
+  direction: 1,
+  ack: loadAcknowledged(),
+  running: false,
+  runningStep: null,
+  liveStatus: {},
+  progress: {},
+  qr: null,
+  qrSignedIn: false,
+  log: [],
+  follow: true,
+  activityOpen: true,
+  toasts: [],
+  screen: null,
+
+  async init() {
+    try {
+      const backend = await getBackend();
+      set({ backend });
+      await backend.onEvent((event) => handleEvent(event));
+      await backend.onRunFinished((finished) => {
+        set({ running: false, runningStep: null });
+        const { toast } = get();
+        const t = translator(get().language);
+        if (finished.cancelled) toast("info", t("toast.runCancelled"));
+        else if (finished.ok) toast("success", t("toast.runDone"));
+        else toast("error", finished.error ?? t("toast.runFailed"));
+        void get().refresh();
+      });
+      const [status, running, screen] = await Promise.all([
+        backend.getStatus(),
+        backend.isRunning(),
+        backend.screenResolution().catch(() => null),
+      ]);
+      const ack = get().ack;
+      set({
+        status,
+        running,
+        screen,
+        language: detectLanguage(status.settings.language),
+        stage: currentStage(status, ack, {}),
+      });
+    } catch (e) {
+      set({ bootError: e instanceof Error ? e.message : String(e) });
+    }
+  },
+
+  async refresh() {
+    const backend = get().backend;
+    if (!backend) return;
+    try {
+      const status = await backend.getStatus();
+      set({ status });
+    } catch (e) {
+      get().toast("error", e instanceof Error ? e.message : String(e));
+    }
+  },
+
+  setView(view) {
+    set({ view });
+  },
+
+  goToStage(stage, fromUser = true) {
+    const current = get().stage;
+    // Picking a stage by hand during a run pauses "follow live" so the view
+    // doesn't jump away from what the user chose to look at.
+    const follow = fromUser && get().running && stage !== current ? false : get().follow;
+    if (stage === current) {
+      set({ view: "journey" });
+      return;
+    }
+    set({ stage, view: "journey", follow, direction: stageIndex(stage) >= stageIndex(current) ? 1 : -1 });
+  },
+
+  acknowledge(stage, advance = true) {
+    const ack = new Set(get().ack);
+    ack.add(stage);
+    saveAcknowledged(ack);
+    set({ ack });
+    if (advance) {
+      const next = STAGES[stageIndex(stage) + 1];
+      if (next) get().goToStage(next.id, false);
+    }
+  },
+
+  async run(steps) {
+    const { backend, running } = get();
+    if (!backend || running || steps.length === 0) return;
+    const liveStatus = { ...get().liveStatus };
+    const progress = { ...get().progress };
+    for (const s of steps) {
+      liveStatus[s] = "pending";
+      delete progress[s];
+    }
+    set({ running: true, liveStatus, progress, qr: null, qrSignedIn: false, activityOpen: true });
+    try {
+      await backend.startSetup(steps);
+    } catch (e) {
+      set({ running: false });
+      get().toast("error", e instanceof Error ? e.message : String(e));
+    }
+  },
+
+  async cancel() {
+    await get().backend?.cancelSetup();
+  },
+
+  async saveSettings(patch) {
+    const { backend, status } = get();
+    if (!backend || !status) return;
+    const next: Settings = { ...status.settings, ...patch, display: { ...status.settings.display, ...(patch.display ?? {}) } };
+    set({ status: { ...status, settings: next } });
+    try {
+      const updated = await backend.saveSettings(next);
+      set({ status: updated });
+    } catch (e) {
+      get().toast("error", e instanceof Error ? e.message : String(e));
+      void get().refresh();
+    }
+  },
+
+  async setLanguage(language) {
+    set({ language: detectLanguage(language) });
+    await get().saveSettings({ language });
+  },
+
+  setFollow(follow) {
+    set({ follow });
+  },
+
+  setActivityOpen(activityOpen) {
+    set({ activityOpen });
+  },
+
+  clearLog() {
+    set({ log: [] });
+  },
+
+  toast(kind, text) {
+    const id = ++toastId;
+    set({ toasts: [...get().toasts, { id, kind, text }].slice(-4) });
+    setTimeout(() => get().dismissToast(id), kind === "error" ? 7000 : 3800);
+  },
+
+  dismissToast(id) {
+    set({ toasts: get().toasts.filter((t) => t.id !== id) });
+  },
+}));
+
+function scheduleRefresh() {
+  if (refreshTimer) clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(() => void useStore.getState().refresh(), 250);
+}
+
+function handleEvent(event: PipelineEvent) {
+  const state = useStore.getState();
+  switch (event.kind) {
+    case "log": {
+      const entry: LogEntry = { id: ++logId, step: event.step, level: event.level, message: event.message, timestamp: event.timestamp };
+      const log = state.log.length >= MAX_LOG ? [...state.log.slice(-MAX_LOG + 1), entry] : [...state.log, entry];
+      useStore.setState({ log });
+      break;
+    }
+    case "progress":
+      useStore.setState({ progress: { ...state.progress, [event.step]: { fraction: event.fraction, message: event.message } } });
+      break;
+    case "stepStatus": {
+      const liveStatus = { ...state.liveStatus, [event.step]: event.status };
+      const patch: Partial<StoreState> = { liveStatus };
+      if (event.status === "running") {
+        patch.runningStep = event.step;
+        // Follow the run forward through the journey (never backwards: a run
+        // started on a later stage may re-check an earlier step first).
+        const target = STEP_TO_STAGE[event.step];
+        if (state.follow && stageIndex(target) > stageIndex(state.stage)) {
+          patch.direction = 1;
+          patch.stage = target;
+        }
+      } else {
+        scheduleRefresh();
+      }
+      if (event.status === "done" || event.status === "skipped") {
+        patch.progress = { ...state.progress, [event.step]: { fraction: 1, message: event.message ?? "" } };
+      }
+      useStore.setState(patch);
+      break;
+    }
+    case "steamQr":
+      if (event.rows.length > 0) {
+        useStore.setState({ qr: { step: event.step, rows: event.rows }, qrSignedIn: false });
+      } else if (state.qr) {
+        useStore.setState({ qr: null, qrSignedIn: true });
+      }
+      break;
+  }
+}

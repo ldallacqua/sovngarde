@@ -1,0 +1,343 @@
+// Shared layout for every journey stage: medallion + title reveal, the live
+// status strip (progress / error / success), stage content, and run controls.
+
+import clsx from "clsx";
+import type { LucideIcon } from "lucide-react";
+import {
+  ArrowRight,
+  Boxes,
+  Braces,
+  Castle,
+  CircleAlert,
+  CircleCheck,
+  CircleStop,
+  Clock,
+  CloudDownload,
+  FastForward,
+  Fingerprint,
+  KeyRound,
+  Layers,
+  MonitorCog,
+  MountainSnow,
+  Package,
+  Play,
+  RotateCcw,
+  Sparkles,
+} from "lucide-react";
+import { AnimatePresence, motion, type Variants } from "motion/react";
+import type { ReactNode } from "react";
+import { Badge, Button } from "@/components/ui";
+import { ProgressBar } from "@/components/ProgressBar";
+import { percent } from "@/lib/format";
+import { useT } from "@/lib/i18n";
+import { STAGES, remainingSteps, stageState, type StageId, type StageState } from "@/lib/journey";
+import { EASE_OUT_EXPO, stageItem } from "@/lib/motion";
+import { useStore } from "@/lib/store";
+import type { StatusReport } from "@/lib/types";
+
+export const STAGE_ICONS: Record<StageId, LucideIcon> = {
+  welcome: Sparkles,
+  skyrim: MountainSnow,
+  dlc: Package,
+  copy: Layers,
+  depots: CloudDownload,
+  apply: Fingerprint,
+  mo2: Boxes,
+  skse: Braces,
+  nexus: KeyRound,
+  options: MonitorCog,
+  ready: Castle,
+};
+
+export function useStage(id: StageId) {
+  const status = useStore((s) => s.status) as StatusReport;
+  const ack = useStore((s) => s.ack);
+  const live = useStore((s) => s.liveStatus);
+  const index = STAGES.findIndex((s) => s.id === id);
+  const def = STAGES[index]!;
+  const state = stageState(def, status, ack, live);
+  return { def, index, state, status, ack, live };
+}
+
+const titleWords: Variants = {
+  enter: {},
+  center: { transition: { staggerChildren: 0.045 } },
+};
+const titleWord: Variants = {
+  enter: { opacity: 0, y: "0.45em", filter: "blur(8px)" },
+  center: { opacity: 1, y: "0em", filter: "blur(0px)", transition: { duration: 0.7, ease: EASE_OUT_EXPO } },
+};
+
+export function RevealTitle({ text, className }: { text: string; className?: string }) {
+  return (
+    <motion.h1 variants={titleWords} className={clsx("font-display font-semibold tracking-[0.02em]", className)}>
+      {text.split(" ").map((word, i) => (
+        <motion.span key={`${word}-${i}`} variants={titleWord} className="mr-[0.28em] inline-block">
+          {word}
+        </motion.span>
+      ))}
+    </motion.h1>
+  );
+}
+
+export function Medallion({ icon: Icon, state, size = 68 }: { icon: LucideIcon; state: StageState; size?: number }) {
+  const running = state === "running";
+  const done = state === "done";
+  const failed = state === "failed";
+  return (
+    <motion.div variants={stageItem} className="relative grid shrink-0 place-items-center" style={{ width: size, height: size }}>
+      <div
+        className={clsx(
+          "absolute inset-[-14px] rounded-full opacity-60 blur-2xl transition-colors duration-700",
+          done ? "bg-gold-400/40" : failed ? "bg-ember-500/35" : running ? "bg-aurora-teal/35" : "bg-frost-500/20",
+        )}
+      />
+      <div className="absolute inset-0 overflow-hidden rounded-[24px]">
+        <div
+          className={clsx(
+            "absolute inset-[-40%] transition-opacity duration-500",
+            running ? "animate-spin-med opacity-100" : "animate-spin-slow opacity-70",
+            done
+              ? "bg-[conic-gradient(from_0deg,var(--color-gold-200),var(--color-gold-600),var(--color-gold-300),var(--color-gold-600),var(--color-gold-200))]"
+              : failed
+                ? "bg-[conic-gradient(from_0deg,var(--color-ember-300),transparent_45%,var(--color-ember-400))]"
+                : running
+                  ? "bg-[conic-gradient(from_0deg,transparent,var(--color-aurora-teal),var(--color-frost-300),transparent_55%)]"
+                  : "bg-[conic-gradient(from_0deg,rgb(255_255_255/0.25),transparent_30%,rgb(111_211_247/0.35),transparent_70%,rgb(255_255_255/0.25))]",
+          )}
+        />
+      </div>
+      <div
+        className="relative grid place-items-center rounded-[22px] bg-[radial-gradient(circle_at_30%_20%,#1b2638,#0a0e15_70%)] shadow-[inset_0_1px_0_rgb(255_255_255/0.08)]"
+        style={{ width: size - 4, height: size - 4 }}
+      >
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.span
+            key={done ? "done" : "icon"}
+            initial={{ scale: 0.3, rotate: -30, opacity: 0 }}
+            animate={{ scale: 1, rotate: 0, opacity: 1 }}
+            exit={{ scale: 0.3, opacity: 0 }}
+            transition={{ type: "spring", stiffness: 420, damping: 18 }}
+          >
+            <Icon
+              className={clsx("transition-colors duration-500", done ? "text-gold-200" : failed ? "text-ember-300" : "text-frost-200")}
+              style={{ width: size * 0.4, height: size * 0.4 }}
+              strokeWidth={1.7}
+            />
+          </motion.span>
+        </AnimatePresence>
+      </div>
+    </motion.div>
+  );
+}
+
+export function StageShell({
+  id,
+  children,
+  runLabel,
+  canRun = true,
+  hideControls,
+  extraActions,
+  lead,
+}: {
+  id: StageId;
+  children?: ReactNode;
+  runLabel?: string;
+  canRun?: boolean;
+  hideControls?: boolean;
+  extraActions?: ReactNode;
+  lead?: ReactNode;
+}) {
+  const t = useT();
+  const { def, index, state, status } = useStage(id);
+  const Icon = STAGE_ICONS[id];
+
+  return (
+    <div className="mx-auto flex w-full max-w-[880px] flex-col gap-7 px-10 pt-10 pb-16">
+      <header className="flex items-start gap-6">
+        <Medallion icon={Icon} state={state} />
+        <div className="min-w-0 flex-1 pt-0.5">
+          <motion.div variants={stageItem} className="flex flex-wrap items-center gap-2.5">
+            <span className="text-[11px] font-semibold tracking-[0.24em] text-gold-300/90 uppercase">
+              {t("common.step", { n: index + 1, total: STAGES.length })}
+            </span>
+            {def.optional && <Badge tone="violet">{t("status.optional")}</Badge>}
+            <StateBadge state={state} />
+            {def.estimate && state !== "done" && (
+              <span className="inline-flex items-center gap-1 text-[11.5px] text-snow-400">
+                <Clock className="size-3.5" />
+                {t("common.estimated", { time: def.estimate })}
+              </span>
+            )}
+          </motion.div>
+          <RevealTitle text={t(`stages.${id}.title`)} className="text-frosted mt-2.5 text-[34px] leading-[1.12]" />
+          <motion.p variants={stageItem} className="mt-3 max-w-[640px] text-[14.5px] leading-[1.7] text-snow-300">
+            {lead ?? t(`${id}.lead`)}
+          </motion.p>
+        </div>
+      </header>
+
+      {def.steps.length > 0 && <StatusStrip id={id} state={state} status={status} />}
+
+      {children}
+
+      {!hideControls && (
+        <motion.div variants={stageItem} className="flex flex-wrap items-center gap-3 pt-1">
+          <RunControls id={id} runLabel={runLabel} canRun={canRun} />
+          {extraActions}
+        </motion.div>
+      )}
+    </div>
+  );
+}
+
+function StateBadge({ state }: { state: StageState }) {
+  const t = useT();
+  return (
+    <AnimatePresence mode="wait" initial={false}>
+      <motion.span key={state} initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.8 }}>
+        {state === "running" ? (
+          <Badge tone="teal" pulse>
+            {t("status.running")}
+          </Badge>
+        ) : state === "done" ? (
+          <Badge tone="gold" icon={CircleCheck}>
+            {t("status.done")}
+          </Badge>
+        ) : state === "failed" ? (
+          <Badge tone="ember" icon={CircleAlert}>
+            {t("status.failed")}
+          </Badge>
+        ) : null}
+      </motion.span>
+    </AnimatePresence>
+  );
+}
+
+/** Live progress while running, the error when failed, the result when done. */
+function StatusStrip({ id, state, status }: { id: StageId; state: StageState; status: StatusReport }) {
+  const t = useT();
+  const def = STAGES.find((s) => s.id === id)!;
+  const progress = useStore((s) => s.progress);
+  const live = useStore((s) => s.liveStatus);
+  const step = def.steps[def.steps.length - 1]!;
+  const view = status.steps.find((s) => s.id === step);
+  const p = def.steps.map((s) => progress[s]).find((x) => x && x.fraction !== 1) ?? progress[step];
+  const failedMessage = def.steps.map((s) => status.steps.find((v) => v.id === s)).find((v) => v?.status === "failed")?.message;
+  const doneMessage = live[step] === "skipped" || view?.status === "skipped" ? t("status.skipped") : view?.message;
+
+  return (
+    <AnimatePresence mode="wait" initial={false}>
+      {state === "running" && (
+        <motion.div
+          key="running"
+          initial={{ opacity: 0, y: 10, height: 0 }}
+          animate={{ opacity: 1, y: 0, height: "auto" }}
+          exit={{ opacity: 0, y: -6, height: 0 }}
+          transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
+          className="overflow-hidden"
+        >
+          <div className="glass rounded-2xl p-5">
+            <div className="flex items-baseline justify-between gap-4">
+              <span className="truncate font-mono text-[12.5px] text-snow-300">{p?.message || t("common.loading")}</span>
+              <span className="font-display text-[22px] font-semibold text-gold-200 tabular-nums">{percent(p?.fraction)}</span>
+            </div>
+            <ProgressBar className="mt-3.5" fraction={p?.fraction ?? null} active size="lg" />
+          </div>
+        </motion.div>
+      )}
+      {state === "failed" && failedMessage && (
+        <motion.div
+          key="failed"
+          initial={{ opacity: 0, x: -8 }}
+          animate={{ opacity: 1, x: [0, -6, 6, -3, 3, 0] }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.5 }}
+          className="flex items-start gap-3 rounded-2xl border border-ember-400/25 bg-ember-500/[0.08] p-4"
+        >
+          <CircleAlert className="mt-0.5 size-5 shrink-0 text-ember-300" />
+          <p className="selectable text-[13.5px] leading-relaxed text-ember-200">{failedMessage}</p>
+        </motion.div>
+      )}
+      {state === "done" && doneMessage && (
+        <motion.div
+          key="done"
+          initial={{ opacity: 0, scale: 0.97 }}
+          animate={{ opacity: 1, scale: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.4, ease: EASE_OUT_EXPO }}
+          className="flex items-center gap-3 rounded-2xl border border-gold-400/20 bg-gold-400/[0.06] px-4 py-3"
+        >
+          <motion.span initial={{ scale: 0, rotate: -90 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 400, damping: 14, delay: 0.1 }}>
+            <CircleCheck className="size-5 text-gold-300" />
+          </motion.span>
+          <p className="text-[13.5px] text-gold-100">{doneMessage}</p>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+export function RunControls({ id, runLabel, canRun = true }: { id: StageId; runLabel?: string; canRun?: boolean }) {
+  const t = useT();
+  const { def, index, state, status, ack, live } = useStage(id);
+  const running = useStore((s) => s.running);
+  const run = useStore((s) => s.run);
+  const cancel = useStore((s) => s.cancel);
+  const goToStage = useStore((s) => s.goToStage);
+  const acknowledge = useStore((s) => s.acknowledge);
+  const next = STAGES[index + 1];
+  const remaining = remainingSteps(id, status, ack, live);
+
+  if (state === "running") {
+    return (
+      <Button variant="danger" size="lg" icon={CircleStop} onClick={() => void cancel()}>
+        {t("common.cancel")}
+      </Button>
+    );
+  }
+
+  if (state === "done") {
+    return (
+      <>
+        {next && (
+          <Button variant="primary" size="lg" trailingIcon={ArrowRight} onClick={() => goToStage(next.id, false)}>
+            {t("common.next")}
+          </Button>
+        )}
+        {def.steps.length > 0 && (
+          <Button variant="ghost" size="lg" icon={RotateCcw} disabled={running} onClick={() => void run(def.steps)}>
+            {t("common.rerun")}
+          </Button>
+        )}
+      </>
+    );
+  }
+
+  if (def.steps.length === 0) {
+    return (
+      <Button variant="primary" size="lg" trailingIcon={ArrowRight} onClick={() => acknowledge(id)}>
+        {t("common.next")}
+      </Button>
+    );
+  }
+
+  return (
+    <>
+      <Button
+        variant="primary"
+        size="lg"
+        icon={state === "failed" ? RotateCcw : Play}
+        disabled={running || !canRun}
+        onClick={() => void run(def.steps)}
+      >
+        {state === "failed" ? t("common.retry") : (runLabel ?? t("common.run"))}
+      </Button>
+      {remaining.length > def.steps.length && (
+        <Button variant="secondary" size="lg" icon={FastForward} disabled={running || !canRun} onClick={() => void run(remaining)}>
+          {t("common.runRemaining")}
+        </Button>
+      )}
+    </>
+  );
+}

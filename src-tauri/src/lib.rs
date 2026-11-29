@@ -1,0 +1,329 @@
+//! Sovngarde desktop shell.
+//!
+//! A thin layer over `sovngarde-core`: every `#[tauri::command]` here maps to one
+//! core call. Pipeline events stream to the webview on `sovngarde://event`, and
+//! `sovngarde://run-finished` fires when a run ends. The frontend's typed client
+//! for these commands lives in `src/lib/backend.ts` — keep both in sync.
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+use serde::Serialize;
+use sovngarde_core::downgrade::LoginSurface;
+use sovngarde_core::events::{PipelineEvent, Reporter, StepContext, StepId};
+use sovngarde_core::mo2::{ModEntry, PluginEntry};
+use sovngarde_core::nexus::{self, NexusAccount};
+use sovngarde_core::pipeline::{self, RunOptions};
+use sovngarde_core::settings::{self, Settings};
+use sovngarde_core::snapshot::{self, VerifyReport};
+use sovngarde_core::status::{self, StatusReport};
+use sovngarde_core::tweaks::{self, TweakState};
+use sovngarde_core::workspace::Layout;
+use sovngarde_core::{constants, context, launch, mo2};
+use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_opener::OpenerExt;
+
+const EVENT_CHANNEL: &str = "sovngarde://event";
+const RUN_FINISHED_CHANNEL: &str = "sovngarde://run-finished";
+
+type CommandResult<T> = Result<T, String>;
+
+#[derive(Default)]
+struct AppState {
+    /// Cancellation flag of the run in progress, if any.
+    run: Mutex<Option<Arc<AtomicBool>>>,
+}
+
+/// Forwards pipeline events to the webview.
+struct WebviewReporter {
+    app: AppHandle,
+}
+
+impl Reporter for WebviewReporter {
+    fn emit(&self, event: PipelineEvent) {
+        let _ = self.app.emit(EVENT_CHANNEL, &event);
+    }
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RunFinished {
+    steps: Vec<StepId>,
+    ok: bool,
+    cancelled: bool,
+    error: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BridgeInfo {
+    /// The desktop executable; `<exe> mcp` starts the MCP server.
+    executable: PathBuf,
+    claude_command: String,
+    mcp_json: String,
+    context_file: PathBuf,
+}
+
+/// Run blocking core work off the async runtime and stringify errors for JS.
+async fn blocking<T, F>(work: F) -> CommandResult<T>
+where
+    T: Send + 'static,
+    F: FnOnce() -> sovngarde_core::Result<T> + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(work).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())
+}
+
+fn layout() -> Layout {
+    Layout::new(&settings::load().workspace_root)
+}
+
+fn primary_resolution(app: &AppHandle) -> Option<(u32, u32)> {
+    let window = app.get_webview_window("main")?;
+    let monitor = window.primary_monitor().ok().flatten()?;
+    let size = monitor.size();
+    Some((size.width, size.height))
+}
+
+#[tauri::command]
+async fn get_status() -> CommandResult<StatusReport> {
+    blocking(|| Ok(status::collect(&settings::load()))).await
+}
+
+#[tauri::command]
+async fn save_settings(settings: Settings) -> CommandResult<StatusReport> {
+    blocking(move || {
+        // The Nexus account is owned by nexus_connect / nexus_disconnect.
+        let mut next = settings;
+        next.nexus = settings::load().nexus;
+        settings::save(&next)?;
+        Ok(status::collect(&next))
+    })
+    .await
+}
+
+#[tauri::command]
+fn is_running(state: State<'_, AppState>) -> bool {
+    state.run.lock().map(|r| r.is_some()).unwrap_or(false)
+}
+
+#[tauri::command]
+fn start_setup(app: AppHandle, state: State<'_, AppState>, steps: Vec<StepId>) -> CommandResult<()> {
+    let cancel = {
+        let mut run = state.run.lock().map_err(|e| e.to_string())?;
+        if run.is_some() {
+            return Err("A setup run is already in progress.".into());
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        *run = Some(cancel.clone());
+        cancel
+    };
+    let options = RunOptions { screen_resolution: primary_resolution(&app), login_surface: LoginSurface::App };
+    std::thread::spawn(move || {
+        let settings = settings::load();
+        let reporter = Arc::new(WebviewReporter { app: app.clone() });
+        let result = pipeline::run_steps(&steps, &settings, &options, reporter, cancel.clone());
+        if let Some(state) = app.try_state::<AppState>()
+            && let Ok(mut run) = state.run.lock()
+        {
+            *run = None;
+        }
+        let cancelled = matches!(result, Err(sovngarde_core::Error::Cancelled));
+        let _ = app.emit(
+            RUN_FINISHED_CHANNEL,
+            RunFinished { steps, ok: result.is_ok(), cancelled, error: result.err().map(|e| e.to_string()) },
+        );
+    });
+    Ok(())
+}
+
+#[tauri::command]
+fn cancel_setup(state: State<'_, AppState>) {
+    if let Ok(run) = state.run.lock()
+        && let Some(flag) = run.as_ref()
+    {
+        flag.store(true, Ordering::Relaxed);
+    }
+}
+
+#[tauri::command]
+async fn list_tweaks() -> CommandResult<Vec<TweakState>> {
+    blocking(|| tweaks::states(&layout())).await
+}
+
+#[tauri::command]
+async fn set_tweaks(enable: Vec<String>, disable: Vec<String>) -> CommandResult<Vec<TweakState>> {
+    blocking(move || {
+        let settings = settings::load();
+        tweaks::apply(&Layout::new(&settings.workspace_root), settings.graphics_preset, &enable, &disable)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn list_mods() -> CommandResult<Vec<ModEntry>> {
+    blocking(|| Ok(mo2::read_modlist(&layout()))).await
+}
+
+#[tauri::command]
+async fn list_plugins() -> CommandResult<Vec<PluginEntry>> {
+    blocking(|| Ok(mo2::read_plugins(&layout()))).await
+}
+
+#[tauri::command]
+async fn read_ini(file: String) -> CommandResult<String> {
+    blocking(move || tweaks::read_file(&layout(), &file)).await
+}
+
+#[tauri::command]
+async fn ai_context() -> CommandResult<String> {
+    blocking(|| Ok(context::markdown(&status::collect(&settings::load())))).await
+}
+
+#[tauri::command]
+async fn verify_stock(app: AppHandle) -> CommandResult<VerifyReport> {
+    blocking(move || {
+        let ctx = StepContext::new(StepId::Seal, Arc::new(WebviewReporter { app }), Arc::new(AtomicBool::new(false)));
+        snapshot::verify(&ctx, &layout())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn play_game() -> CommandResult<()> {
+    blocking(|| launch::play(&layout())).await
+}
+
+#[tauri::command]
+async fn open_mo2() -> CommandResult<()> {
+    blocking(|| launch::open_mo2(&layout())).await
+}
+
+/// Open one of the workspace folders in Explorer. Only known folders are allowed.
+#[tauri::command]
+fn open_folder(app: AppHandle, which: String) -> CommandResult<()> {
+    let layout = layout();
+    let path = match which.as_str() {
+        "workspace" => layout.root.clone(),
+        "stock" => layout.stock_game(),
+        "mo2" => layout.mo2(),
+        "profile" => layout.profile(),
+        "downloads" => layout.downloads(),
+        "quarantine" => layout.quarantine(),
+        "backups" => layout.backups(),
+        "source" => pipeline::detect_source(&settings::load()).map_err(|e| e.to_string())?.path,
+        other => return Err(format!("Unknown folder '{other}'")),
+    };
+    if !path.exists() {
+        return Err(format!("{} does not exist yet", path.display()));
+    }
+    app.opener().open_path(path.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
+}
+
+/// Steam client actions for Skyrim SE (install, run once, store page).
+#[tauri::command]
+fn open_steam(app: AppHandle, action: String) -> CommandResult<()> {
+    let id = constants::SKYRIM_SE_APP_ID;
+    let url = match action.as_str() {
+        "install" => format!("steam://install/{id}"),
+        "run" => format!("steam://rungameid/{id}"),
+        "validate" => format!("steam://validate/{id}"),
+        "store" => format!("https://store.steampowered.com/app/{id}/"),
+        "download-steam" => "https://store.steampowered.com/about/".to_string(),
+        other => return Err(format!("Unknown Steam action '{other}'")),
+    };
+    app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+}
+
+/// Open a documentation / account page in the browser (allow-listed hosts only).
+#[tauri::command]
+fn open_link(app: AppHandle, url: String) -> CommandResult<()> {
+    const ALLOWED: [&str; 6] = [
+        "https://www.nexusmods.com/",
+        "https://next.nexusmods.com/",
+        "https://github.com/",
+        "https://skse.silverlock.org/",
+        "https://store.steampowered.com/",
+        "https://help.steampowered.com/",
+    ];
+    if !ALLOWED.iter().any(|prefix| url.starts_with(prefix)) {
+        return Err("This link is not on Sovngarde's allow-list.".into());
+    }
+    app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn screen_resolution(app: AppHandle) -> Option<(u32, u32)> {
+    primary_resolution(&app)
+}
+
+#[tauri::command]
+fn bridge_info() -> CommandResult<BridgeInfo> {
+    let executable = std::env::current_exe().map_err(|e| e.to_string())?;
+    let exe = executable.display().to_string();
+    let mcp_json = serde_json::to_string_pretty(&serde_json::json!({
+        "mcpServers": { "sovngarde": { "command": exe, "args": ["mcp"] } }
+    }))
+    .map_err(|e| e.to_string())?;
+    Ok(BridgeInfo {
+        claude_command: format!("claude mcp add sovngarde -- \"{exe}\" mcp"),
+        mcp_json,
+        context_file: layout().ai_context_file(),
+        executable,
+    })
+}
+
+#[tauri::command]
+async fn nexus_connect(api_key: String, share_with_mo2: bool) -> CommandResult<NexusAccount> {
+    blocking(move || {
+        let account = nexus::connect(&api_key, share_with_mo2)?;
+        let mut s = settings::load();
+        s.nexus = Some(account.clone());
+        settings::save(&s)?;
+        Ok(account)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn nexus_disconnect() -> CommandResult<()> {
+    blocking(|| {
+        let mut s = settings::load();
+        nexus::disconnect(s.nexus.as_ref());
+        s.nexus = None;
+        settings::save(&s)
+    })
+    .await
+}
+
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .manage(AppState::default())
+        .invoke_handler(tauri::generate_handler![
+            get_status,
+            save_settings,
+            is_running,
+            start_setup,
+            cancel_setup,
+            list_tweaks,
+            set_tweaks,
+            list_mods,
+            list_plugins,
+            read_ini,
+            ai_context,
+            verify_stock,
+            play_game,
+            open_mo2,
+            open_folder,
+            open_steam,
+            open_link,
+            screen_resolution,
+            bridge_info,
+            nexus_connect,
+            nexus_disconnect,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Sovngarde");
+}

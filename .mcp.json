@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "sovngarde": {
+      "command": "cargo",
+      "args": ["run", "--quiet", "-p", "sovngarde-cli", "--", "mcp"]
+    }
+  }
+}

@@ -1,0 +1,107 @@
+// Typed client for the Tauri commands in src-tauri/src/lib.rs.
+// Outside Tauri (plain `pnpm dev` in a browser) a mock backend is used so the UI
+// can be designed and demoed without Skyrim installed.
+
+import type {
+  BridgeInfo,
+  FolderId,
+  ModEntry,
+  NexusAccount,
+  PipelineEvent,
+  PluginEntry,
+  RunFinished,
+  Settings,
+  StatusReport,
+  SteamAction,
+  StepId,
+  TweakState,
+  VerifyReport,
+} from "./types";
+
+export interface Backend {
+  readonly isMock: boolean;
+  getStatus(): Promise<StatusReport>;
+  saveSettings(settings: Settings): Promise<StatusReport>;
+  isRunning(): Promise<boolean>;
+  startSetup(steps: StepId[]): Promise<void>;
+  cancelSetup(): Promise<void>;
+  listTweaks(): Promise<TweakState[]>;
+  setTweaks(enable: string[], disable: string[]): Promise<TweakState[]>;
+  listMods(): Promise<ModEntry[]>;
+  listPlugins(): Promise<PluginEntry[]>;
+  readIni(file: string): Promise<string>;
+  aiContext(): Promise<string>;
+  verifyStock(): Promise<VerifyReport>;
+  playGame(): Promise<void>;
+  openMo2(): Promise<void>;
+  openFolder(which: FolderId): Promise<void>;
+  openSteam(action: SteamAction): Promise<void>;
+  openLink(url: string): Promise<void>;
+  screenResolution(): Promise<[number, number] | null>;
+  bridgeInfo(): Promise<BridgeInfo>;
+  nexusConnect(apiKey: string, shareWithMo2: boolean): Promise<NexusAccount>;
+  nexusDisconnect(): Promise<void>;
+  pickFolder(title: string): Promise<string | null>;
+  onEvent(handler: (event: PipelineEvent) => void): Promise<() => void>;
+  onRunFinished(handler: (event: RunFinished) => void): Promise<() => void>;
+  window: {
+    minimize(): Promise<void>;
+    toggleMaximize(): Promise<void>;
+    close(): Promise<void>;
+  };
+}
+
+export const isTauri = (): boolean => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+async function createTauriBackend(): Promise<Backend> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  const { listen } = await import("@tauri-apps/api/event");
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  const dialog = await import("@tauri-apps/plugin-dialog");
+  const win = getCurrentWindow();
+
+  return {
+    isMock: false,
+    getStatus: () => invoke("get_status"),
+    saveSettings: (settings) => invoke("save_settings", { settings }),
+    isRunning: () => invoke("is_running"),
+    startSetup: (steps) => invoke("start_setup", { steps }),
+    cancelSetup: () => invoke("cancel_setup"),
+    listTweaks: () => invoke("list_tweaks"),
+    setTweaks: (enable, disable) => invoke("set_tweaks", { enable, disable }),
+    listMods: () => invoke("list_mods"),
+    listPlugins: () => invoke("list_plugins"),
+    readIni: (file) => invoke("read_ini", { file }),
+    aiContext: () => invoke("ai_context"),
+    verifyStock: () => invoke("verify_stock"),
+    playGame: () => invoke("play_game"),
+    openMo2: () => invoke("open_mo2"),
+    openFolder: (which) => invoke("open_folder", { which }),
+    openSteam: (action) => invoke("open_steam", { action }),
+    openLink: (url) => invoke("open_link", { url }),
+    screenResolution: () => invoke("screen_resolution"),
+    bridgeInfo: () => invoke("bridge_info"),
+    nexusConnect: (apiKey, shareWithMo2) => invoke("nexus_connect", { apiKey, shareWithMo2 }),
+    nexusDisconnect: () => invoke("nexus_disconnect"),
+    pickFolder: async (title) => {
+      const picked = await dialog.open({ directory: true, multiple: false, title });
+      return typeof picked === "string" ? picked : null;
+    },
+    onEvent: (handler) => listen<PipelineEvent>("sovngarde://event", (e) => handler(e.payload)),
+    onRunFinished: (handler) => listen<RunFinished>("sovngarde://run-finished", (e) => handler(e.payload)),
+    window: {
+      minimize: () => win.minimize(),
+      toggleMaximize: () => win.toggleMaximize(),
+      close: () => win.close(),
+    },
+  };
+}
+
+let backendPromise: Promise<Backend> | null = null;
+
+export function getBackend(): Promise<Backend> {
+  backendPromise ??= isTauri()
+    ? createTauriBackend()
+    : import("./mock").then((m) => m.createMockBackend());
+  return backendPromise;
+}

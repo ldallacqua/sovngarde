@@ -1,0 +1,301 @@
+//! Profile INIs: base templates, display settings, curated tweaks and raw edits.
+//!
+//! The tweak catalog lives in `data/ini-tweaks.json` (embedded at compile time) so
+//! adding a tweak is a data change, not a code change. Every write to a profile INI
+//! is preceded by a timestamped backup in `Backups/ini/`.
+
+use std::path::PathBuf;
+use std::sync::OnceLock;
+
+use serde::{Deserialize, Serialize};
+
+use crate::error::IoContext;
+use crate::ini::IniDocument;
+use crate::mo2::PROFILE_INIS;
+use crate::settings::{DisplaySettings, GraphicsPreset, WindowMode};
+use crate::workspace::Layout;
+use crate::{Error, Result};
+
+const CATALOG_JSON: &str = include_str!("../data/ini-tweaks.json");
+const TEMPLATE_SKYRIM: &str = include_str!("../data/templates/Skyrim.ini");
+const TEMPLATE_PREFS: &str = include_str!("../data/templates/SkyrimPrefs.ini");
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TweakSetting {
+    pub file: String,
+    pub section: String,
+    pub key: String,
+    pub on: String,
+    /// `None`: restore the base template value (or remove the key) when disabled.
+    pub off: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Tweak {
+    pub id: String,
+    pub title: String,
+    pub description: String,
+    pub category: String,
+    pub default_enabled: bool,
+    pub settings: Vec<TweakSetting>,
+}
+
+#[derive(Deserialize)]
+struct Catalog {
+    tweaks: Vec<Tweak>,
+}
+
+pub fn catalog() -> &'static [Tweak] {
+    static CATALOG: OnceLock<Vec<Tweak>> = OnceLock::new();
+    CATALOG.get_or_init(|| {
+        serde_json::from_str::<Catalog>(CATALOG_JSON).expect("data/ini-tweaks.json is valid (checked by tests)").tweaks
+    })
+}
+
+pub fn find(id: &str) -> Option<&'static Tweak> {
+    catalog().iter().find(|t| t.id == id)
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TweakState {
+    #[serde(flatten)]
+    pub tweak: Tweak,
+    pub enabled: bool,
+}
+
+fn check_file(file: &str) -> Result<&'static str> {
+    PROFILE_INIS.iter().copied().find(|f| f.eq_ignore_ascii_case(file)).ok_or_else(|| {
+        Error::Precondition(format!("Unknown INI '{file}'. Expected one of: {}", PROFILE_INIS.join(", ")))
+    })
+}
+
+fn profile_ini(layout: &Layout, file: &str) -> Result<PathBuf> {
+    Ok(layout.profile().join(check_file(file)?))
+}
+
+/// Base template for a profile INI: the game's own defaults when present,
+/// otherwise the template bundled with Sovngarde.
+pub fn base_template(layout: &Layout, preset: GraphicsPreset, file: &str) -> IniDocument {
+    let stock = layout.stock_game();
+    let candidates: Vec<PathBuf> = match check_file(file).unwrap_or("") {
+        "Skyrim.ini" => vec![stock.join("Skyrim_Default.ini")],
+        "SkyrimPrefs.ini" => vec![stock.join(preset.ini_file_name()), stock.join("Skyrim").join("SkyrimPrefs.ini")],
+        _ => vec![],
+    };
+    for path in candidates {
+        if let Ok(doc) = IniDocument::load(&path)
+            && !doc.sections().is_empty()
+        {
+            return doc;
+        }
+    }
+    match file {
+        f if f.eq_ignore_ascii_case("Skyrim.ini") => IniDocument::parse(TEMPLATE_SKYRIM),
+        f if f.eq_ignore_ascii_case("SkyrimPrefs.ini") => IniDocument::parse(TEMPLATE_PREFS),
+        _ => IniDocument::default(),
+    }
+}
+
+/// Copy the current profile INIs into `Backups/ini/<timestamp>/`.
+pub fn backup_profile_inis(layout: &Layout) -> Result<Option<PathBuf>> {
+    let existing: Vec<_> = PROFILE_INIS.iter().map(|f| layout.profile().join(f)).filter(|p| p.is_file()).collect();
+    if existing.is_empty() {
+        return Ok(None);
+    }
+    let dir = layout.backups().join("ini").join(chrono::Local::now().format("%Y-%m-%d_%H-%M-%S%.3f").to_string());
+    std::fs::create_dir_all(&dir).at(&dir)?;
+    for path in existing {
+        let target = dir.join(path.file_name().unwrap_or_default());
+        std::fs::copy(&path, &target).at(&target)?;
+    }
+    Ok(Some(dir))
+}
+
+/// Create missing profile INIs from their base templates.
+pub fn ensure_profile_inis(layout: &Layout, preset: GraphicsPreset) -> Result<Vec<&'static str>> {
+    let mut created = Vec::new();
+    for file in PROFILE_INIS {
+        let path = layout.profile().join(file);
+        if path.exists() {
+            continue;
+        }
+        let mut doc = base_template(layout, preset, file);
+        if file == "Skyrim.ini" && doc.get("General", "sLanguage").is_none() {
+            doc.set("General", "sLanguage", "ENGLISH");
+        }
+        doc.save(&path)?;
+        created.push(file);
+    }
+    Ok(created)
+}
+
+pub fn apply_display(layout: &Layout, display: &DisplaySettings, fallback: (u32, u32)) -> Result<()> {
+    let path = profile_ini(layout, "SkyrimPrefs.ini")?;
+    let mut doc = IniDocument::load(&path)?;
+    let (w, h) = (display.width.unwrap_or(fallback.0), display.height.unwrap_or(fallback.1));
+    doc.set("Display", "iSize W", &w.to_string());
+    doc.set("Display", "iSize H", &h.to_string());
+    let (full, borderless) = match display.mode {
+        WindowMode::Fullscreen => ("1", "0"),
+        WindowMode::Borderless => ("0", "1"),
+        WindowMode::Windowed => ("0", "0"),
+    };
+    doc.set("Display", "bFull Screen", full);
+    doc.set("Display", "bBorderless", borderless);
+    doc.save(&path)
+}
+
+fn load_profile_docs(layout: &Layout) -> Result<Vec<(&'static str, IniDocument)>> {
+    PROFILE_INIS.iter().map(|f| Ok((*f, IniDocument::load(&layout.profile().join(f))?))).collect()
+}
+
+fn doc_for<'a>(docs: &'a mut [(&'static str, IniDocument)], file: &str) -> Result<&'a mut IniDocument> {
+    let file = check_file(file)?;
+    Ok(&mut docs.iter_mut().find(|(f, _)| *f == file).expect("all profile INIs loaded").1)
+}
+
+/// Current state of every tweak, read from the profile INIs.
+pub fn states(layout: &Layout) -> Result<Vec<TweakState>> {
+    let mut docs = load_profile_docs(layout)?;
+    let mut out = Vec::new();
+    for tweak in catalog() {
+        let mut enabled = !tweak.settings.is_empty();
+        for s in &tweak.settings {
+            let doc = doc_for(&mut docs, &s.file)?;
+            if !doc.get(&s.section, &s.key).is_some_and(|v| v.eq_ignore_ascii_case(&s.on)) {
+                enabled = false;
+            }
+        }
+        out.push(TweakState { tweak: tweak.clone(), enabled });
+    }
+    Ok(out)
+}
+
+/// Enable and/or disable tweaks by id. Unknown ids are rejected before anything is written.
+pub fn apply(
+    layout: &Layout,
+    preset: GraphicsPreset,
+    enable: &[String],
+    disable: &[String],
+) -> Result<Vec<TweakState>> {
+    let resolve = |ids: &[String]| -> Result<Vec<&'static Tweak>> {
+        ids.iter().map(|id| find(id).ok_or_else(|| Error::Precondition(format!("Unknown tweak id '{id}'")))).collect()
+    };
+    let (to_enable, to_disable) = (resolve(enable)?, resolve(disable)?);
+    if !layout.profile().is_dir() {
+        return Err(Error::Precondition("The MO2 profile does not exist yet — run the setup first.".into()));
+    }
+    backup_profile_inis(layout)?;
+    let mut docs = load_profile_docs(layout)?;
+    for tweak in to_disable {
+        for s in &tweak.settings {
+            let restore = match &s.off {
+                Some(v) => Some(v.clone()),
+                None => base_template(layout, preset, &s.file).get(&s.section, &s.key).map(str::to_string),
+            };
+            let doc = doc_for(&mut docs, &s.file)?;
+            match restore {
+                Some(v) => doc.set(&s.section, &s.key, &v),
+                None => {
+                    doc.remove(&s.section, &s.key);
+                }
+            }
+        }
+    }
+    for tweak in to_enable {
+        for s in &tweak.settings {
+            doc_for(&mut docs, &s.file)?.set(&s.section, &s.key, &s.on);
+        }
+    }
+    for (file, doc) in &docs {
+        doc.save(&layout.profile().join(file))?;
+    }
+    states(layout)
+}
+
+pub fn get_value(layout: &Layout, file: &str, section: &str, key: &str) -> Result<Option<String>> {
+    let doc = IniDocument::load(&profile_ini(layout, file)?)?;
+    Ok(doc.get(section, key).map(str::to_string))
+}
+
+/// Set (or remove, with `None`) a raw value in a profile INI. Backs up first.
+pub fn set_value(layout: &Layout, file: &str, section: &str, key: &str, value: Option<&str>) -> Result<()> {
+    let path = profile_ini(layout, file)?;
+    if !layout.profile().is_dir() {
+        return Err(Error::Precondition("The MO2 profile does not exist yet — run the setup first.".into()));
+    }
+    backup_profile_inis(layout)?;
+    let mut doc = IniDocument::load(&path)?;
+    match value {
+        Some(v) => doc.set(section, key, v),
+        None => {
+            doc.remove(section, key);
+        }
+    }
+    doc.save(&path)
+}
+
+/// Full contents of a profile INI (for display / AI inspection).
+pub fn read_file(layout: &Layout, file: &str) -> Result<String> {
+    let path = profile_ini(layout, file)?;
+    if !path.exists() {
+        return Ok(String::new());
+    }
+    std::fs::read_to_string(&path).at(&path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn catalog_is_valid_and_ids_are_unique() {
+        let tweaks = catalog();
+        assert!(tweaks.len() >= 10);
+        let mut ids: Vec<_> = tweaks.iter().map(|t| t.id.as_str()).collect();
+        ids.sort();
+        ids.dedup();
+        assert_eq!(ids.len(), tweaks.len(), "duplicate tweak ids");
+        for t in tweaks {
+            assert!(!t.settings.is_empty(), "{} has no settings", t.id);
+            for s in &t.settings {
+                assert!(check_file(&s.file).is_ok(), "{}: bad file {}", t.id, s.file);
+            }
+        }
+    }
+
+    #[test]
+    fn apply_enable_disable_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let layout = Layout::new(dir.path());
+        std::fs::create_dir_all(layout.profile()).unwrap();
+        ensure_profile_inis(&layout, GraphicsPreset::High).unwrap();
+
+        let enabled = apply(
+            &layout,
+            GraphicsPreset::High,
+            &["mouse-acceleration-off".into(), "high-quality-shadows".into()],
+            &[],
+        )
+        .unwrap();
+        assert!(enabled.iter().find(|t| t.tweak.id == "mouse-acceleration-off").unwrap().enabled);
+        assert_eq!(
+            get_value(&layout, "SkyrimPrefs.ini", "Display", "iShadowMapResolution").unwrap().as_deref(),
+            Some("4096")
+        );
+
+        let disabled = apply(&layout, GraphicsPreset::High, &[], &["high-quality-shadows".into()]).unwrap();
+        assert!(!disabled.iter().find(|t| t.tweak.id == "high-quality-shadows").unwrap().enabled);
+        // Restored from the bundled template.
+        assert_eq!(
+            get_value(&layout, "SkyrimPrefs.ini", "Display", "iShadowMapResolution").unwrap().as_deref(),
+            Some("2048")
+        );
+
+        assert!(apply(&layout, GraphicsPreset::High, &["nope".into()], &[]).is_err());
+        assert!(layout.backups().join("ini").is_dir());
+    }
+}

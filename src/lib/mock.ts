@@ -1,0 +1,442 @@
+// Browser-only mock of the desktop backend. It simulates the whole pipeline
+// (including the Steam QR sign-in) with realistic timings so the UI can be
+// developed and demoed with `pnpm dev`. Never shipped logic: the real work is
+// in crates/core.
+
+import skyrimIni from "../../crates/core/data/templates/Skyrim.ini?raw";
+import prefsIni from "../../crates/core/data/templates/SkyrimPrefs.ini?raw";
+import tweakCatalog from "../../crates/core/data/ini-tweaks.json";
+import type { Backend } from "./backend";
+import type {
+  GameInstall,
+  LogLevel,
+  ModEntry,
+  PipelineEvent,
+  PluginEntry,
+  RunFinished,
+  Settings,
+  StatusReport,
+  StepId,
+  StepStatus,
+  TweakState,
+} from "./types";
+import { STEP_IDS } from "./types";
+
+const STEP_TITLES: Record<StepId, string> = {
+  detect: "Detect Skyrim",
+  "stock-copy": "Create Stock Game copy",
+  downgrade: "Download the 1.5.97 depots",
+  seal: "Verify & seal the 1.5.97 game",
+  "mod-organizer": "Install Mod Organizer 2",
+  skse: "Install SKSE64",
+  ini: "Configure INIs",
+  finalize: "Final checks",
+};
+
+const GB = 1024 ** 3;
+const SOURCE_PATH = "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Skyrim Special Edition";
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const now = () => new Date().toLocaleTimeString("en-GB", { hour12: false });
+
+type Tweak = Omit<TweakState, "enabled">;
+
+/** Generates a plausible QR-looking console block ("██" = module), 29×29. */
+function fakeQrRows(seed: number): string[] {
+  const n = 29;
+  let s = seed;
+  const rand = () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+  const grid = Array.from({ length: n }, () => Array.from({ length: n }, () => rand() > 0.52));
+  const finder = (ox: number, oy: number) => {
+    for (let y = -1; y < 8; y++)
+      for (let x = -1; x < 8; x++) {
+        const gx = ox + x;
+        const gy = oy + y;
+        if (gx < 0 || gy < 0 || gx >= n || gy >= n) continue;
+        const ring = Math.max(Math.abs(x - 3), Math.abs(y - 3));
+        grid[gy]![gx] = x >= 0 && y >= 0 && x < 7 && y < 7 && ring !== 2;
+      }
+  };
+  finder(0, 0);
+  finder(n - 7, 0);
+  finder(0, n - 7);
+  for (let i = 8; i < n - 8; i++) {
+    grid[6]![i] = i % 2 === 0;
+    grid[i]![6] = i % 2 === 0;
+  }
+  return grid.map((row) => row.map((on) => (on ? "██" : "  ")).join(""));
+}
+
+export function createMockBackend(): Backend {
+  const eventHandlers = new Set<(e: PipelineEvent) => void>();
+  const finishHandlers = new Set<(e: RunFinished) => void>();
+  let cancelled = false;
+  let running = false;
+
+  const stored = (() => {
+    try {
+      return JSON.parse(localStorage.getItem("sovngarde.mock.settings") ?? "null") as Settings | null;
+    } catch {
+      return null;
+    }
+  })();
+
+  let settings: Settings = stored ?? {
+    workspaceRoot: "C:\\Games\\Sovngarde",
+    gamePathOverride: null,
+    keepCreationClub: false,
+    steamLogin: "qr",
+    steamUsername: null,
+    graphicsPreset: "High",
+    display: { width: null, height: null, mode: "borderless" },
+    allowAdultContent: false,
+    language: null,
+    nexus: null,
+  };
+
+  const source: GameInstall = {
+    path: SOURCE_PATH,
+    version: "1.6.1170.0",
+    store: "steam",
+    edition: "anniversary-edition",
+    creationClubPlugins: 74,
+    hasResourcePack: true,
+    isTargetVersion: false,
+    sizeBytes: 14.2 * GB,
+  };
+
+  const state = {
+    stock: null as GameInstall | null,
+    steps: Object.fromEntries(STEP_IDS.map((id) => [id, { status: "pending" as StepStatus, message: null as string | null, finishedAt: null as string | null }])) as Record<
+      StepId,
+      { status: StepStatus; message: string | null; finishedAt: string | null }
+    >,
+    mo2: false,
+    skse: false,
+    profile: false,
+    sealed: false,
+    quarantined: [] as string[],
+    tweaks: (tweakCatalog.tweaks as Tweak[]).map((t) => ({ ...t, enabled: false })) as TweakState[],
+  };
+
+  const emit = (e: PipelineEvent) => eventHandlers.forEach((h) => h(e));
+  const log = (step: StepId, level: LogLevel, message: string) =>
+    emit({ kind: "log", step, level, message, timestamp: now() });
+  const progress = (step: StepId, fraction: number | null, message: string) =>
+    emit({ kind: "progress", step, fraction, message });
+
+  const status = (): StatusReport => ({
+    appVersion: "0.1.0",
+    targetVersion: "1.5.97.0",
+    skseVersion: "2.0.20",
+    settings,
+    settingsPath: "%APPDATA%\\Sovngarde\\settings.json",
+    paths: {
+      root: settings.workspaceRoot,
+      stockGame: `${settings.workspaceRoot}\\Stock Game`,
+      mo2: `${settings.workspaceRoot}\\MO2`,
+      profile: `${settings.workspaceRoot}\\MO2\\profiles\\Default`,
+      stateFile: `${settings.workspaceRoot}\\sovngarde.json`,
+      aiContextFile: `${settings.workspaceRoot}\\AI_CONTEXT.md`,
+      quarantine: `${settings.workspaceRoot}\\Quarantine`,
+      backups: `${settings.workspaceRoot}\\Backups`,
+    },
+    sourceGame: source,
+    sourceError: null,
+    stockGame: state.stock,
+    steps: STEP_IDS.map((id) => ({ id, title: STEP_TITLES[id], ...state.steps[id] })),
+    mo2Installed: state.mo2,
+    mo2Version: state.mo2 ? "2.5.2" : null,
+    skseInstalled: state.skse,
+    profileReady: state.profile,
+    stockManifestFiles: state.sealed ? 182 : null,
+    quarantined: state.quarantined,
+    appliedTweaks: state.tweaks.filter((t) => t.enabled).map((t) => t.id),
+    steamInstalled: true,
+    steamRunning: true,
+    steamApp: {
+      appId: 489830,
+      name: "The Elder Scrolls V: Skyrim Special Edition",
+      library: "C:\\Program Files (x86)\\Steam",
+      installPath: SOURCE_PATH,
+      buildId: "16249637",
+      installedDepots: [489831, 489832, 489833],
+      stateFlags: 4,
+    },
+    steamAppFullyInstalled: true,
+    nexusKeyStored: settings.nexus !== null,
+    ready: Boolean(state.stock?.isTargetVersion && state.mo2 && state.skse && state.profile),
+  });
+
+  const guard = () => {
+    if (cancelled) throw new Error("Cancelled");
+  };
+
+  async function animate(step: StepId, ms: number, label: (f: number) => string) {
+    const frames = Math.max(8, Math.round(ms / 90));
+    for (let i = 1; i <= frames; i++) {
+      guard();
+      await sleep(ms / frames);
+      progress(step, i / frames, label(i / frames));
+    }
+  }
+
+  const copyFiles = [
+    "Data\\Skyrim - Textures0.bsa",
+    "Data\\Skyrim - Textures3.bsa",
+    "Data\\Skyrim - Meshes0.bsa",
+    "Data\\Skyrim - Voices_en0.bsa",
+    "Data\\Skyrim - Sounds.bsa",
+    "Data\\Skyrim.esm",
+    "Data\\Video\\BGS_Logo.bik",
+    "SkyrimSE.exe",
+  ];
+
+  async function runStep(step: StepId): Promise<{ status: StepStatus; message: string }> {
+    switch (step) {
+      case "detect":
+        await sleep(700);
+        log(step, "info", `Found Skyrim SE 1.6.1170.0 at ${SOURCE_PATH}`);
+        log(step, "info", "Anniversary Edition content detected (74 CC plugins)");
+        return { status: "done", message: "Skyrim SE 1.6.1170.0 (Steam) — 14.2 GB" };
+      case "stock-copy":
+        progress(step, null, "Scanning the game folder");
+        await sleep(600);
+        log(step, "info", `Copying 1,214 files (14.2 GB) from ${SOURCE_PATH} to ${settings.workspaceRoot}\\Stock Game`);
+        await animate(step, 5200, (f) => {
+          const file = copyFiles[Math.min(copyFiles.length - 1, Math.floor(f * copyFiles.length))];
+          return `${file} — ${(f * 14.2).toFixed(1)} GB / 14.2 GB`;
+        });
+        state.stock = { ...source, path: `${settings.workspaceRoot}\\Stock Game`, store: "workspace" };
+        log(step, "info", "79 non-1.5.97 or non-vanilla entries will be moved to quarantine during the downgrade");
+        return { status: "done", message: "Stock Game created — 1214 copied, 0 already present" };
+      case "downgrade": {
+        log(step, "info", "Stock Game is 1.6.1170.0; fetching the 1.5.97.0 depots from Steam");
+        log(step, "info", "Depot 489831 · manifest 7848722008564294070 — Game executable & data");
+        log(step, "info", "Depot 489832 · manifest 8702665189575304780 — Shared content");
+        log(step, "info", "Depot 489833 · manifest 2289561010626853674 — English audio & strings");
+        await sleep(500);
+        log(step, "success", "DepotDownloader 3.4.0 ready");
+        if (settings.steamLogin === "qr") {
+          log(step, "info", "Starting DepotDownloader — scan the QR code with the Steam mobile app to sign in");
+          progress(step, null, "Waiting for Steam sign-in");
+          await sleep(900);
+          log(step, "info", "Scan the QR code with the Steam mobile app (Steam Guard → scan QR)");
+          emit({ kind: "steamQr", step, rows: fakeQrRows(42) });
+          for (let i = 0; i < 70; i++) {
+            guard();
+            await sleep(100);
+          }
+          emit({ kind: "steamQr", step, rows: [] });
+          log(step, "success", "Signed in to Steam");
+        } else {
+          log(step, "info", "Opening DepotDownloader — sign in to Steam in the new console window");
+          await sleep(2500);
+        }
+        log(step, "info", "Downloading depot 489831 - Skyrim Special Edition");
+        await animate(step, 6000, (f) => {
+          const files = ["SkyrimSE.exe", "Data\\Skyrim.esm", "Data\\Update.esm", "Data\\Dawnguard.esm", "Data\\Dragonborn.esm", "Data\\Skyrim - Interface.bsa"];
+          return `Downloading 1.5.97 files — ${files[Math.min(files.length - 1, Math.floor(f * files.length))]}`;
+        });
+        log(step, "info", "Depot 489831 - Downloaded 1.21 GB (3.98 GB uncompressed)");
+        state.stock = { ...state.stock!, version: "1.5.97.0", isTargetVersion: true, edition: "special-edition" };
+        return { status: "done", message: "Game files replaced with 1.5.97.0 (was 1.6.1170.0)" };
+      }
+      case "seal": {
+        log(step, "success", "SkyrimSE.exe reports 1.5.97.0");
+        const moved = ["Data\\_ResourcePack.bsa", "Data\\_ResourcePack.esl", "Data\\ccBGSSSE001-Fish.esm", "Data\\ccQDRSSE001-SurvivalMode.esl", "Data\\ccBGSSSE025-AdvDSGS.esm"];
+        for (const m of moved) {
+          await sleep(180);
+          log(step, "info", `Quarantined ${m} (not part of 1.5.97)`);
+        }
+        log(step, "info", "…and 74 more Creation Club files");
+        state.quarantined = moved;
+        await animate(step, 2600, (f) => `Hashing stock files — ${(f * 13.1).toFixed(1)} GB / 13.1 GB`);
+        log(step, "success", "Sealed stock manifest (182 files)");
+        state.sealed = true;
+        state.stock = { ...state.stock!, creationClubPlugins: 0, hasResourcePack: false };
+        return { status: "done", message: "1.5.97.0 verified and sealed; 79 files quarantined" };
+      }
+      case "mod-organizer":
+        log(step, "info", "Downloading https://github.com/ModOrganizer2/modorganizer/releases/download/v2.5.2/Mod.Organizer-2.5.2.7z");
+        await animate(step, 3000, (f) => `Mod.Organizer-2.5.2.7z — ${(f * 142.7).toFixed(1)} MB / 142.7 MB`);
+        progress(step, null, "Extracting Mod Organizer 2");
+        await sleep(900);
+        log(step, "success", "Mod Organizer 2 2.5.2 installed (1626 files)");
+        log(step, "info", "Wrote ModOrganizer.ini (portable instance, Stock Game as game path)");
+        log(step, "info", "Profile 'Default' ready (local INIs + local saves)");
+        state.mo2 = true;
+        return { status: "done", message: "Mod Organizer 2 2.5.2 installed and configured" };
+      case "skse":
+        await animate(step, 1200, (f) => `skse64_2_00_20.7z — ${(f * 815).toFixed(0)} KB / 815 KB`);
+        for (const f of ["skse64_1_5_97.dll", "skse64_loader.exe", "skse64_steam_loader.dll"]) {
+          await sleep(160);
+          log(step, "info", `Installed ${f} into the Stock Game`);
+        }
+        log(step, "info", "Installed SKSE scripts as MO2 mod 'SKSE64 Scripts' (124 files)");
+        state.skse = true;
+        return { status: "done", message: "SKSE64 2.0.20 installed" };
+      case "ini": {
+        await sleep(400);
+        for (const f of ["Skyrim.ini", "SkyrimPrefs.ini", "SkyrimCustom.ini"]) log(step, "info", `Created ${f} from the ${settings.graphicsPreset} preset`);
+        const w = settings.display.width ?? window.screen.width * window.devicePixelRatio;
+        const h = settings.display.height ?? window.screen.height * window.devicePixelRatio;
+        log(step, "info", `Display: ${Math.round(w)}x${Math.round(h)}, ${settings.display.mode}`);
+        if (!state.profile) state.tweaks.forEach((t) => (t.enabled = t.defaultEnabled));
+        state.profile = true;
+        const active = state.tweaks.filter((t) => t.enabled).length;
+        log(step, "info", `Applied ${active} recommended tweaks`);
+        return { status: "done", message: `INIs configured — ${active} tweaks active` };
+      }
+      case "finalize": {
+        const checks: [string, boolean][] = [
+          ["Stock Game on 1.5.97", Boolean(state.stock?.isTargetVersion)],
+          ["SKSE64 installed", state.skse],
+          ["Mod Organizer 2 installed", state.mo2],
+          ["Profile INIs present", state.profile],
+        ];
+        for (const [name, ok] of checks) {
+          await sleep(220);
+          log(step, ok ? "success" : "error", `${ok ? "✓" : "✗"} ${name}`);
+        }
+        log(step, "info", `Wrote ${settings.workspaceRoot}\\AI_CONTEXT.md`);
+        const failing = checks.filter(([, ok]) => !ok).map(([n]) => n);
+        if (failing.length) throw new Error(`Not ready yet: ${failing.join(", ")}`);
+        return { status: "done", message: "Skyrim is ready to play" };
+      }
+    }
+  }
+
+  async function run(steps: StepId[]) {
+    running = true;
+    cancelled = false;
+    let error: string | null = null;
+    for (const step of steps) {
+      emit({ kind: "stepStatus", step, status: "running", message: null });
+      log(step, "info", `— ${STEP_TITLES[step]} —`);
+      try {
+        const outcome = await runStep(step);
+        state.steps[step] = { ...outcome, finishedAt: new Date().toISOString() };
+        log(step, outcome.status === "done" ? "success" : "info", outcome.message);
+        emit({ kind: "stepStatus", step, status: outcome.status, message: outcome.message });
+      } catch (e) {
+        error = e instanceof Error ? e.message : String(e);
+        state.steps[step] = { status: "failed", message: error, finishedAt: new Date().toISOString() };
+        log(step, "error", error);
+        emit({ kind: "stepStatus", step, status: "failed", message: error });
+        break;
+      }
+    }
+    running = false;
+    finishHandlers.forEach((h) => h({ steps, ok: error === null, cancelled, error }));
+  }
+
+  const persist = () => {
+    try {
+      localStorage.setItem("sovngarde.mock.settings", JSON.stringify(settings));
+    } catch {
+      /* storage unavailable */
+    }
+  };
+
+  return {
+    isMock: true,
+    getStatus: async () => status(),
+    saveSettings: async (next) => {
+      settings = { ...next, nexus: settings.nexus };
+      persist();
+      return status();
+    },
+    isRunning: async () => running,
+    startSetup: async (steps) => {
+      if (running) throw new Error("A setup run is already in progress.");
+      void run(steps);
+    },
+    cancelSetup: async () => {
+      cancelled = true;
+    },
+    listTweaks: async () => (state.profile ? state.tweaks : state.tweaks.map((t) => ({ ...t, enabled: false }))),
+    setTweaks: async (enable, disable) => {
+      if (!state.profile) throw new Error("Install Mod Organizer 2 first (INIs live in its profile).");
+      state.tweaks.forEach((t) => {
+        if (enable.includes(t.id)) t.enabled = true;
+        if (disable.includes(t.id)) t.enabled = false;
+      });
+      return state.tweaks;
+    },
+    listMods: async (): Promise<ModEntry[]> =>
+      state.skse ? [{ name: "SKSE64 Scripts", enabled: true, priority: 0, managed: true }] : [],
+    listPlugins: async (): Promise<PluginEntry[]> =>
+      ["Skyrim.esm", "Update.esm", "Dawnguard.esm", "HearthFires.esm", "Dragonborn.esm"].map((name, i) => ({
+        name,
+        enabled: true,
+        loadIndex: i,
+      })),
+    readIni: async (file) => {
+      if (!state.profile) throw new Error("Install Mod Organizer 2 first (INIs live in its profile).");
+      return file === "SkyrimPrefs.ini" ? prefsIni : file === "Skyrim.ini" ? skyrimIni : "; SkyrimCustom.ini — your overrides go here\r\n";
+    },
+    aiContext: async () =>
+      `# Sovngarde — Skyrim setup context\n\n> Preview data from the browser mock.\n\n## Overview\n\n- Ready to play: **${status().ready ? "yes" : "no"}**\n- Target game version: 1.5.97.0\n- Stock Game: \`${settings.workspaceRoot}\\Stock Game\`\n- Mod Organizer 2: ${state.mo2 ? "2.5.2" : "not installed"}\n\n## Player preferences\n\n- Graphics preset: ${settings.graphicsPreset}\n- Adult (NSFW) mods: **${settings.allowAdultContent ? "allowed" : "not allowed"}**\n`,
+    verifyStock: async () => {
+      await sleep(1200);
+      return { checked: 182, missing: [], modified: [], ok: true };
+    },
+    playGame: async () => {
+      await sleep(400);
+    },
+    openMo2: async () => {},
+    openFolder: async () => {},
+    openSteam: async () => {},
+    openLink: async (url) => {
+      window.open(url, "_blank", "noopener");
+    },
+    screenResolution: async () => [Math.round(window.screen.width * window.devicePixelRatio), Math.round(window.screen.height * window.devicePixelRatio)],
+    bridgeInfo: async () => ({
+      executable: "C:\\Users\\you\\AppData\\Local\\Sovngarde\\sovngarde-desktop.exe",
+      claudeCommand: 'claude mcp add sovngarde -- "C:\\Users\\you\\AppData\\Local\\Sovngarde\\sovngarde-desktop.exe" mcp',
+      mcpJson: JSON.stringify(
+        { mcpServers: { sovngarde: { command: "C:\\Users\\you\\AppData\\Local\\Sovngarde\\sovngarde-desktop.exe", args: ["mcp"] } } },
+        null,
+        2,
+      ),
+      contextFile: `${settings.workspaceRoot}\\AI_CONTEXT.md`,
+    }),
+    nexusConnect: async (apiKey) => {
+      await sleep(1100);
+      if (apiKey.trim().length < 16) throw new Error("That doesn't look like a Nexus Mods API key.");
+      settings = {
+        ...settings,
+        nexus: {
+          userId: 1,
+          name: "Dovahkiin",
+          isPremium: false,
+          isSupporter: true,
+          profileUrl: null,
+          validatedAt: new Date().toISOString(),
+          sharedWithMo2: true,
+        },
+      };
+      persist();
+      return settings.nexus!;
+    },
+    nexusDisconnect: async () => {
+      settings = { ...settings, nexus: null };
+      persist();
+    },
+    pickFolder: async () => "D:\\Games\\Sovngarde",
+    onEvent: async (handler) => {
+      eventHandlers.add(handler);
+      return () => eventHandlers.delete(handler);
+    },
+    onRunFinished: async (handler) => {
+      finishHandlers.add(handler);
+      return () => finishHandlers.delete(handler);
+    },
+    window: {
+      minimize: async () => {},
+      toggleMaximize: async () => {},
+      close: async () => {},
+    },
+  };
+}

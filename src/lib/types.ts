@@ -1,0 +1,190 @@
+// TypeScript mirrors of the Rust types the desktop shell sends over IPC.
+// Source of truth: crates/core/src/{events,settings,status,game,steam,tweaks,mo2,snapshot,nexus}.rs
+// Keep field names in sync (Rust serializes them in camelCase).
+
+export type StepId =
+  | "detect"
+  | "stock-copy"
+  | "downgrade"
+  | "seal"
+  | "mod-organizer"
+  | "skse"
+  | "ini"
+  | "finalize";
+
+export const STEP_IDS: StepId[] = [
+  "detect",
+  "stock-copy",
+  "downgrade",
+  "seal",
+  "mod-organizer",
+  "skse",
+  "ini",
+  "finalize",
+];
+
+export type StepStatus = "pending" | "running" | "done" | "skipped" | "failed";
+export type LogLevel = "debug" | "info" | "success" | "warn" | "error";
+
+export type PipelineEvent =
+  | { kind: "log"; step: StepId | null; level: LogLevel; message: string; timestamp: string }
+  | { kind: "progress"; step: StepId; fraction: number | null; message: string }
+  | { kind: "stepStatus"; step: StepId; status: StepStatus; message: string | null }
+  | { kind: "steamQr"; step: StepId; rows: string[] };
+
+export interface RunFinished {
+  steps: StepId[];
+  ok: boolean;
+  cancelled: boolean;
+  error: string | null;
+}
+
+export type SteamLogin = "qr" | "username";
+export type GraphicsPreset = "Low" | "Medium" | "High" | "Ultra";
+export type WindowMode = "fullscreen" | "borderless" | "windowed";
+export type Language = "en-US" | "pt-BR";
+
+export interface DisplaySettings {
+  width: number | null;
+  height: number | null;
+  mode: WindowMode;
+}
+
+export interface NexusAccount {
+  userId: number;
+  name: string;
+  isPremium: boolean;
+  isSupporter: boolean;
+  profileUrl: string | null;
+  validatedAt: string;
+  sharedWithMo2: boolean;
+}
+
+export interface Settings {
+  workspaceRoot: string;
+  gamePathOverride: string | null;
+  keepCreationClub: boolean;
+  steamLogin: SteamLogin;
+  steamUsername: string | null;
+  graphicsPreset: GraphicsPreset;
+  display: DisplaySettings;
+  allowAdultContent: boolean;
+  language: Language | null;
+  nexus: NexusAccount | null;
+}
+
+export interface GameInstall {
+  path: string;
+  version: string | null;
+  store: "steam" | "manual" | "workspace";
+  edition: "special-edition" | "anniversary-edition" | "unknown";
+  creationClubPlugins: number;
+  hasResourcePack: boolean;
+  isTargetVersion: boolean;
+  sizeBytes: number;
+}
+
+export interface SteamApp {
+  appId: number;
+  name: string;
+  library: string;
+  installPath: string;
+  buildId: string | null;
+  installedDepots: number[];
+  stateFlags: number | null;
+}
+
+export interface LayoutPaths {
+  root: string;
+  stockGame: string;
+  mo2: string;
+  profile: string;
+  stateFile: string;
+  aiContextFile: string;
+  quarantine: string;
+  backups: string;
+}
+
+export interface StepView {
+  id: StepId;
+  title: string;
+  status: StepStatus;
+  finishedAt: string | null;
+  message: string | null;
+}
+
+export interface StatusReport {
+  appVersion: string;
+  targetVersion: string;
+  skseVersion: string;
+  settings: Settings;
+  settingsPath: string;
+  paths: LayoutPaths;
+  sourceGame: GameInstall | null;
+  sourceError: string | null;
+  stockGame: GameInstall | null;
+  steps: StepView[];
+  mo2Installed: boolean;
+  mo2Version: string | null;
+  skseInstalled: boolean;
+  profileReady: boolean;
+  stockManifestFiles: number | null;
+  quarantined: string[];
+  appliedTweaks: string[];
+  steamInstalled: boolean;
+  steamRunning: boolean;
+  steamApp: SteamApp | null;
+  steamAppFullyInstalled: boolean;
+  nexusKeyStored: boolean;
+  ready: boolean;
+}
+
+export interface TweakSetting {
+  file: string;
+  section: string;
+  key: string;
+  on: string;
+  off: string | null;
+}
+
+export interface TweakState {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+  defaultEnabled: boolean;
+  settings: TweakSetting[];
+  enabled: boolean;
+}
+
+export interface ModEntry {
+  name: string;
+  enabled: boolean;
+  priority: number;
+  managed: boolean;
+}
+
+export interface PluginEntry {
+  name: string;
+  enabled: boolean;
+  loadIndex: number;
+}
+
+export interface VerifyReport {
+  checked: number;
+  missing: string[];
+  modified: string[];
+  ok: boolean;
+}
+
+export interface BridgeInfo {
+  executable: string;
+  claudeCommand: string;
+  mcpJson: string;
+  contextFile: string;
+}
+
+export type FolderId = "workspace" | "stock" | "mo2" | "profile" | "downloads" | "quarantine" | "backups" | "source";
+export type SteamAction = "install" | "run" | "validate" | "store" | "download-steam";
+export const PROFILE_INIS = ["Skyrim.ini", "SkyrimPrefs.ini", "SkyrimCustom.ini"] as const;
+export type ProfileIni = (typeof PROFILE_INIS)[number];

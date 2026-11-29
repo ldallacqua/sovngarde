@@ -1,0 +1,408 @@
+//! The setup pipeline: ordered, idempotent steps.
+//!
+//! Every step can be re-run safely. A step either does its work, reports that the
+//! work is already done (`Skipped`), or fails with an actionable message. Results
+//! are recorded in `sovngarde.json`.
+//!
+//! To add a step: add a variant to [`StepId`] (in order), implement a `step_*`
+//! function here, wire it in [`run_step`], and document it in `docs/PIPELINE.md`.
+
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+
+use crate::constants::*;
+use crate::copy;
+use crate::downgrade::{self, LoginSurface};
+use crate::download::human_bytes;
+use crate::events::{Reporter, StepContext, StepId, StepStatus};
+use crate::game::{self, GameInstall, GameStore};
+use crate::mo2;
+use crate::settings::Settings;
+use crate::skse;
+use crate::snapshot;
+use crate::steam;
+use crate::tweaks;
+use crate::workspace::{Layout, WorkspaceState, is_within};
+use crate::{Error, Result};
+
+#[derive(Debug, Clone)]
+pub struct RunOptions {
+    /// Primary monitor resolution, used when the display settings say "auto".
+    pub screen_resolution: Option<(u32, u32)>,
+    /// Where the Steam sign-in for the downgrade happens.
+    pub login_surface: LoginSurface,
+}
+
+impl Default for RunOptions {
+    fn default() -> Self {
+        Self { screen_resolution: None, login_surface: LoginSurface::App }
+    }
+}
+
+/// Held while steps run so the desktop app, the CLI and the MCP server never run
+/// the pipeline on the same workspace at the same time.
+struct RunLock(#[allow(dead_code)] std::fs::File);
+
+impl RunLock {
+    fn acquire(layout: &Layout) -> Result<RunLock> {
+        let path = layout.internal().join("run.lock");
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&path)
+            .map_err(|source| Error::Io { path: path.clone(), source })?;
+        match file.try_lock() {
+            Ok(()) => Ok(RunLock(file)),
+            Err(std::fs::TryLockError::WouldBlock) => Err(Error::Precondition(
+                "Another Sovngarde window or agent is already running setup steps on this workspace.".into(),
+            )),
+            Err(std::fs::TryLockError::Error(source)) => Err(Error::Io { path, source }),
+        }
+    }
+}
+
+struct Outcome {
+    status: StepStatus,
+    message: String,
+}
+
+fn done(message: impl Into<String>) -> Result<Outcome> {
+    Ok(Outcome { status: StepStatus::Done, message: message.into() })
+}
+
+fn skipped(message: impl Into<String>) -> Result<Outcome> {
+    Ok(Outcome { status: StepStatus::Skipped, message: message.into() })
+}
+
+/// Run `steps` in order, stopping at the first failure.
+pub fn run_steps(
+    steps: &[StepId],
+    settings: &Settings,
+    options: &RunOptions,
+    reporter: Arc<dyn Reporter>,
+    cancel: Arc<AtomicBool>,
+) -> Result<()> {
+    let layout = Layout::new(&settings.workspace_root);
+    layout.ensure_dirs()?;
+    let _lock = RunLock::acquire(&layout)?;
+    for &step in steps {
+        let ctx = StepContext::new(step, reporter.clone(), cancel.clone());
+        ctx.status(StepStatus::Running, None);
+        ctx.info(format!("— {} —", step.title()));
+        let mut state = WorkspaceState::load(&layout);
+        let result = ctx.check_cancelled().and_then(|_| run_step(step, settings, &layout, options, &ctx, &mut state));
+        match result {
+            Ok(outcome) => {
+                state.record(step, outcome.status, Some(outcome.message.clone()));
+                state.save(&layout)?;
+                if outcome.status == StepStatus::Done {
+                    ctx.success(&outcome.message);
+                } else {
+                    ctx.info(&outcome.message);
+                }
+                ctx.status(outcome.status, Some(outcome.message));
+            }
+            Err(err) => {
+                let message = err.to_string();
+                state.record(step, StepStatus::Failed, Some(message.clone()));
+                let _ = state.save(&layout);
+                ctx.error(&message);
+                ctx.status(StepStatus::Failed, Some(message));
+                return Err(err);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn run_step(
+    step: StepId,
+    settings: &Settings,
+    layout: &Layout,
+    options: &RunOptions,
+    ctx: &StepContext,
+    state: &mut WorkspaceState,
+) -> Result<Outcome> {
+    match step {
+        StepId::Detect => step_detect(settings, layout, ctx, state),
+        StepId::StockCopy => step_stock_copy(settings, layout, ctx, state),
+        StepId::Downgrade => step_downgrade(settings, layout, options, ctx),
+        StepId::Seal => step_seal(settings, layout, ctx, state),
+        StepId::ModOrganizer => step_mod_organizer(layout, ctx, state),
+        StepId::Skse => step_skse(layout, ctx, state),
+        StepId::Ini => step_ini(settings, layout, options, ctx, state),
+        StepId::Finalize => step_finalize(settings, layout, ctx),
+    }
+}
+
+/// Find the source game: the configured override, or the Steam install.
+pub fn detect_source(settings: &Settings) -> Result<GameInstall> {
+    if let Some(path) = &settings.game_path_override {
+        return game::inspect(path, GameStore::Manual);
+    }
+    match steam::find_skyrim_se() {
+        Some(app) => game::inspect(&app.install_path, GameStore::Steam),
+        None => {
+            Err(Error::GameNotFound("Install it with Steam (app 489830) or choose the game folder in Settings.".into()))
+        }
+    }
+}
+
+fn stock_install(layout: &Layout) -> Option<GameInstall> {
+    let stock = layout.stock_game();
+    game::looks_like_skyrim_se(&stock).then(|| game::inspect(&stock, GameStore::Workspace).ok()).flatten()
+}
+
+fn step_detect(settings: &Settings, layout: &Layout, ctx: &StepContext, state: &mut WorkspaceState) -> Result<Outcome> {
+    match detect_source(settings) {
+        Ok(source) => {
+            let version = source.version.map(|v| v.to_string()).unwrap_or_else(|| "unknown".into());
+            ctx.info(format!("Found Skyrim SE {version} at {}", source.path.display()));
+            if source.creation_club_plugins > 4 {
+                ctx.info(format!("Anniversary Edition content detected ({} CC plugins)", source.creation_club_plugins));
+            }
+            if is_within(&layout.root, &source.path) || is_within(&source.path, &layout.root) {
+                return Err(Error::Precondition(
+                    "The workspace folder and the game folder overlap. Choose a separate workspace folder in Settings."
+                        .into(),
+                ));
+            }
+            let message = format!("Skyrim SE {version} ({:?}) — {}", source.store, human_bytes(source.size_bytes));
+            state.source_game = Some(source);
+            done(message)
+        }
+        Err(err) => match stock_install(layout) {
+            Some(stock) => skipped(format!(
+                "Source game not found, but the Stock Game already exists ({}).",
+                stock.version.map(|v| v.to_string()).unwrap_or_default()
+            )),
+            None => Err(err),
+        },
+    }
+}
+
+fn step_stock_copy(
+    settings: &Settings,
+    layout: &Layout,
+    ctx: &StepContext,
+    state: &mut WorkspaceState,
+) -> Result<Outcome> {
+    let stock = layout.stock_game();
+    if stock_install(layout).is_some_and(|existing| existing.is_target_version) {
+        return skipped("The Stock Game already exists and is on 1.5.97.");
+    }
+    let source = match &state.source_game {
+        Some(source) if game::looks_like_skyrim_se(&source.path) => source.clone(),
+        _ => detect_source(settings)?,
+    };
+    if is_within(&layout.root, &source.path) || is_within(&source.path, &layout.root) {
+        return Err(Error::Precondition("The workspace folder and the game folder overlap.".into()));
+    }
+    if layout.root.to_string_lossy().to_lowercase().contains("program files") {
+        ctx.warn("The workspace is inside Program Files; Windows permissions may interfere. C:\\Games is recommended.");
+    }
+
+    ctx.progress(None, "Scanning the game folder");
+    let plan = copy::plan(&source.path)?;
+    let already: u64 = plan
+        .files
+        .iter()
+        .filter(|(rel, size)| std::fs::metadata(stock.join(rel)).map(|m| m.len() == *size).unwrap_or(false))
+        .map(|(_, size)| *size)
+        .sum();
+    let needed = plan.total_bytes.saturating_sub(already);
+    if let Ok(free) = fs4::available_space(&layout.root) {
+        // Leave headroom for the downgrade download and MO2.
+        let headroom = 2 * 1024 * 1024 * 1024;
+        if free < needed + headroom {
+            return Err(Error::Precondition(format!(
+                "Not enough free space: {} needed (plus ~2 GB headroom), {} available on the workspace drive.",
+                human_bytes(needed),
+                human_bytes(free)
+            )));
+        }
+    }
+    ctx.info(format!(
+        "Copying {} files ({}) from {} to {}",
+        plan.files.len(),
+        human_bytes(plan.total_bytes),
+        source.path.display(),
+        stock.display()
+    ));
+    let stats = copy::copy_tree(ctx, &source.path, &stock, &plan)?;
+
+    let findings = copy::audit(&stock, settings.keep_creation_club);
+    if !findings.is_empty() {
+        ctx.info(format!(
+            "{} non-1.5.97 or non-vanilla entries will be moved to quarantine during the downgrade",
+            findings.len()
+        ));
+    }
+    done(format!("Stock Game created — {} copied, {} already present", stats.copied_files, stats.skipped_files))
+}
+
+fn step_downgrade(settings: &Settings, layout: &Layout, options: &RunOptions, ctx: &StepContext) -> Result<Outcome> {
+    let Some(stock) = stock_install(layout) else {
+        return Err(Error::Precondition("No Stock Game yet — run 'Create Stock Game copy' first.".into()));
+    };
+    if stock.is_target_version {
+        return skipped(format!("The Stock Game is already on {TARGET_GAME_VERSION}; nothing to download"));
+    }
+    let current = stock.version.map(|v| v.to_string()).unwrap_or_else(|| "unknown".into());
+    ctx.info(format!("Stock Game is {current}; fetching the {TARGET_GAME_VERSION} depots from Steam"));
+    for depot in DOWNGRADE_DEPOTS {
+        ctx.info(format!("Depot {} · manifest {} — {}", depot.depot_id, depot.manifest_id, depot.description));
+    }
+    let exe = downgrade::ensure_depotdownloader(ctx, layout)?;
+    downgrade::run(ctx, layout, settings, &exe, options.login_surface)?;
+    let after = stock_install(layout).and_then(|s| s.version);
+    if after != Some(TARGET_GAME_VERSION) {
+        return Err(Error::Other(format!(
+            "After DepotDownloader the game reports version {}, expected {TARGET_GAME_VERSION}.",
+            after.map(|v| v.to_string()).unwrap_or_else(|| "unknown".into())
+        )));
+    }
+    done(format!("Game files replaced with {TARGET_GAME_VERSION} (was {current})"))
+}
+
+fn step_seal(settings: &Settings, layout: &Layout, ctx: &StepContext, state: &mut WorkspaceState) -> Result<Outcome> {
+    let Some(stock) = stock_install(layout) else {
+        return Err(Error::Precondition("No Stock Game yet — run 'Create Stock Game copy' first.".into()));
+    };
+    if !stock.is_target_version {
+        return Err(Error::Precondition(format!(
+            "The Stock Game is {}, not {TARGET_GAME_VERSION}. Run 'Download the 1.5.97 depots' first.",
+            stock.version.map(|v| v.to_string()).unwrap_or_else(|| "unknown".into())
+        )));
+    }
+    ctx.success(format!("SkyrimSE.exe reports {TARGET_GAME_VERSION}"));
+
+    let exe_size = std::fs::metadata(layout.stock_game().join(game::GAME_EXE)).map(|m| m.len()).unwrap_or(0);
+    if exe_size != SKYRIM_SE_1597_EXE_SIZE {
+        ctx.warn(format!(
+            "SkyrimSE.exe is {exe_size} bytes (expected {SKYRIM_SE_1597_EXE_SIZE}). It reports 1.5.97, so continuing."
+        ));
+    }
+
+    let moved = downgrade::quarantine(ctx, layout, settings.keep_creation_club, &skse::MANAGED_ROOT_FILES)?;
+    for (rel, _) in &moved {
+        if !state.quarantined.contains(rel) {
+            state.quarantined.push(rel.clone());
+        }
+    }
+
+    if moved.is_empty() {
+        ctx.info("No AE or non-vanilla files found; nothing to quarantine");
+    }
+
+    // Re-seal whenever the downgrade ran after the last seal, files moved, or no manifest exists.
+    let downgraded_after_seal = match (state.steps.get(&StepId::Downgrade), snapshot::load(layout)) {
+        (_, None) => true,
+        (Some(record), Some(manifest)) => {
+            record.status == StepStatus::Done && record.finished_at.is_some_and(|t| t > manifest.created_at)
+        }
+        (None, Some(_)) => false,
+    };
+    if !downgraded_after_seal && moved.is_empty() {
+        return skipped(format!("{TARGET_GAME_VERSION} verified; the stock manifest is already sealed"));
+    }
+    snapshot::seal(ctx, layout, &TARGET_GAME_VERSION.to_string(), &skse::MANAGED_ROOT_FILES)?;
+    done(format!("{TARGET_GAME_VERSION} verified and sealed; {} files quarantined", moved.len()))
+}
+
+fn step_mod_organizer(layout: &Layout, ctx: &StepContext, state: &mut WorkspaceState) -> Result<Outcome> {
+    if stock_install(layout).is_none() {
+        return Err(Error::Precondition("No Stock Game yet — MO2 needs it as its game folder.".into()));
+    }
+    let was_installed = mo2::is_installed(layout);
+    let version = mo2::ensure_installed(ctx, layout)?;
+    mo2::configure(ctx, layout, &layout.stock_game(), &version)?;
+    state.mo2_version = Some(version.clone());
+    if was_installed {
+        done(format!("Mod Organizer 2 {version} configured"))
+    } else {
+        done(format!("Mod Organizer 2 {version} installed and configured"))
+    }
+}
+
+fn step_skse(layout: &Layout, ctx: &StepContext, state: &mut WorkspaceState) -> Result<Outcome> {
+    let Some(stock) = stock_install(layout) else {
+        return Err(Error::Precondition("No Stock Game yet.".into()));
+    };
+    if !stock.is_target_version {
+        return Err(Error::Precondition(format!(
+            "SKSE {SKSE_VERSION} only works with {TARGET_GAME_VERSION}. Run the downgrade first."
+        )));
+    }
+    if !layout.profile().is_dir() {
+        return Err(Error::Precondition("Install Mod Organizer 2 first (SKSE scripts go in as an MO2 mod).".into()));
+    }
+    if skse::is_installed(layout) && layout.mo2_mods().join(SKSE_SCRIPTS_MOD).is_dir() {
+        state.skse_version = Some(SKSE_VERSION.into());
+        return skipped(format!("SKSE64 {SKSE_VERSION} is already installed"));
+    }
+    skse::install(ctx, layout)?;
+    state.skse_version = Some(SKSE_VERSION.into());
+    done(format!("SKSE64 {SKSE_VERSION} installed"))
+}
+
+fn step_ini(
+    settings: &Settings,
+    layout: &Layout,
+    options: &RunOptions,
+    ctx: &StepContext,
+    state: &mut WorkspaceState,
+) -> Result<Outcome> {
+    if !layout.profile().is_dir() {
+        return Err(Error::Precondition("Install Mod Organizer 2 first (INIs live in its profile).".into()));
+    }
+    tweaks::backup_profile_inis(layout)?;
+    let created = tweaks::ensure_profile_inis(layout, settings.graphics_preset)?;
+    for file in &created {
+        ctx.info(format!("Created {file} from the {:?} preset", settings.graphics_preset));
+    }
+    let resolution = options.screen_resolution.unwrap_or((1920, 1080));
+    tweaks::apply_display(layout, &settings.display, resolution)?;
+    let (w, h) = (settings.display.width.unwrap_or(resolution.0), settings.display.height.unwrap_or(resolution.1));
+    ctx.info(format!("Display: {w}x{h}, {:?}", settings.display.mode));
+
+    if !state.ini_initialized {
+        let defaults: Vec<String> =
+            tweaks::catalog().iter().filter(|t| t.default_enabled).map(|t| t.id.clone()).collect();
+        tweaks::apply(layout, settings.graphics_preset, &defaults, &[])?;
+        ctx.info(format!("Applied {} recommended tweaks", defaults.len()));
+        state.ini_initialized = true;
+    }
+    state.applied_tweaks = tweaks::states(layout)?.into_iter().filter(|t| t.enabled).map(|t| t.tweak.id).collect();
+    done(format!("INIs configured — {} tweaks active", state.applied_tweaks.len()))
+}
+
+fn step_finalize(settings: &Settings, layout: &Layout, ctx: &StepContext) -> Result<Outcome> {
+    let stock = stock_install(layout);
+    let checks = [
+        ("Stock Game on 1.5.97", stock.as_ref().is_some_and(|s| s.is_target_version)),
+        ("SKSE64 installed", skse::is_installed(layout)),
+        ("Mod Organizer 2 installed", mo2::is_installed(layout) && layout.mo2_ini().is_file()),
+        ("Profile INIs present", mo2::PROFILE_INIS.iter().all(|f| layout.profile().join(f).is_file())),
+    ];
+    let failing: Vec<&str> = checks.iter().filter(|(_, ok)| !ok).map(|(name, _)| *name).collect();
+    for (name, ok) in &checks {
+        if *ok {
+            ctx.success(format!("✓ {name}"));
+        } else {
+            ctx.error(format!("✗ {name}"));
+        }
+    }
+    if !steam::is_steam_running() {
+        ctx.warn("Steam is not running. Skyrim needs Steam running; the Play button starts it for you.");
+    }
+    let status = crate::status::collect(settings);
+    crate::context::write(layout, &status)?;
+    ctx.info(format!("Wrote {}", layout.ai_context_file().display()));
+    if failing.is_empty() {
+        done("Skyrim is ready to play")
+    } else {
+        Err(Error::Precondition(format!("Not ready yet: {}", failing.join(", "))))
+    }
+}

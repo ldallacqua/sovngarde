@@ -1,0 +1,54 @@
+//! # sovngarde-core
+//!
+//! All Skyrim / Mod Organizer 2 automation lives here. The crate is UI-agnostic:
+//! the Tauri desktop app (`src-tauri`) and the CLI / MCP server (`crates/cli`)
+//! are thin shells around it.
+//!
+//! Module map (see `docs/ARCHITECTURE.md` for the full picture):
+//!
+//! | Module        | Responsibility                                                    |
+//! |---------------|-------------------------------------------------------------------|
+//! | [`constants`] | Pinned versions, depot manifests, download URLs, folder names     |
+//! | [`settings`]  | User settings persisted in the OS config dir                      |
+//! | [`workspace`] | Workspace folder layout + machine-readable state (`sovngarde.json`)|
+//! | [`steam`]     | Steam / library / app manifest discovery (VDF parser)             |
+//! | [`game`]      | Inspecting a Skyrim SE install (version, edition, CC content)     |
+//! | [`copy`]      | Creating the "Stock Game" copy with progress                      |
+//! | [`downgrade`] | DepotDownloader orchestration (in-app QR login) + quarantine      |
+//! | [`snapshot`]  | BLAKE3 manifest of the pristine stock game, verification          |
+//! | [`mo2`]       | Portable Mod Organizer 2 install + instance configuration         |
+//! | [`skse`]      | SKSE64 install for 1.5.97                                         |
+//! | [`ini`]       | Format-preserving INI editor                                      |
+//! | [`tweaks`]    | Curated INI tweak catalog (`data/ini-tweaks.json`)                |
+//! | [`pipeline`]  | Ordered setup steps and the runner                                |
+//! | [`events`]    | Progress / log events emitted to any frontend                     |
+//! | [`launch`]    | Launching the game through MO2                                    |
+//! | [`context`]   | Markdown summary of the setup for AI agents                       |
+//! | [`status`]    | One-call snapshot of everything (used by UI, CLI and MCP)         |
+//! | [`nexus`]     | Nexus Mods API key validation + Windows Credential Manager        |
+//! | [`mcp`]       | MCP server (stdio JSON-RPC): the AI bridge                        |
+
+pub mod archive;
+pub mod constants;
+pub mod context;
+pub mod copy;
+pub mod downgrade;
+pub mod download;
+pub mod error;
+pub mod events;
+pub mod game;
+pub mod ini;
+pub mod launch;
+pub mod mcp;
+pub mod mo2;
+pub mod nexus;
+pub mod pipeline;
+pub mod settings;
+pub mod skse;
+pub mod snapshot;
+pub mod status;
+pub mod steam;
+pub mod tweaks;
+pub mod workspace;
+
+pub use error::{Error, Result};
