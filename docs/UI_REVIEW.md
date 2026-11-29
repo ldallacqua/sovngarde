@@ -23,6 +23,12 @@ were subsequently reviewed in the browser mock. See the [review report](review/2
 | 7 | Apply (console method) | While the downgrade waited for the player, the Steam console commands appeared only in the log ticker. The player would have to open "View log" and copy them from there. A core message showed in English inside the Portuguese UI, and an odd gold bar sat at the right edge. | A step-by-step card: (1) a button that opens the Steam console, (2) each `download_depot` command on its own row with a Copy button and its own status (waiting / downloading / done) and real progress, (3) what happens next. Map known core phases to `i18n.ts` keys so no English reaches the PT UI. Remove the stray bar. Never make the player dig in the log for something they must act on. |
 | 8 | Ready | Spotted in the same screenshots: "Ready" showed red "Needs attention" from the start, left over from an earlier failed `finalize`. | Red only for a failure that matters now. Show "pending" until the stage is reachable, and clear a stale failure when an earlier stage changes. |
 
+## Open findings
+
+| # | Stage | What happened | What it should do |
+| --- | --- | --- | --- |
+| 9 | Apply (console method) | Second real run (2026-11-29): Steam downloaded all three depots and Sovngarde moved them into the Stock Game, then the version check failed (a bug in reading the exe version, since fixed in core). The card still said "paste the failed command again", showed every depot as "Waiting" with "0 of 3 depots downloaded" because their folders were already emptied, and did not show the real error. | When the step fails after the depots finished, say what failed, in the player's language (for example "The files were downloaded, but the version check failed"), and show depots that were moved as done, not waiting. Add an `apply-verify-failed` scenario. |
+
 ## Review process
 
 Capture and review the affected states before marking a UI change complete.

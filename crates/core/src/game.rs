@@ -189,14 +189,54 @@ pub fn dir_size(path: &Path) -> u64 {
         .sum()
 }
 
-/// Read the `FileVersion` from a PE file's `VS_FIXEDFILEINFO` block.
+/// Read a PE file's version: the `FileVersion` text of its version resource, else the
+/// binary `VS_FIXEDFILEINFO` block.
 ///
-/// Instead of walking the resource directory we scan for the structure's signature
-/// (`0xFEEF04BD`), which is unique enough in practice and dependency-free.
+/// The text comes first because Skyrim SE 1.5.97's `SkyrimSE.exe` has a binary version of
+/// 1.0.0.0; only the text says 1.5.97.0 (it is also what Windows shows in Properties).
+/// The Anniversary exe has the same version in both places.
 pub fn read_exe_version(exe: &Path) -> Result<GameVersion> {
     let bytes = std::fs::read(exe).at(exe)?;
-    parse_fixed_file_info(&bytes)
+    parse_version_string(&bytes)
+        .or_else(|| parse_fixed_file_info(&bytes))
         .ok_or_else(|| Error::Other(format!("No version resource found in '{}'", exe.display())))
+}
+
+/// The `FileVersion` entry of a version resource's `StringFileInfo` table.
+///
+/// Each entry is a `String` structure: `wLength`, `wValueLength` (UTF-16 units), `wType`
+/// (1 = text), the UTF-16 key, padding to 32 bits, then the UTF-16 value. Like
+/// `parse_fixed_file_info`, this scans for the key instead of walking the resource
+/// directory; the header checks skip other places where the same text appears.
+pub(crate) fn parse_version_string(bytes: &[u8]) -> Option<GameVersion> {
+    let key: Vec<u8> = "FileVersion\0".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let u16_at = |at: usize| bytes.get(at..at + 2).map(|b| u16::from_le_bytes([b[0], b[1]]));
+    // Header (6 bytes) + key, rounded up to 32 bits: where the value starts.
+    let value_offset = (6 + key.len()).next_multiple_of(4);
+    let last = bytes.len().checked_sub(key.len())?;
+    // Resources are usually near the end of the file: search backwards.
+    for pos in (6..=last).rev() {
+        if bytes[pos] != b'F' || !bytes[pos..].starts_with(&key) {
+            continue;
+        }
+        let header = pos - 6;
+        let (Some(length), Some(units), Some(kind)) = (u16_at(header), u16_at(header + 2), u16_at(header + 4)) else {
+            continue;
+        };
+        let units = usize::from(units);
+        if kind > 1 || !(1..=64).contains(&units) || usize::from(length) < value_offset + 2 || length > 512 {
+            continue;
+        }
+        let text: Vec<u16> =
+            (0..units).map_while(|n| u16_at(header + value_offset + 2 * n)).take_while(|&c| c != 0).collect();
+        let text = String::from_utf16_lossy(&text);
+        // "1.5.97.0", sometimes "1, 5, 97, 0" or followed by a note after a space.
+        let normalized = text.trim().replace(", ", ".").replace(',', ".");
+        if let Some(version) = normalized.split_whitespace().next().and_then(GameVersion::parse) {
+            return Some(version);
+        }
+    }
+    None
 }
 
 pub(crate) fn parse_fixed_file_info(bytes: &[u8]) -> Option<GameVersion> {
@@ -245,6 +285,50 @@ mod tests {
         blob.extend_from_slice(&(97u32 << 16).to_le_bytes());
         blob.extend_from_slice(&[0u8; 32]);
         assert_eq!(parse_fixed_file_info(&blob), Some(GameVersion::new(1, 5, 97, 0)));
+    }
+
+    fn utf16(text: &str) -> Vec<u8> {
+        text.encode_utf16().flat_map(u16::to_le_bytes).collect()
+    }
+
+    /// A `String` structure from a `StringFileInfo` table, as resource compilers write it.
+    fn string_entry(key: &str, value: &str) -> Vec<u8> {
+        let key = utf16(&format!("{key}\0"));
+        let value = utf16(&format!("{value}\0"));
+        let mut entry = vec![0u8; 6];
+        entry.extend_from_slice(&key);
+        while !entry.len().is_multiple_of(4) {
+            entry.push(0);
+        }
+        entry.extend_from_slice(&value);
+        let length = entry.len() as u16;
+        entry[0..2].copy_from_slice(&length.to_le_bytes());
+        entry[2..4].copy_from_slice(&((value.len() / 2) as u16).to_le_bytes());
+        entry[4..6].copy_from_slice(&1u16.to_le_bytes());
+        entry
+    }
+
+    #[test]
+    fn prefers_the_version_text_over_the_binary_version() {
+        // Skyrim SE 1.5.97: binary version 1.0.0.0, text 1.5.97.0.
+        let mut blob = vec![0u8; 64];
+        blob.extend_from_slice(&0xFEEF_04BDu32.to_le_bytes());
+        blob.extend_from_slice(&0x0001_0000u32.to_le_bytes());
+        blob.extend_from_slice(&(1u32 << 16).to_le_bytes());
+        blob.extend_from_slice(&0u32.to_le_bytes());
+        blob.extend_from_slice(&[0u8; 32]);
+        assert_eq!(parse_fixed_file_info(&blob), Some(GameVersion::new(1, 0, 0, 0)));
+        blob.extend_from_slice(&string_entry("CompanyName", "Bethesda Softworks"));
+        blob.extend_from_slice(&string_entry("FileVersion", "1.5.97.0"));
+        // The same text elsewhere, as code passes it to VerQueryValue, is skipped.
+        blob.extend_from_slice(&utf16("\\StringFileInfo\\040904b0\\FileVersion\0"));
+        blob.extend_from_slice(&[0u8; 16]);
+        assert_eq!(parse_version_string(&blob), Some(GameVersion::new(1, 5, 97, 0)));
+
+        let mut commas = vec![0u8; 8];
+        commas.extend_from_slice(&string_entry("FileVersion", "1, 6, 1170, 0"));
+        assert_eq!(parse_version_string(&commas), Some(GameVersion::new(1, 6, 1170, 0)));
+        assert_eq!(parse_version_string(&[0u8; 64]), None);
     }
 
     #[test]
