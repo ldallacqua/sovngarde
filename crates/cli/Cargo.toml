@@ -1,4 +1,4 @@
-﻿[package]
+[package]
 name = "sovngarde-cli"
 description = "Sovngarde command line + MCP server: lets humans and AI agents drive the Skyrim setup"
 version.workspace = true

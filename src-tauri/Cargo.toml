@@ -1,4 +1,4 @@
-﻿[package]
+[package]
 name = "sovngarde-desktop"
 description = "Sovngarde desktop app (Tauri shell around sovngarde-core)"
 version.workspace = true
