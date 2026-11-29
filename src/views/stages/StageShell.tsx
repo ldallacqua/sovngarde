@@ -30,7 +30,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion, type Variants } from "motion/react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Badge, Button } from "@/components/ui";
 import { ProgressBar } from "@/components/ProgressBar";
 import { StepLog } from "@/components/StepLog";
@@ -166,6 +166,7 @@ export function StageShell({
   const { def, index, state, status } = useStage(id);
   const Icon = STAGE_ICONS[id];
   const hasControls = !hideControls || actions != null;
+  const [contentRef, scrolls, more] = useScrollsWhenCut(hasControls);
 
   return (
     <div className={clsx("mx-auto flex w-full max-w-[880px] flex-col gap-5 px-10 py-7", hasControls && "max-h-full")}>
@@ -192,7 +193,16 @@ export function StageShell({
         </div>
       </header>
 
-      <div className={clsx("flex min-w-0 flex-col gap-5 [&>*]:shrink-0", hasControls && "min-h-0 overflow-y-auto")}>
+      <div
+        ref={contentRef}
+        className={clsx(
+          "flex min-w-0 flex-col gap-5 [&>*]:shrink-0",
+          hasControls && "min-h-0",
+          scrolls && "overflow-x-hidden overflow-y-auto",
+          // Fade the bottom edge while there is more below, so a cut card never reads as the whole page.
+          more && "[mask-image:linear-gradient(to_bottom,#000_calc(100%-48px),transparent)]",
+        )}
+      >
         {!hideLive && def.steps.length > 0 && <StageLive id={id} state={state} status={status} />}
         {children}
       </div>
@@ -209,6 +219,53 @@ export function StageShell({
       )}
     </div>
   );
+}
+
+/** Whether the stage content is cut off by the space left above the actions, measured on its
+ *  layout (offsetTop / offsetHeight) so entrance transforms and other paint-only overflow never
+ *  turn it into a scroll area. Only then does it scroll; otherwise it stays a plain block.
+ *  `more`: it scrolls and is not scrolled to the end yet. */
+function useScrollsWhenCut(enabled: boolean) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [scrolls, setScrolls] = useState(false);
+  const [more, setMore] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!enabled || !el) {
+      setScrolls(false);
+      setMore(false);
+      return;
+    }
+    const check = () => {
+      const kids = [...el.children] as HTMLElement[];
+      const first = kids[0];
+      const last = kids.at(-1);
+      const needed = first && last ? last.offsetTop + last.offsetHeight - first.offsetTop : 0;
+      const cut = needed > el.clientHeight + 1;
+      setScrolls(cut);
+      setMore(cut && el.scrollTop + el.clientHeight < el.scrollHeight - 2);
+    };
+    el.addEventListener("scroll", check, { passive: true });
+    const sizes = new ResizeObserver(check);
+    const watch = () => {
+      sizes.disconnect();
+      sizes.observe(el);
+      for (const kid of el.children) sizes.observe(kid);
+    };
+    const children = new MutationObserver(() => {
+      watch();
+      check();
+    });
+    children.observe(el, { childList: true });
+    watch();
+    check();
+    return () => {
+      el.removeEventListener("scroll", check);
+      sizes.disconnect();
+      children.disconnect();
+    };
+  }, [enabled]);
+  return [ref, scrolls, more] as const;
 }
 
 function StateBadge({ state }: { state: StageState }) {
