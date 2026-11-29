@@ -8,7 +8,7 @@ import { EASE_OUT_EXPO, listStagger } from "@/lib/motion";
 import { useStore } from "@/lib/store";
 import type { VerifyReport } from "@/lib/types";
 import { StageShell, useStage } from "./StageShell";
-import { SteamConsoleGuide } from "./SteamConsoleGuide";
+import { SteamConsoleGuide, type ConsoleFailure } from "./SteamConsoleGuide";
 
 export function ApplyStage() {
   const t = useT();
@@ -21,6 +21,7 @@ export function ApplyStage() {
   const cancel = useStore((s) => s.cancel);
   const [verifying, setVerifying] = useState(false);
   const [report, setReport] = useState<VerifyReport | null>(null);
+  const [consoleFailure, setConsoleFailure] = useState<ConsoleFailure | null>(null);
   const done = state === "done";
 
   const verify = async () => {
@@ -46,15 +47,23 @@ export function ApplyStage() {
         hideLive
         lead={t("depots.consoleLead")}
         actions={failed ? (
-          <>
-            <Button variant="primary" icon={RotateCcw} disabled={running} onClick={() => void run(["downgrade"])}>{t("common.retry")}</Button>
-            <Button variant="secondary" onClick={() => goToStage("depots")}>{t("depots.changeMethod")}</Button>
-          </>
+          // After a failed version check, another method is the way forward, not the console again.
+          consoleFailure === "verify" ? (
+            <>
+              <Button variant="primary" onClick={() => goToStage("depots")}>{t("depots.changeMethod")}</Button>
+              <Button variant="secondary" icon={RotateCcw} disabled={running} onClick={() => void run(["downgrade"])}>{t("common.retry")}</Button>
+            </>
+          ) : (
+            <>
+              <Button variant="primary" icon={RotateCcw} disabled={running} onClick={() => void run(["downgrade"])}>{t("common.retry")}</Button>
+              <Button variant="secondary" onClick={() => goToStage("depots")}>{t("depots.changeMethod")}</Button>
+            </>
+          )
         ) : (
           <Button variant="danger" icon={CircleStop} onClick={() => void cancel()}>{t("common.cancel")}</Button>
         )}
       >
-        <SteamConsoleGuide failed={failed} />
+        <SteamConsoleGuide failed={failed} onFailure={setConsoleFailure} />
       </StageShell>
     );
   }

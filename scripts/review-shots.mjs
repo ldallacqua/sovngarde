@@ -5,7 +5,8 @@ import { parseArgs } from "node:util";
 import { chromium } from "playwright";
 import { preview } from "vite";
 
-const { values: options } = parseArgs({ options: {
+const argv = process.argv.slice(2);
+const { values: options } = parseArgs({ args: argv[0] === "--" ? argv.slice(1) : argv, options: {
   channel: { type: "string" },
   only: { type: "string", multiple: true },
   out: { type: "string" },

@@ -23,11 +23,19 @@ were subsequently reviewed in the browser mock. See the [review report](review/2
 | 7 | Apply (console method) | While the downgrade waited for the player, the Steam console commands appeared only in the log ticker. The player would have to open "View log" and copy them from there. A core message showed in English inside the Portuguese UI, and an odd gold bar sat at the right edge. | A step-by-step card: (1) a button that opens the Steam console, (2) each `download_depot` command on its own row with a Copy button and its own status (waiting / downloading / done) and real progress, (3) what happens next. Map known core phases to `i18n.ts` keys so no English reaches the PT UI. Remove the stray bar. Never make the player dig in the log for something they must act on. |
 | 8 | Ready | Spotted in the same screenshots: "Ready" showed red "Needs attention" from the start, left over from an earlier failed `finalize`. | Red only for a failure that matters now. Show "pending" until the stage is reachable, and clear a stale failure when an earlier stage changes. |
 
+## Resolved findings from the second real run (2026-11-29)
+
+| # | Stage | What happened | What it does now |
+| --- | --- | --- | --- |
+| 9 | Apply (console method) | Steam downloaded all three depots and Sovngarde moved them into the Stock Game, then the version check failed (a bug in reading the exe version, fixed in core: 1.5.97's exe has 1.0.0.0 as its binary version). The card still said "paste the failed command again", showed every depot as "Waiting" with "0 of 3", and hid the real error. | Core reports a depot whose files were already moved as `moved`. After a failure the card says what failed: a depot Steam refused, moving the files (with the technical details), or the version check (with the version found, and "Choose another method" as the primary action). Moved depots show "In Stock Game" and count as downloaded. Scenarios `console-verify-failed` and `console-move-failed`, reviewed in both languages at all three sizes. |
+
 ## Open findings
 
 | # | Stage | What happened | What it should do |
 | --- | --- | --- | --- |
-| 9 | Apply (console method) | Second real run (2026-11-29): Steam downloaded all three depots and Sovngarde moved them into the Stock Game, then the version check failed (a bug in reading the exe version, since fixed in core). The card still said "paste the failed command again", showed every depot as "Waiting" with "0 of 3 depots downloaded" because their folders were already emptied, and did not show the real error. | When the step fails after the depots finished, say what failed, in the player's language (for example "The files were downloaded, but the version check failed"), and show depots that were moved as done, not waiting. Add an `apply-verify-failed` scenario. |
+| 10 | All (pt-BR, 1280×800) | Found in the review for 9: the top bar wraps "Configuração em andamento", "Estúdio INI" and "Ponte IA" onto two lines, and the rail truncates the live phase ("Aguardando comandos no cons…"). English fits. | Fit the Portuguese labels on one line at 1280×800 (shorter labels, icon-only tabs below a width, or a smaller status pill). |
+| 11 | Apply (console method, 1280×800) | Found in the same review: in `console-failed` and `console-move-failed` the "3. Automatic replacement" text sits behind the sticky action bar until the card scrolls. | Keep the last line of the card visible above the action bar, or drop step 3 in failure states as `console-verify-failed` does. |
+| 12 | Apply (console method) | After a failed move, a depot that was already moved cannot be resumed: Retry waits for its command again (up to 7 GB downloaded again). The card says so. | Record in the workspace which depots this run moved, so Retry moves only what is left. Steam's log alone cannot tell a depot moved by this run from one moved by an older run. |
 
 ## Review process
 

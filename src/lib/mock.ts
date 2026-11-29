@@ -547,6 +547,18 @@ export function createMockBackend(): Backend {
       settings.steamLogin = "username";
       settings.steamUsername = "Dovahkiin";
     }
+    if (id === "console-verify-failed") {
+      // Steam finished all three and Sovngarde moved them; the version check failed afterwards.
+      for (const depot of consoleDepots) Object.assign(depot, { state: "moved", bytes: 0, files: 17, confirmed: true });
+    }
+    if (id === "console-move-failed") {
+      // Moving the second depot into the Stock Game failed halfway.
+      for (const [index, depot] of consoleDepots.entries()) {
+        Object.assign(depot, index === 0
+          ? { state: "moved", bytes: 0, files: 17, confirmed: true }
+          : { state: "ready", bytes: depot.totalBytes, files: 17, confirmed: true });
+      }
+    }
     if (id === "console-downloading" || id === "console-applying" || id === "console-failed") {
       for (const [index, depot] of consoleDepots.entries()) {
         if (id === "console-applying" || index === 0) {
@@ -557,7 +569,12 @@ export function createMockBackend(): Backend {
       }
     }
     if (current && failed) {
-      state.steps[current] = { status: "failed", message: null, finishedAt: null };
+      const message = id === "console-verify-failed"
+        ? `After the download the game reports version ${state.stock?.version ?? "unknown"}, expected 1.5.97.0.`
+        : id === "console-move-failed"
+          ? "C:\\Program Files (x86)\\Steam\\steamapps\\content\\app_489830\\depot_489832\\Data\\Skyrim - Textures0.bsa: Access is denied. (os error 5)"
+          : null;
+      state.steps[current] = { status: "failed", message, finishedAt: null };
     }
     if (id === "ready-stale-failure") state.steps.finalize = { status: "failed", message: "An earlier final check failed.", finishedAt: null };
     const runningStep = working && !failed ? current : null;

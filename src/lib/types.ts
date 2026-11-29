@@ -246,7 +246,8 @@ export type SteamAction =
   | "download-steam";
 
 /** One 1.5.97 depot downloaded through the Steam console (crates/core/src/steam_console.rs). */
-export type ConsoleDepotState = "waiting" | "downloading" | "ready" | "failed";
+/** `moved`: Steam finished it earlier and its files are already in the Stock Game. */
+export type ConsoleDepotState = "waiting" | "downloading" | "ready" | "moved" | "failed";
 
 export interface ConsoleDepot {
   depotId: number;

@@ -61,10 +61,14 @@ pub fn console_log_path(steam_root: &Path) -> PathBuf {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum DepotState {
-    /// The command has not been run yet (or its files were already moved).
+    /// The command has not been run yet.
     Waiting,
     Downloading,
     Ready,
+    /// Steam's log says it finished and its folder is empty: its files were already moved
+    /// into the Stock Game (or removed). A new download still needs the command again, so
+    /// `run` waits on it like `Waiting`; the UI shows it as done after a failed check.
+    Moved,
     Failed,
 }
 
@@ -245,7 +249,10 @@ fn depot_status(pin: &DepotPin, log: Option<&LogState>, dir: &Path) -> ConsoleDe
             }
         }
         // Finished earlier and already moved into the Stock Game (or cleared).
-        Some(LogState::Complete { .. }) => depot.confirmed = false,
+        Some(LogState::Complete { files, .. }) => {
+            depot.state = DepotState::Moved;
+            depot.files = *files;
+        }
         Some(LogState::Failed(reason)) => {
             depot.state = DepotState::Failed;
             depot.message = Some(reason.clone());
@@ -369,7 +376,7 @@ pub fn run(ctx: &StepContext, layout: &Layout, steam_root: &Path) -> Result<()> 
                         depot.depot_id
                     )));
                 }
-                DepotState::Waiting => {}
+                DepotState::Waiting | DepotState::Moved => {}
             }
         }
         if current.all_ready() {
@@ -475,7 +482,8 @@ mod tests {
         let complete = LogState::Complete { files: Some(1), manifest: Some(pin.manifest_id) };
 
         // Log says complete, but the folder is empty: already moved.
-        assert_eq!(depot_status(pin, Some(&complete), &dir).state, DepotState::Waiting);
+        assert_eq!(depot_status(pin, Some(&complete), &dir).state, DepotState::Moved);
+        assert_eq!(depot_status(pin, None, &dir).state, DepotState::Waiting);
 
         std::fs::write(dir.join("SkyrimSE.exe"), b"exe").unwrap();
         assert_eq!(depot_status(pin, Some(&complete), &dir).state, DepotState::Ready);

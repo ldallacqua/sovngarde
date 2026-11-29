@@ -140,6 +140,16 @@
     "goal": "Retry a rejected Steam depot command."
   },
   {
+    "id": "console-verify-failed",
+    "stage": "apply",
+    "goal": "Understand that the depots downloaded but the version check failed, then retry or choose another method."
+  },
+  {
+    "id": "console-move-failed",
+    "stage": "apply",
+    "goal": "Understand that moving the downloaded files failed, then retry."
+  },
+  {
     "id": "apply-running",
     "stage": "apply",
     "goal": "Follow verification and sealing."
