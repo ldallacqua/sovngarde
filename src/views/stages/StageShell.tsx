@@ -8,7 +8,6 @@ import type { LucideIcon } from "lucide-react";
 import {
   ArrowRight,
   Boxes,
-  Braces,
   Castle,
   ChevronRight,
   CircleAlert,
@@ -21,6 +20,7 @@ import {
   Hourglass,
   KeyRound,
   Layers,
+  Library,
   MonitorCog,
   MountainSnow,
   Package,
@@ -36,7 +36,7 @@ import { ProgressBar } from "@/components/ProgressBar";
 import { LogTicker, StepLog } from "@/components/StepLog";
 import { percent } from "@/lib/format";
 import { useT } from "@/lib/i18n";
-import { STAGES, remainingSteps, stageState, type StageId, type StageState } from "@/lib/journey";
+import { STAGES, focusStep, remainingSteps, stageState, type StageId, type StageState } from "@/lib/journey";
 import { EASE_OUT_EXPO, stageItem } from "@/lib/motion";
 import { useStore, type LogEntry } from "@/lib/store";
 import type { StatusReport } from "@/lib/types";
@@ -49,8 +49,8 @@ export const STAGE_ICONS: Record<StageId, LucideIcon> = {
   depots: CloudDownload,
   apply: Fingerprint,
   mo2: Boxes,
-  skse: Braces,
   nexus: KeyRound,
+  modlist: Library,
   options: MonitorCog,
   ready: Castle,
 };
@@ -222,18 +222,18 @@ function StateBadge({ state }: { state: StageState }) {
 
 type LiveMode = "running" | "queued" | "failed" | "done";
 
-/** What the stage's step is doing, in place: progress, current action and log
- *  while it runs; a queue note while earlier steps run; the error or the result
- *  afterwards — each with the step's full log one click away. */
+/** What the stage's steps are doing, in place: progress, current action and log
+ *  while one runs; a queue note while earlier steps run; the error or the result
+ *  afterwards — each with the stage's full log one click away. */
 function StageLive({ id, state, status }: { id: StageId; state: StageState; status: StatusReport }) {
   const t = useT();
   const def = STAGES.find((s) => s.id === id)!;
-  const step = def.steps[def.steps.length - 1]!;
+  const step = useStore((s) => focusStep(def, status, s.liveStatus))!;
   const p = useStore((s) => s.progress[step]);
   const liveStep = useStore((s) => s.liveStatus[step]);
   const running = useStore((s) => s.running);
   const log = useStore((s) => s.log);
-  const entries = useMemo(() => log.filter((e) => e.step === step), [log, step]);
+  const entries = useMemo(() => log.filter((e) => e.step !== null && def.steps.includes(e.step)), [log, def]);
   const [logOpen, setLogOpen] = useState<boolean | null>(null);
 
   const view = status.steps.find((s) => s.id === step);

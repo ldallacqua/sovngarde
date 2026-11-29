@@ -1,0 +1,9 @@
+name = "Backported Extended ESL Support"
+why = "Lets 1.5.97 load the Anniversary Edition Creation Club plugins (newer plugin format)."
+
+[source]
+# Built with CommonLibSSE-NG; supports 1.5.97 through 1.6.659.
+nexus = { mod = 106441, file = 795184 }
+
+[install]
+kind = "plain"

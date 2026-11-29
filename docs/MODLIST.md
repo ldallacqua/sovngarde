@@ -1,6 +1,7 @@
 # Curated modlist — vision and plan
 
-> Status: **planned, not started.** Captured on 2026-11-29; work starts on 2026-11-30.
+> Status: **in progress.** Captured on 2026-11-29. A starter list (`modlist/`) and the `modlist` step exist and
+> pass their tests, but nothing has been installed on a real game yet.
 > This changes the product direction: Sovngarde becomes a curated modlist installer, not only a setup tool.
 
 ## Vision
@@ -84,11 +85,18 @@ changes. It needs five guard rails:
   Check Nexus's current API policy before the first public release.
 - **Files disappear from Nexus** when authors replace or hide them. The installer must report "file unavailable"
   clearly, and list updates must re-pin those mods.
-- **MO2 must run underneath.** Its virtual file system only exists while MO2 runs. `launch::play` already starts
-  the game through MO2 (`moshortcut://:SKSE`); check on a real install whether the MO2 window shows, and keep
+- **MO2 must run underneath.** Its virtual file system only exists while MO2 runs, and Root Builder only
+  deploys root files (SKSE's loader) when a program starts through MO2. `launch::play` already starts the game
+  through MO2 (`moshortcut://:SKSE`); check on a real install whether the MO2 window shows, and keep
   "Open MO2" as an advanced action.
-- **Archive formats:** mods ship as `.zip`, `.7z` and `.rar`. Pick a Rust crate or bundle `7z.exe`
-  (check licences, especially for RAR).
+- **Root files go through Root Builder (decided 2026-11-29).** Files that must sit next to `SkyrimSE.exe`
+  (SKSE's loader, ENB, engine-fix preloaders) live in an MO2 mod's `Root/` folder. Root Builder 5.1.1, installed
+  by the `mod-organizer` step, copies them into the Stock Game when the game starts through MO2 and removes them
+  when it closes, so the Stock Game is vanilla between play sessions and nothing is ever written into it by
+  hand. Copy mode, not link mode: it works for every file type. To verify on a real install: the build and the
+  clear around a play session, and a crash or a killed MO2 (Root Builder clears on the next start).
+- **Archive formats:** mods ship as `.zip`, `.7z` and `.rar`. `archive.rs` extracts `.7z` and `.zip` and refuses
+  RAR with a clear error; RAR still needs a decision (a crate, checking its licence, or bundling `7z.exe`).
 - **Windows code signing:** the Tauri updater's signing key is free, but an unsigned installer triggers
   SmartScreen warnings. An Authenticode certificate is a separate, paid decision.
 - **Engine choice:** our own installer (full control, Nolvus-like UX, all in Rust) versus driving
@@ -103,8 +111,8 @@ modpacks), which works well at this scale.
 **In the modlist repo (what people edit and review):**
 
 ```
-modlist.toml          list name, version, channel, game, minAppVersion, load order, INI tweak ids
-mods/<slug>.toml      one file per mod: source, install method, FOMOD choices, priority, why it is in the list
+modlist.toml          list name, version, channel, game, minAppVersion, mod order (= MO2 priority), load order
+mods/<slug>.toml      one file per mod: source, install method, FOMOD choices, why it is in the list
 files/                files we author (INIs, configs, our own patches), installed as-is
 ```
 
@@ -112,13 +120,9 @@ files/                files we author (INIs, configs, our own patches), installe
 # mods/example-mod.toml (example values)
 name = "Example Mod"
 why = "One line on why it is in the list."
-priority = 120
 
 [source]
 nexus = { mod = 12345, file = 67890 }
-# Filled in by `sovngarde modlist build`, never by hand:
-size = 104857600
-blake3 = "…"
 
 [install]
 kind = "fomod"   # "plain" | "fomod" | "paths"
@@ -129,10 +133,19 @@ group = "Resolution"
 select = ["2K"]
 ```
 
+A mod's MO2 priority is its position in `modlist.toml`'s `mods = [...]` (first = lowest, a later mod wins
+conflicts), so reordering is a one-line diff and no two mods can share a priority. Versions, sizes and hashes
+never go in the TOML: the build command writes them into the JSON.
+
 **What the app downloads (one file per release):** `manifest.json`, written by a `sovngarde modlist build`
-command from the TOML files. The command checks every mod against Nexus, fills in sizes and hashes, sorts keys
+command from the TOML files. The command checks every mod against Nexus, fills in versions and sizes, sorts keys
 into one canonical form and signs the result (`manifest.json.minisig`). Our `files/` ship as a release asset
 (`files.zip`), and the manifest lists each file's hash.
+
+**Built so far:** `modlist build` (and `--check`, which fails when `manifest.json` is stale) and the schema
+version check. The manifest is compiled into the app for now (`manifest::bundled()`), so it is as trusted as the
+binary; signing and fetching it from GitHub come together. `blake3` is optional: when it is missing, the
+installer checks the size and records the hash it computed in the lockfile.
 
 **Why this split:**
 
@@ -150,17 +163,71 @@ into one canonical form and signs the result (`manifest.json.minisig`). Our `fil
 Fields of the published JSON:
 
 - `schema`, `version`, `channel`, `game` (`skyrimse`, `1.5.97`, `edition: anniversary`), `minAppVersion`
-- `mods[]`: `id`, `name`, `source` (`nexus { modId, fileId }` or `url` or `bundled`), `size`, `blake3`,
-  `install` (`plain` | `fomod { choices }` | `paths`), `priority`, `optional`
-- `plugins[]`: load order, enabled flag
-- `ini`: tweak ids from `data/ini-tweaks.json` plus raw overrides
-- `files[]`: our own config files, with target path and hash
+- `mods[]`, in priority order: `id`, `name`, `why`, `source` (`nexus { modId, fileId }`), `install`
+  (`plain { data?, gameRoot? }`), `version`, `size`, `blake3?`
+- `plugins[]`: load order of the list's own plugins, all enabled
+- Planned: `source` `url` / `bundled`, `install` `fomod { choices }` / `paths`, `optional` mods, `ini` (tweak
+  ids plus raw overrides), `files[]` (our own config files, with target path and hash)
+
+A `plain` install copies the archive's data folder into `MO2/mods/<name>/`. Two optional fields:
+
+- `data`: the folder inside the archive that maps onto `Data`, when the automatic detection is not enough.
+- `game_root` (`gameRoot` in the JSON): a folder whose content goes next to `SkyrimSE.exe`. It is copied into
+  the mod's `Root/` folder for Root Builder; `"."` means the archive's top level. Without `data`, the mod has
+  only root files.
+
+An archive already arranged for Root Builder (a `Root/` folder beside the data files) needs neither. A mod whose
+`Root/` holds `Data` (or another of Root Builder's exclusions) fails to install, because Root Builder would
+ignore it silently.
 
 FOMOD choices are recorded by the step, group and option names of `ModuleConfig.xml`. If an author renames
 them in a new file version, the build command fails and the list has to be re-pinned.
 
-Install state is recorded locally in a lockfile (for example `Sovngarde/modlist.lock.json`), so an update is a
-diff between the lockfile and the new manifest: added, removed and changed mods.
+Install state is recorded locally in `<workspace>/.sovngarde/modlist.lock.json`, so an update is a diff between
+the lockfile and the new manifest: added, removed and changed mods. The `modlist` step already works this way:
+it removes mods that left the list, keeps unchanged ones and reinstalls changed ones.
+
+## Load order (decided 2026-11-29)
+
+**The list pins its load order; Sovngarde writes it exactly and never runs LOOT on the user's PC.**
+
+- The curators sort the list's plugins with LOOT when the list changes, test that order in game, and commit it
+  as `plugins = [...]` in `modlist.toml`.
+- The `modlist` step writes the profile's `plugins.txt` and `loadorder.txt`: the base masters, then every
+  Creation Club plugin in `Skyrim.ccc` that exists in the game, then the list's plugins in order. Plugins the
+  user added themselves are kept after them (`modlist::write_load_order`).
+
+Why not download LOOT and run it automatically:
+
+- **Reproducibility.** LOOT's result depends on its masterlist, which changes every week. Two players
+  installing the same list version on different days could get different orders, and a bug report could not
+  be reproduced. The point of a curated list is that everyone runs the order we tested.
+- **MO2's virtual file system.** The plugins only exist inside MO2's virtual Data folder. LOOT has to be started
+  through MO2 to see them, which means driving another program and waiting on it on every install.
+- **LOOT is a tool for curators.** It suggests an order from rules; curators still fix conflicts by hand
+  (patches, overrides). That judgment belongs in the list, not on each user's machine.
+- **Another dependency to ship and update**, with its own failure modes, for no gain over a pinned order.
+
+Later, if useful: embed [libloot](https://github.com/loot/libloot) (the library behind LOOT; a Rust crate) for
+curator tooling (`sovngarde modlist sort` to suggest an order, warnings about dirty plugins or missing patches)
+and, if users may add their own mods on top of the list, to place only those plugins.
+
+## Starter list (0.1.0)
+
+`modlist/` holds the smallest list that exercises the whole installer: a Nexus Premium download, extraction,
+MO2 mod folders and the load order. SKSE itself comes from the `skse` step, which the app runs first in
+the same "Mod list" stage.
+
+| Mod | Why |
+|-----|-----|
+| Address Library for SKSE Plugins | SKSE plugins find game code through it; BEES and SkyUI need it. |
+| Backported Extended ESL Support (BEES) | Lets 1.5.97 load the Anniversary Creation Club plugins. |
+| BEES Papyrus Scripts | Scripts the Anniversary content calls that 1.5.97 lacks. |
+| SkyUI | PC menus and the Mod Configuration Menu. |
+
+Not verified yet: the real archive layouts (the installer finds the Data root by itself; a mod file can set
+`install.data` when that fails). A FOMOD archive stops the step with a clear error until the FOMOD installer
+exists.
 
 ## Suggested order for 2026-11-30
 
@@ -170,13 +237,17 @@ diff between the lockfile and the new manifest: added, removed and changed mods.
    format").
 2. ~~**Anniversary-only** changes above (without BEES until the downloader exists)~~ — done 2026-11-29; the
    "Still to do" items above remain.
-3. **Manifest in core:** `crates/core/src/manifest.rs` with the types (+ `schemars` schema), TOML loading,
-   `sovngarde modlist build` (TOML → canonical JSON), schema version check, signature verification and tests.
-4. **Modlist repo skeleton** with BEES plus 2–4 small mods that exercise the flow (at least one FOMOD).
-5. **Downloader:** Nexus Premium download links, resumable downloads into `downloads/`, hash check.
-6. **Installer:** extract archives, run FOMOD (`ModuleConfig.xml`) with the recorded choices into an MO2 mod
-   folder, then write `modlist.txt` / `plugins.txt` from the manifest.
-7. **Updates:** lockfile versus new manifest → diff → **Update** button in the journey.
+3. **Manifest in core:** ~~types, TOML loading, `sovngarde modlist build`, schema version check, tests~~ — done
+   2026-11-29. Still to do: `schemars` schema, signature verification.
+4. **Modlist skeleton:** ~~BEES plus small mods that exercise the flow~~ — done 2026-11-29 (see "Starter list",
+   in this repo's `modlist/` for now). Still to do: at least one FOMOD mod.
+5. **Downloader:** ~~Nexus Premium download links, download cache, size check~~ — done 2026-11-29. Still to do:
+   resumable downloads, `modlist build --hash` to pin BLAKE3 hashes.
+6. **Installer:** ~~extract `.7z` / `.zip`, find the Data root, MO2 mod folder with `meta.ini`, `modlist.txt` /
+   `plugins.txt` / `loadorder.txt`~~ — done 2026-11-29. Still to do: FOMOD (`ModuleConfig.xml`) with the
+   recorded choices, RAR, a real end-to-end test on a game.
+7. **Updates:** ~~lockfile versus manifest → diff~~ — done in the `modlist` step. Still to do: fetch the manifest
+   from GitHub and show an **Update** button in the journey.
 8. **Packaging:** Tauri bundle (NSIS) + `tauri-plugin-updater` against GitHub Releases (`latest.json`) and a
    release workflow.
 

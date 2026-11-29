@@ -1,0 +1,9 @@
+name = "Address Library for SKSE Plugins"
+why = "Lets SKSE plugins find game code on any game version. BEES and SkyUI need it."
+
+[source]
+# "All in One" covers every game version up to 1.7.104, including 1.5.97.
+nexus = { mod = 32444, file = 795954 }
+
+[install]
+kind = "plain"

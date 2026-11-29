@@ -1,0 +1,31 @@
+# Sovngarde starter list: the smallest list that exercises the whole installer
+# (Nexus Premium download, extraction, MO2 mod folders, load order).
+#
+# Edit the TOML files, then run `sovngarde modlist build` to regenerate manifest.json.
+# Format: docs/MODLIST.md ("Manifest format").
+
+name = "Sovngarde Starter"
+version = "0.1.0"
+channel = "beta"
+min_app_version = "0.1.0"
+
+# Install order = MO2 priority, lowest first: a later mod wins file conflicts.
+# Each entry is a file in mods/.
+mods = [
+  "address-library",
+  "bees",
+  "bees-scripts",
+  "skyui",
+]
+
+# Load order of the list's own plugins. They load after the base game and every
+# Creation Club plugin in Skyrim.ccc. The curator sorts this list with LOOT when
+# the list changes; users always get exactly this order.
+plugins = [
+  "SkyUI_SE.esp",
+]
+
+[game]
+id = "skyrimse"
+version = "1.5.97"
+edition = "anniversary"

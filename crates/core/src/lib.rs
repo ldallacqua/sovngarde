@@ -17,7 +17,10 @@
 //! | [`downgrade`] | DepotDownloader orchestration (in-app QR login) + quarantine      |
 //! | [`snapshot`]  | BLAKE3 manifest of the pristine stock game, verification          |
 //! | [`mo2`]       | Portable Mod Organizer 2 install + instance configuration         |
-//! | [`skse`]      | SKSE64 install for 1.5.97                                         |
+//! | [`skse`]      | SKSE64 install for 1.5.97, as an MO2 mod with a `Root/` folder     |
+//! | [`rootbuilder`] | Root Builder MO2 plugin: keeps root files out of the Stock Game |
+//! | [`manifest`]  | Curated mod list: TOML sources, published JSON, bundled list      |
+//! | [`modlist`]   | Mod list installer: Nexus downloads, MO2 mods, pinned load order  |
 //! | [`ini`]       | Format-preserving INI editor                                      |
 //! | [`tweaks`]    | Curated INI tweak catalog (`data/ini-tweaks.json`)                |
 //! | [`pipeline`]  | Ordered setup steps and the runner                                |
@@ -39,10 +42,13 @@ pub mod events;
 pub mod game;
 pub mod ini;
 pub mod launch;
+pub mod manifest;
 pub mod mcp;
 pub mod mo2;
+pub mod modlist;
 pub mod nexus;
 pub mod pipeline;
+pub mod rootbuilder;
 pub mod settings;
 pub mod skse;
 pub mod snapshot;

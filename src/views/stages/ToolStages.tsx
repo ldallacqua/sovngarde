@@ -1,6 +1,6 @@
-// Mod Organizer 2 and SKSE64: two install steps with the same anatomy.
+// Mod Organizer 2 (with Root Builder). SKSE64 installs in the mod list stage, as an MO2 mod.
 
-import { Boxes, FileCog, FolderTree, HardDrive, Package, Rocket, ScrollText } from "lucide-react";
+import { Boxes, FileCog, HardDrive, Layers, Rocket } from "lucide-react";
 import { motion } from "motion/react";
 import { Badge, Button, Point, StageBlock } from "@/components/ui";
 import { useT } from "@/lib/i18n";
@@ -31,6 +31,7 @@ export function Mo2Stage() {
           <span className="font-display text-[15px] font-semibold text-snow-50">Mod Organizer 2</span>
           {status.mo2Version && <Badge tone="gold">v{status.mo2Version}</Badge>}
           <Badge tone="frost">portable</Badge>
+          {status.rootBuilderVersion && <Badge tone="muted">Root Builder {status.rootBuilderVersion}</Badge>}
         </div>
         <motion.ul className="flex flex-col gap-3.5" variants={listStagger}>
           <Point icon={HardDrive} done={done}>
@@ -42,38 +43,8 @@ export function Mo2Stage() {
           <Point icon={Boxes} done={done}>
             {t("mo2.point3")}
           </Point>
-        </motion.ul>
-      </StageBlock>
-    </StageShell>
-  );
-}
-
-export function SkseStage() {
-  const t = useT();
-  const { status, state } = useStage("skse");
-  const done = state === "done";
-  return (
-    <StageShell
-      id="skse"
-      runLabel={t("skse.run")}
-      canRun={status.mo2Installed}
-      lead={t("skse.lead", { version: status.skseVersion })}
-    >
-      <StageBlock className="p-6">
-        <div className="mb-5 flex items-center gap-3">
-          <span className="font-display text-[15px] font-semibold text-snow-50">SKSE64</span>
-          <Badge tone="gold">{status.skseVersion}</Badge>
-          <Badge tone="muted">Skyrim SE {status.targetVersion}</Badge>
-        </div>
-        <motion.ul className="flex flex-col gap-3.5" variants={listStagger}>
-          <Point icon={FolderTree} done={done}>
-            {t("skse.point1")}
-          </Point>
-          <Point icon={Package} done={done}>
-            {t("skse.point2")}
-          </Point>
-          <Point icon={ScrollText} done={done}>
-            skse64_loader.exe · skse64_1_5_97.dll · skse64_steam_loader.dll
+          <Point icon={Layers} done={done}>
+            {t("mo2.point4")}
           </Point>
         </motion.ul>
       </StageBlock>

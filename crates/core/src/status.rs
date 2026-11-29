@@ -9,8 +9,11 @@ use serde::Serialize;
 use crate::constants::{SKSE_VERSION, TARGET_GAME_VERSION};
 use crate::events::{StepId, StepStatus};
 use crate::game::{self, GameInstall, GameStore};
+use crate::manifest;
 use crate::mo2;
+use crate::modlist;
 use crate::pipeline;
+use crate::rootbuilder;
 use crate::settings::{self, Settings};
 use crate::skse;
 use crate::snapshot;
@@ -43,7 +46,16 @@ pub struct StatusReport {
     pub mo2_installed: bool,
     pub mo2_version: Option<String>,
     pub skse_installed: bool,
+    /// Root Builder, the MO2 plugin that deploys mods' `Root/` folders (SKSE's loader) while the game runs.
+    pub root_builder_installed: bool,
+    pub root_builder_version: Option<String>,
     pub profile_ready: bool,
+    /// Version of the curated list compiled into this app.
+    pub modlist_version: Option<String>,
+    /// List version recorded as installed (`.sovngarde/modlist.lock.json`).
+    pub modlist_installed_version: Option<String>,
+    /// Every mod of the list is installed with the pinned file, and the load order is current.
+    pub modlist_up_to_date: bool,
     pub stock_manifest_files: Option<usize>,
     pub quarantined: Vec<String>,
     pub applied_tweaks: Vec<String>,
@@ -71,9 +83,16 @@ pub fn collect(settings: &Settings) -> StatusReport {
     let steam_app = steam::find_skyrim_se();
     let mo2_installed = mo2::is_installed(&layout);
     let skse_installed = skse::is_installed(&layout);
+    let root_builder_installed = rootbuilder::is_installed(&layout);
     let profile_ready = mo2::PROFILE_INIS.iter().all(|f| layout.profile().join(f).is_file());
-    let ready =
-        stock_game.as_ref().is_some_and(|s| s.is_target_version) && mo2_installed && skse_installed && profile_ready;
+    let modlist = manifest::bundled().ok().map(|m| modlist::status(&layout, &m));
+    let modlist_up_to_date = modlist.as_ref().is_some_and(|m| m.up_to_date);
+    let ready = stock_game.as_ref().is_some_and(|s| s.is_target_version)
+        && mo2_installed
+        && root_builder_installed
+        && skse_installed
+        && profile_ready
+        && modlist_up_to_date;
 
     let steps = StepId::ALL
         .iter()
@@ -103,7 +122,12 @@ pub fn collect(settings: &Settings) -> StatusReport {
         mo2_installed,
         mo2_version: mo2::installed_version(&layout).or(state.mo2_version.clone()),
         skse_installed,
+        root_builder_installed,
+        root_builder_version: rootbuilder::installed_version(&layout),
         profile_ready,
+        modlist_version: modlist.as_ref().map(|m| m.version.clone()),
+        modlist_installed_version: modlist.and_then(|m| m.installed_version),
+        modlist_up_to_date,
         stock_manifest_files: snapshot::load(&layout).map(|m| m.files.len()),
         quarantined: state.quarantined.clone(),
         applied_tweaks: state.applied_tweaks.clone(),

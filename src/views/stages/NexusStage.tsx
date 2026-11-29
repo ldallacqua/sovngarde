@@ -1,4 +1,4 @@
-import { ArrowRight, Crown, ExternalLink, Eye, EyeOff, Heart, Link2, LogOut, ShieldCheck, Unlink, UserRound } from "lucide-react";
+import { ArrowRight, Crown, ExternalLink, Eye, EyeOff, Heart, Link2, ShieldCheck, Unlink, UserRound } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { Badge, Button, StageBlock, Switch, inputClass } from "@/components/ui";
@@ -15,7 +15,6 @@ export function NexusStage() {
   const backend = useStore((s) => s.backend);
   const refresh = useStore((s) => s.refresh);
   const toast = useStore((s) => s.toast);
-  const acknowledge = useStore((s) => s.acknowledge);
   const goToStage = useStore((s) => s.goToStage);
   const [key, setKey] = useState("");
   const [reveal, setReveal] = useState(false);
@@ -170,17 +169,13 @@ export function NexusStage() {
         )}
       </AnimatePresence>
 
-      <motion.div className="flex gap-3" variants={{ enter: { opacity: 0 }, center: { opacity: 1 } }}>
-        {account ? (
-          <Button variant="primary" size="lg" trailingIcon={ArrowRight} onClick={() => goToStage("options", false)}>
+      {account && (
+        <motion.div className="flex gap-3" variants={{ enter: { opacity: 0 }, center: { opacity: 1 } }}>
+          <Button variant="primary" size="lg" trailingIcon={ArrowRight} onClick={() => goToStage("modlist", false)}>
             {t("common.next")}
           </Button>
-        ) : (
-          <Button variant="ghost" size="lg" icon={LogOut} onClick={() => acknowledge("nexus")}>
-            {t("common.skip")}
-          </Button>
-        )}
-      </motion.div>
+        </motion.div>
+      )}
     </StageShell>
   );
 }

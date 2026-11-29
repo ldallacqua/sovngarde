@@ -9,6 +9,10 @@
 //!   to Nexus too (optional, on by default).
 //!
 //! Only the public profile (name, premium flags) is kept in `settings.json`.
+//!
+//! Mod list support: [`file_info`] reads a file's public facts (no key needed) for
+//! `sovngarde modlist build`; [`download_link`] gets a CDN link, which the API only
+//! gives Premium accounts.
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -17,6 +21,11 @@ use crate::constants::{APP_NAME, USER_AGENT};
 use crate::{Error, Result};
 
 pub const API_BASE: &str = "https://api.nexusmods.com/v1";
+pub const GRAPHQL_URL: &str = "https://api.nexusmods.com/v2/graphql";
+/// Skyrim Special Edition on Nexus Mods: URL domain and numeric id.
+pub const GAME_DOMAIN: &str = "skyrimspecialedition";
+pub const GAME_ID: u32 = 1704;
+pub const PREMIUM_REQUIRED: &str = "Automatic downloads need a Nexus Mods Premium account. Upgrade on      nexusmods.com, then connect your account again in the Nexus stage.";
 pub const API_KEYS_PAGE: &str = "https://next.nexusmods.com/settings/api-keys";
 const SOVNGARDE_CREDENTIAL: &str = "Sovngarde_NexusApiKey";
 const MO2_CREDENTIAL: &str = "ModOrganizer2_APIKEY";
@@ -62,14 +71,7 @@ fn check_shape(key: &str) -> Result<&str> {
 /// Ask Nexus who this key belongs to. Does not store anything.
 pub fn validate(key: &str) -> Result<NexusAccount> {
     let key = check_shape(key)?;
-    let response = ureq::get(format!("{API_BASE}/users/validate.json"))
-        .header("apikey", key)
-        .header("Application-Name", APP_NAME)
-        .header("Application-Version", env!("CARGO_PKG_VERSION"))
-        .header("User-Agent", USER_AGENT)
-        .header("Accept", "application/json")
-        .call();
-    let mut response = match response {
+    let mut response = match api_get(key, &format!("{API_BASE}/users/validate.json")) {
         Ok(r) => r,
         Err(ureq::Error::StatusCode(401 | 403)) => {
             return Err(Error::Precondition(
@@ -91,6 +93,88 @@ pub fn validate(key: &str) -> Result<NexusAccount> {
         validated_at: Utc::now(),
         shared_with_mo2: false,
     })
+}
+
+fn api_get(key: &str, url: &str) -> std::result::Result<ureq::http::Response<ureq::Body>, ureq::Error> {
+    ureq::get(url)
+        .header("apikey", key)
+        .header("Application-Name", APP_NAME)
+        .header("Application-Version", env!("CARGO_PKG_VERSION"))
+        .header("User-Agent", USER_AGENT)
+        .header("Accept", "application/json")
+        .call()
+}
+
+/// A Nexus file's public facts.
+#[derive(Debug, Clone)]
+pub struct FileInfo {
+    pub name: String,
+    pub version: String,
+    /// `MAIN`, `OPTIONAL`, `UPDATE`, `MISCELLANEOUS`, `OLD_VERSION`, `ARCHIVED`, …
+    pub category: String,
+    pub size: u64,
+}
+
+/// Look a file up through the public GraphQL API (no API key needed).
+pub fn file_info(mod_id: u64, file_id: u64) -> Result<FileInfo> {
+    let query = format!(
+        "query {{ modFiles(modId: {mod_id}, gameId: {GAME_ID}) {{ fileId name version category sizeInBytes }} }}"
+    );
+    let mut response = ureq::post(GRAPHQL_URL)
+        .header("User-Agent", USER_AGENT)
+        .header("Accept", "application/json")
+        .send_json(serde_json::json!({ "query": query }))?;
+    let body: serde_json::Value = response.body_mut().read_json()?;
+    if let Some(errors) = body.get("errors") {
+        return Err(Error::Http(format!("Nexus Mods GraphQL error: {errors}")));
+    }
+    // Large numbers may come back as strings.
+    let number = |v: &serde_json::Value| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse().ok()));
+    let text = |v: &serde_json::Value| v.as_str().unwrap_or_default().to_string();
+    let file = body
+        .pointer("/data/modFiles")
+        .and_then(|files| files.as_array())
+        .and_then(|files| files.iter().find(|f| number(&f["fileId"]) == Some(file_id)))
+        .ok_or_else(|| {
+            Error::Precondition(format!("Nexus Mods has no file {file_id} for mod {mod_id} (removed or hidden)"))
+        })?;
+    Ok(FileInfo {
+        name: text(&file["name"]),
+        version: text(&file["version"]),
+        category: text(&file["category"]),
+        size: number(&file["sizeInBytes"])
+            .ok_or_else(|| Error::Http(format!("Nexus Mods did not report the size of file {file_id}")))?,
+    })
+}
+
+/// A CDN link for one file. Only Premium accounts get links without visiting the site.
+pub fn download_link(key: &str, mod_id: u64, file_id: u64) -> Result<String> {
+    #[derive(Deserialize)]
+    struct Link {
+        #[serde(rename = "URI")]
+        uri: String,
+    }
+    let url = format!("{API_BASE}/games/{GAME_DOMAIN}/mods/{mod_id}/files/{file_id}/download_link.json");
+    let mut response = match api_get(key, &url) {
+        Ok(r) => r,
+        Err(ureq::Error::StatusCode(401)) => {
+            return Err(Error::Precondition(
+                "Nexus Mods rejected the stored API key. Connect your account again in the Nexus stage.".into(),
+            ));
+        }
+        Err(ureq::Error::StatusCode(403)) => return Err(Error::Precondition(PREMIUM_REQUIRED.into())),
+        Err(ureq::Error::StatusCode(404)) => {
+            return Err(Error::Precondition(format!(
+                "Nexus Mods no longer offers file {file_id} of mod {mod_id}. The mod list needs an update."
+            )));
+        }
+        Err(ureq::Error::StatusCode(429)) => {
+            return Err(Error::Precondition("Nexus Mods rate limit reached. Try again in a minute.".into()));
+        }
+        Err(e) => return Err(e.into()),
+    };
+    let links: Vec<Link> = response.body_mut().read_json()?;
+    links.into_iter().next().map(|l| l.uri).ok_or_else(|| Error::Http("Nexus Mods returned no download link".into()))
 }
 
 /// Validate and store the key. Returns the account to save in settings.

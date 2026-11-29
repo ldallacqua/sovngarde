@@ -1,0 +1,9 @@
+name = "SkyUI"
+why = "PC-friendly inventory, magic and map menus, and the Mod Configuration Menu most mods use."
+
+[source]
+# SkyUI 6 supports 1.5.97 (and 1.6.1170 / 1.6.1179).
+nexus = { mod = 12604, file = 749043 }
+
+[install]
+kind = "plain"

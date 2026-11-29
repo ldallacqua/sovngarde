@@ -54,13 +54,13 @@ Only one run at a time. Cancellation is an `AtomicBool` checked between files/ch
 
 ```text
 C:\Games\Sovngarde\
-├── Stock Game\     vanilla 1.5.97 + SKSE loader — MO2's game folder
+├── Stock Game\     vanilla 1.5.97 — MO2's game folder (Root Builder adds root files only while the game runs)
 ├── MO2\            portable Mod Organizer 2 (portable.txt), profile "Default" with local INIs/saves
 ├── Tools\          DepotDownloader
-├── Downloads\      cached archives
+├── Downloads\      cached archives (mod list archives in Downloads\Nexus)
 ├── Quarantine\     files moved out of the Stock Game, with reasons
 ├── Backups\        INI backups
-├── .sovngarde\     stock manifest (BLAKE3), helper scripts
+├── .sovngarde\     stock manifest (BLAKE3), mod list lockfile, helper scripts
 ├── sovngarde.json  step results and state — machine readable
 └── AI_CONTEXT.md   briefing for AI agents
 ```
@@ -71,7 +71,7 @@ Settings live in `%APPDATA%\Sovngarde\settings.json` (`SOVNGARDE_CONFIG_DIR` ove
 
 - `src/lib/store.ts` — one Zustand store: status snapshot, live step statuses, progress, QR rows, log
   (capped), toasts, current view/stage, "follow live".
-- `src/lib/journey.ts` — the 11 user-facing stages and how they map to the 8 pipeline steps.
+- `src/lib/journey.ts` — the 12 user-facing stages and how they map to the 9 pipeline steps.
 - `src/lib/backend.ts` — typed IPC. Outside Tauri it loads `mock.ts`, a full simulation of the pipeline.
 - `src/lib/i18n.ts` — en-US / pt-BR dictionaries; the language follows settings or the OS.
 - Views: `JourneyView` (rail + stage pages), `IniStudioView`, `ModsView`, `BridgeView`, `SettingsView`.
@@ -85,5 +85,9 @@ Settings live in `%APPDATA%\Sovngarde\settings.json` (`SOVNGARDE_CONFIG_DIR` ove
   the Steam client is already signed in. Its `download_depot` command needs no sign-in but downloads whole
   depots and cannot be started from outside (the user pastes the commands). DepotDownloader `-validate`
   downloads only changed chunks (a few hundred MB instead of several GB) but needs a QR or password sign-in.
+- **Root Builder for root files**: SKSE's loader (and later ENB or preloaders) must sit next to `SkyrimSE.exe`,
+  where MO2's virtual file system cannot reach. Root Builder copies mods' `Root/` folders there while the game
+  runs and removes them afterwards, so the Stock Game stays vanilla, the seal stays valid and every root file
+  belongs to a mod that can be turned off.
 - **Hand-written MCP server**: newline-delimited JSON-RPC over stdio is small; no SDK dependency to track.
 - **Tweak catalog as JSON**: adding a tweak is a data change that an AI can make safely.

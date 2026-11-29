@@ -25,7 +25,8 @@ export function ReadyStage() {
     { key: "mo2", ok: status.mo2Installed },
     { key: "skse", ok: status.skseInstalled },
     { key: "ini", ok: status.profileReady },
-    { key: "nexus", ok: status.settings.nexus !== null, optional: true },
+    { key: "nexus", ok: status.settings.nexus !== null },
+    { key: "modlist", ok: status.modlistUpToDate },
   ];
 
   const play = async () => {
@@ -105,7 +106,6 @@ export function ReadyStage() {
                 {item.ok ? <Check className="size-4" strokeWidth={3} /> : <X className="size-3.5" />}
               </motion.span>
               <span className={clsx("text-[14px]", item.ok ? "text-snow-50" : "text-snow-400")}>{t(`ready.items.${item.key}`)}</span>
-              {item.optional && <span className="text-[11.5px] text-snow-500">· {t("status.optional")}</span>}
             </motion.li>
           ))}
         </ul>

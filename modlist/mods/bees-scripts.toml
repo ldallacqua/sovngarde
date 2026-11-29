@@ -1,0 +1,8 @@
+name = "BEES Papyrus Scripts"
+why = "Papyrus scripts the Anniversary content calls that 1.5.97 lacks. Shipped apart from BEES by its author."
+
+[source]
+nexus = { mod = 106441, file = 795185 }
+
+[install]
+kind = "plain"

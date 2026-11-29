@@ -319,7 +319,7 @@ fn run_in_console(ctx: &StepContext, layout: &Layout, exe: &Path, args: &[String
 }
 
 /// Move non-vanilla files out of the stock copy into `Quarantine/` (mirrors paths).
-/// `managed` lists root files Sovngarde itself installs (e.g. SKSE) and must keep.
+/// `managed` lists paths to keep (files Root Builder deploys while the game runs).
 pub fn quarantine(ctx: &StepContext, layout: &Layout, managed: &[&str]) -> Result<Vec<(String, QuarantineReason)>> {
     let stock = layout.stock_game();
     let findings: Vec<_> = copy::audit(&stock)
@@ -327,26 +327,30 @@ pub fn quarantine(ctx: &StepContext, layout: &Layout, managed: &[&str]) -> Resul
         .filter(|(rel, _)| !managed.iter().any(|m| m.eq_ignore_ascii_case(rel)))
         .collect();
     for (rel, reason) in &findings {
-        let from = stock.join(rel);
-        let to = layout.quarantine().join(rel);
-        if let Some(parent) = to.parent() {
-            std::fs::create_dir_all(parent).at(parent)?;
-        }
-        if to.exists() {
-            // A previous quarantine already holds this path; keep the newest copy aside.
-            let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
-            let renamed =
-                to.with_file_name(format!("{}.{stamp}", to.file_name().unwrap_or_default().to_string_lossy()));
-            std::fs::rename(&from, &renamed).at(&from)?;
-        } else {
-            std::fs::rename(&from, &to).at(&from)?;
-        }
+        move_to_quarantine(layout, rel)?;
         let why = match reason {
             QuarantineReason::NonVanilla => "not a vanilla file",
         };
         ctx.info(format!("Quarantined {rel} ({why})"));
     }
     Ok(findings)
+}
+
+/// Move one path of the stock copy into `Quarantine/` at the same relative path.
+pub fn move_to_quarantine(layout: &Layout, rel: &str) -> Result<()> {
+    let from = layout.stock_game().join(rel);
+    let to = layout.quarantine().join(rel);
+    if let Some(parent) = to.parent() {
+        std::fs::create_dir_all(parent).at(parent)?;
+    }
+    if to.exists() {
+        // A previous quarantine already holds this path; keep the newest copy aside.
+        let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+        let renamed = to.with_file_name(format!("{}.{stamp}", to.file_name().unwrap_or_default().to_string_lossy()));
+        std::fs::rename(&from, &renamed).at(&from)
+    } else {
+        std::fs::rename(&from, &to).at(&from)
+    }
 }
 
 /// Move Anniversary content (`cc*` files, `_ResourcePack.*`) that an earlier version of

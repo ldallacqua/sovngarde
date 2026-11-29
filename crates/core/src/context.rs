@@ -59,6 +59,7 @@ pub fn markdown(status: &StatusReport) -> String {
         status.paths.mo2.display()
     );
     let _ = writeln!(md, "- SKSE64: {}", if status.skse_installed { status.skse_version } else { "not installed" });
+    let _ = writeln!(md, "- Root Builder: {}", status.root_builder_version.as_deref().unwrap_or("not installed"));
     let _ = writeln!(md, "- Machine-readable state: `{}`", status.paths.state_file.display());
     let _ = writeln!(md, "- Profile INIs: `{}`\n", status.paths.profile.display());
 
@@ -150,6 +151,8 @@ pub fn markdown(status: &StatusReport) -> String {
         "\n## How to change things\n\n\
          - Use the Sovngarde MCP server (`sovngarde mcp`) or CLI (`sovngarde --help`) for INI tweaks and status.\n\
          - Mods go in `MO2/mods/<name>/` and must be listed in `profiles/Default/modlist.txt`.\n\
+         - Files that belong next to `SkyrimSE.exe` (SKSE loader, ENB, preloaders) go in a mod's `Root/` folder; \
+           Root Builder copies them into the game folder while the game runs. Never copy files into the Stock Game.\n\
          - Every INI write is backed up to `Backups/ini/` first.\n\
          - SKSE plugins must target runtime 1.5.97 (look for \"SE\" / \"1.5.97\" builds, not \"AE\")."
     );

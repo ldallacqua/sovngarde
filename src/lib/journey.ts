@@ -1,6 +1,6 @@
 // The guided journey shown in the UI. Each stage maps to zero or more core
-// pipeline steps (crates/core/src/pipeline.rs); UI-only stages (welcome, DLC,
-// Nexus) keep their acknowledgement in localStorage.
+// pipeline steps (crates/core/src/pipeline.rs); UI-only stages (welcome, DLC)
+// keep their acknowledgement in localStorage.
 
 import type { StatusReport, StepId, StepStatus } from "./types";
 
@@ -12,8 +12,8 @@ export type StageId =
   | "depots"
   | "apply"
   | "mo2"
-  | "skse"
   | "nexus"
+  | "modlist"
   | "options"
   | "ready";
 
@@ -34,8 +34,9 @@ export const STAGES: StageDef[] = [
   { id: "depots", steps: ["downgrade"], estimate: "5–15 min" },
   { id: "apply", steps: ["seal"], estimate: "1–2 min" },
   { id: "mo2", steps: ["mod-organizer"], estimate: "1 min" },
-  { id: "skse", steps: ["skse"], estimate: "10 s" },
-  { id: "nexus", steps: [], optional: true },
+  { id: "nexus", steps: [] },
+  // SKSE is an MO2 mod like the list's mods, so it installs in the same stage.
+  { id: "modlist", steps: ["skse", "modlist"], estimate: "1–3 min" },
   { id: "options", steps: ["ini"], estimate: "5 s" },
   { id: "ready", steps: ["finalize"] },
 ];
@@ -46,12 +47,19 @@ export const STEP_TO_STAGE: Record<StepId, StageId> = {
   downgrade: "depots",
   seal: "apply",
   "mod-organizer": "mo2",
-  skse: "skse",
+  skse: "modlist",
+  modlist: "modlist",
   ini: "options",
   finalize: "ready",
 };
 
 export type StageState = "locked" | "available" | "running" | "done" | "failed";
+
+/** The step a stage reports on: the one running, else one that failed, else its last step. */
+export function focusStep(def: StageDef, status: StatusReport | null, live: Partial<Record<StepId, StepStatus>>): StepId | undefined {
+  const recorded = (s: StepId) => live[s] ?? status?.steps.find((v) => v.id === s)?.status;
+  return def.steps.find((s) => live[s] === "running") ?? def.steps.find((s) => recorded(s) === "failed") ?? def.steps.at(-1);
+}
 
 const ACK_KEY = "sovngarde.acknowledged";
 
@@ -99,10 +107,10 @@ export function isStageComplete(id: StageId, status: StatusReport, ack: Set<Stag
       return status.stockManifestFiles !== null && finished("seal");
     case "mo2":
       return status.mo2Installed && finished("mod-organizer");
-    case "skse":
-      return status.skseInstalled;
     case "nexus":
-      return status.settings.nexus !== null || ack.has("nexus");
+      return status.settings.nexus !== null;
+    case "modlist":
+      return status.skseInstalled && status.modlistUpToDate;
     case "options":
       return status.profileReady && finished("ini");
     case "ready":

@@ -11,19 +11,20 @@ import { ProgressRing } from "@/components/ProgressBar";
 import { Button } from "@/components/ui";
 import { percent } from "@/lib/format";
 import { useT } from "@/lib/i18n";
-import { STAGES, STEP_TO_STAGE, currentStage, remainingSteps, stageState, type StageId, type StageState } from "@/lib/journey";
+import { STAGES, STEP_TO_STAGE, currentStage, focusStep, remainingSteps, stageState, type StageId, type StageState } from "@/lib/journey";
 import { EASE_OUT_EXPO, spring, stagePage } from "@/lib/motion";
 import { useStore } from "@/lib/store";
 import { ApplyStage } from "./stages/ApplyStage";
 import { CopyStage } from "./stages/CopyStage";
 import { DepotsStage } from "./stages/DepotsStage";
 import { DlcStage } from "./stages/DlcStage";
+import { ModlistStage } from "./stages/ModlistStage";
 import { NexusStage } from "./stages/NexusStage";
 import { OptionsStage } from "./stages/OptionsStage";
 import { ReadyStage } from "./stages/ReadyStage";
 import { SkyrimStage } from "./stages/SkyrimStage";
 import { STAGE_ICONS } from "./stages/StageShell";
-import { Mo2Stage, SkseStage } from "./stages/ToolStages";
+import { Mo2Stage } from "./stages/ToolStages";
 import { WelcomeStage } from "./stages/WelcomeStage";
 
 const STAGE_VIEWS: Record<StageId, ComponentType> = {
@@ -34,8 +35,8 @@ const STAGE_VIEWS: Record<StageId, ComponentType> = {
   depots: DepotsStage,
   apply: ApplyStage,
   mo2: Mo2Stage,
-  skse: SkseStage,
   nexus: NexusStage,
+  modlist: ModlistStage,
   options: OptionsStage,
   ready: ReadyStage,
 };
@@ -188,7 +189,7 @@ function RailItem({
 }) {
   const t = useT();
   const goToStage = useStore((s) => s.goToStage);
-  const step = STAGES[index]!.steps.at(-1);
+  const step = useStore((s) => focusStep(STAGES[index]!, s.status, s.liveStatus));
   const progress = useStore((s) => (step ? s.progress[step] : undefined));
   const queued = useStore((s) => s.running && step !== undefined && s.liveStatus[step] === "pending");
   const Icon = STAGE_ICONS[id];
@@ -216,7 +217,8 @@ function RailItem({
     >
       {!last && (
         // From the bottom of this node to the top of the next one, whatever the item heights.
-        <span className="absolute top-[39px] left-[29px] h-[calc(100%-30px)] w-[2px] overflow-hidden rounded-full bg-white/[0.07]">
+        // Centred on the node: button padding 12px + half the 30px node - half the 2px line.
+        <span className="absolute top-[39px] left-[26px] h-[calc(100%-30px)] w-[2px] overflow-hidden rounded-full bg-white/[0.07]">
           <motion.span
             className="absolute inset-0 origin-top bg-gradient-to-b from-gold-300 to-gold-500"
             initial={false}

@@ -9,6 +9,7 @@ export type StepId =
   | "seal"
   | "mod-organizer"
   | "skse"
+  | "modlist"
   | "ini"
   | "finalize";
 
@@ -19,6 +20,7 @@ export const STEP_IDS: StepId[] = [
   "seal",
   "mod-organizer",
   "skse",
+  "modlist",
   "ini",
   "finalize",
 ];
@@ -126,7 +128,15 @@ export interface StatusReport {
   mo2Installed: boolean;
   mo2Version: string | null;
   skseInstalled: boolean;
+  /** Root Builder, the MO2 plugin that deploys mods' Root/ folders (SKSE's loader) while the game runs. */
+  rootBuilderInstalled: boolean;
+  rootBuilderVersion: string | null;
   profileReady: boolean;
+  /** Version of the curated list compiled into the app. */
+  modlistVersion: string | null;
+  /** List version recorded as installed. */
+  modlistInstalledVersion: string | null;
+  modlistUpToDate: boolean;
   stockManifestFiles: number | null;
   quarantined: string[];
   appliedTweaks: string[];
@@ -136,6 +146,34 @@ export interface StatusReport {
   steamAppFullyInstalled: boolean;
   nexusKeyStored: boolean;
   ready: boolean;
+}
+
+/** One mod of the curated list (crates/core/src/modlist.rs). */
+export type ModState = "installed" | "changed" | "pending";
+
+export interface ModView {
+  id: string;
+  name: string;
+  why: string;
+  version: string;
+  size: number;
+  modId: number;
+  fileId: number;
+  pageUrl: string;
+  state: ModState;
+}
+
+export interface ModlistStatus {
+  name: string;
+  version: string;
+  channel: string;
+  game: { id: string; version: string; edition: string };
+  mods: ModView[];
+  plugins: string[];
+  totalSize: number;
+  downloadSize: number;
+  installedVersion: string | null;
+  upToDate: boolean;
 }
 
 export interface TweakSetting {

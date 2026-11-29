@@ -22,18 +22,20 @@ pub enum StepId {
     Seal,
     ModOrganizer,
     Skse,
+    Modlist,
     Ini,
     Finalize,
 }
 
 impl StepId {
-    pub const ALL: [StepId; 8] = [
+    pub const ALL: [StepId; 9] = [
         StepId::Detect,
         StepId::StockCopy,
         StepId::Downgrade,
         StepId::Seal,
         StepId::ModOrganizer,
         StepId::Skse,
+        StepId::Modlist,
         StepId::Ini,
         StepId::Finalize,
     ];
@@ -46,6 +48,7 @@ impl StepId {
             StepId::Seal => "seal",
             StepId::ModOrganizer => "mod-organizer",
             StepId::Skse => "skse",
+            StepId::Modlist => "modlist",
             StepId::Ini => "ini",
             StepId::Finalize => "finalize",
         }
@@ -59,6 +62,7 @@ impl StepId {
             StepId::Seal => "Verify & seal the 1.5.97 game",
             StepId::ModOrganizer => "Install Mod Organizer 2",
             StepId::Skse => "Install SKSE64",
+            StepId::Modlist => "Install the mod list",
             StepId::Ini => "Configure INIs",
             StepId::Finalize => "Final checks",
         }

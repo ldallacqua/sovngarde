@@ -1,6 +1,6 @@
 # Setup pipeline
 
-Eight ordered, idempotent steps (`crates/core/src/pipeline.rs`). The UI groups them into 11 journey stages
+Nine ordered, idempotent steps (`crates/core/src/pipeline.rs`). The UI groups them into 12 journey stages
 (`src/lib/journey.ts`); stages without a step (Welcome, DLCs, Nexus) are informational or interactive.
 
 | Step | Journey stage | Needs | Result |
@@ -9,8 +9,9 @@ Eight ordered, idempotent steps (`crates/core/src/pipeline.rs`). The UI groups t
 | `stock-copy` | Sovngarde copy | source game | `Stock Game/` copy. |
 | `downgrade` | 1.5.97 depots | Stock Game | Stock Game on 1.5.97. |
 | `seal` | Replace & verify | Stock Game on 1.5.97 | Quarantine + BLAKE3 manifest. |
-| `mod-organizer` | Mod Organizer 2 | Stock Game | Portable MO2 instance + `Default` profile. |
-| `skse` | SKSE64 | Stock Game on 1.5.97 | SKSE 2.0.20 installed. |
+| `mod-organizer` | Mod Organizer 2 | Stock Game | Portable MO2 instance + `Default` profile + Root Builder plugin. |
+| `skse` | SKSE64 | Stock Game on 1.5.97, MO2 + Root Builder | SKSE 2.0.20 as the MO2 mod `SKSE64`. |
+| `modlist` | Mod list | SKSE, Nexus Premium | The curated list's mods in MO2 + pinned load order. |
 | `ini` | Game options | MO2 | Profile INIs for the chosen preset/display + tweaks. |
 | `finalize` | Ready | — | Readiness checks + `AI_CONTEXT.md`. |
 
@@ -83,7 +84,9 @@ Requires `SkyrimSE.exe` to report 1.5.97 (and warns if its size is not the expec
 Moves non-vanilla files to `Quarantine/` with a reason (leftovers like ENB/ReShade/SKSE, loose-file folders
 and mod plugins from the source). Anniversary content — `cc*` plugins and archives, `_ResourcePack.*` — is part
 of the target game and stays; Anniversary files that older versions of Sovngarde quarantined are moved back
-first. Then hashes every file with BLAKE3 into `.sovngarde/stock-manifest.json`. `sovngarde verify` / the UI's "Verify integrity" compare
+first. Files that Root Builder deploys (anything in an MO2 mod's `Root/` folder) are neither quarantined nor
+hashed: they are in the game folder while the game runs, or after MO2 closed before it could clear them.
+Then hashes every file with BLAKE3 into `.sovngarde/stock-manifest.json`. `sovngarde verify` / the UI's "Verify integrity" compare
 against it. The manifest is the foundation for future restore-to-stock.
 
 ## mod-organizer
@@ -92,10 +95,39 @@ Downloads the latest MO2 release (fallback pinned in `constants.rs`), extracts i
 `portable.txt` and `ModOrganizer.ini` (game path = Stock Game, SKSE executable registered), creates
 profile `Default` with local INIs and local saves.
 
+Also installs [Root Builder](https://github.com/Kezyma/ModOrganizer-Plugins) 5.1.1 (pinned, from GitHub) into
+`MO2/plugins/rootbuilder/` and writes its settings under `[Plugins]` in `ModOrganizer.ini`: copy mode
+(`copyfiles=**`), `autobuild` (copy every enabled mod's `Root/` folder into the game folder when a program
+starts through MO2, remove it and restore replaced game files when it closes), `redirect` (an executable
+registered from a `Root/` folder runs from the game folder) and backups. Between play sessions the Stock Game
+holds only vanilla files. See `crates/core/src/rootbuilder.rs`.
+
 ## skse
 
-Downloads SKSE64 2.0.20. Loader + DLLs go to the Stock Game root (MO2 can't virtualize the root);
-Papyrus scripts become the MO2 mod `SKSE64 Scripts` so the Stock Game data folder stays vanilla.
+Downloads SKSE64 2.0.20 and installs it as the MO2 mod `SKSE64`: the loader and DLLs go in its `Root/`
+folder (they must sit next to `SkyrimSE.exe`, which MO2's virtual file system cannot provide; Root Builder
+places them there while the game runs), the Papyrus scripts at the mod's top level. MO2's SKSE executable
+points at `mods/SKSE64/Root/skse64_loader.exe`; Root Builder's redirect runs it from the Stock Game.
+
+Workspaces from older versions had the loader in the Stock Game and the scripts in a mod named
+`SKSE64 Scripts`. Re-running the step moves those loader files to `Quarantine/` and replaces the old mod.
+Needs the `mod-organizer` step to have installed Root Builder. The app runs this step at the start of its
+"Mod list" stage: SKSE is an MO2 mod like the list's mods.
+
+## modlist
+
+Installs the curated list compiled into the app (`modlist/manifest.json`, format in [MODLIST.md](MODLIST.md)).
+Needs SKSE and a connected Nexus Mods **Premium** account: Nexus only gives apps download links for Premium.
+
+1. Mods that left the list are removed (folder + `modlist.txt` line).
+2. Each mod, in list order: download into `Downloads/Nexus/<id>-<fileId>.archive` (reused when the size
+   matches), check size and optional BLAKE3, extract (`.7z` / `.zip`), find the Data root, copy it to
+   `MO2/mods/<name>` with a `meta.ini`, and save the lockfile (`.sovngarde/modlist.lock.json`).
+3. Mods are enabled in list order, so the last one has the highest priority.
+4. `plugins.txt` / `loadorder.txt`: base masters, Creation Club (`Skyrim.ccc`), then the list's pinned
+   plugin order; plugins the user added are kept after them. LOOT is never run (see "Load order" in MODLIST.md).
+
+Skipped when the lockfile matches the list. FOMOD and RAR archives fail with a clear message for now.
 
 ## ini
 
@@ -105,4 +137,6 @@ settings (resolution from settings or the primary monitor, window mode) and the 
 
 ## finalize
 
-Checks: Stock Game on 1.5.97, MO2 installed, SKSE installed, profile ready. Writes `AI_CONTEXT.md`.
+Checks: Stock Game on 1.5.97, MO2 installed, Root Builder installed, SKSE installed, mod list installed,
+profile ready. Writes
+`AI_CONTEXT.md`.

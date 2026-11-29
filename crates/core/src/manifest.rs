@@ -1,0 +1,453 @@
+//! The curated mod list manifest (docs/MODLIST.md, "Manifest format").
+//!
+//! - Curators edit TOML sources: `modlist.toml` plus one `mods/<id>.toml` per mod.
+//! - `sovngarde modlist build` asks Nexus about each pinned file (version, size) and
+//!   writes the published form: one canonical `manifest.json`.
+//! - The app only reads the JSON. For now the list is compiled into the app
+//!   ([`bundled`], from `modlist/` in this repository); downloading signed releases
+//!   from a separate modlist repository comes later.
+
+use std::collections::HashSet;
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
+use crate::error::IoContext;
+use crate::{Error, Result};
+
+/// Version of the published JSON format. An app refuses manifests with a newer one.
+pub const SCHEMA_VERSION: u32 = 1;
+
+/// The list this build of the app installs (`modlist/manifest.json`).
+const BUNDLED_JSON: &str = include_str!("../../../modlist/manifest.json");
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GameTarget {
+    pub id: String,
+    pub version: String,
+    pub edition: String,
+}
+
+/// A file on Nexus Mods. TOML writes `{ mod = …, file = … }`; JSON `{ modId, fileId }`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NexusFile {
+    #[serde(alias = "mod")]
+    pub mod_id: u64,
+    #[serde(alias = "file")]
+    pub file_id: u64,
+}
+
+impl NexusFile {
+    pub fn page_url(&self) -> String {
+        format!("https://www.nexusmods.com/skyrimspecialedition/mods/{}", self.mod_id)
+    }
+}
+
+/// Where a mod's archive comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Source {
+    Nexus(NexusFile),
+}
+
+/// How an archive becomes an MO2 mod folder.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum Install {
+    /// Copy the archive's data folder as it is, plus any `Root/` folder beside it (files
+    /// Root Builder puts next to `SkyrimSE.exe`).
+    Plain {
+        /// The folder that maps onto `Data`, when the automatic detection (a `Data` folder,
+        /// plugins, `SKSE`, `meshes`, …) is not enough.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        data: Option<String>,
+        /// A folder whose content goes next to `SkyrimSE.exe` (into the mod's `Root/`);
+        /// `"."` for the archive's top level. Without `data`, the mod has no data files.
+        #[serde(default, rename = "gameRoot", alias = "game_root", skip_serializing_if = "Option::is_none")]
+        game_root: Option<String>,
+    },
+}
+
+impl Default for Install {
+    fn default() -> Self {
+        Install::Plain { data: None, game_root: None }
+    }
+}
+
+// --- TOML sources --------------------------------------------------------------------------
+
+/// `modlist.toml`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ListSource {
+    pub name: String,
+    pub version: String,
+    pub channel: String,
+    pub min_app_version: String,
+    /// Mod ids (files in `mods/`), lowest MO2 priority first.
+    pub mods: Vec<String>,
+    /// The list's plugins in load order.
+    #[serde(default)]
+    pub plugins: Vec<String>,
+    pub game: GameTarget,
+}
+
+/// `mods/<id>.toml`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModSource {
+    pub name: String,
+    pub why: String,
+    pub source: Source,
+    #[serde(default)]
+    pub install: Install,
+}
+
+#[derive(Debug, Clone)]
+pub struct Sources {
+    pub list: ListSource,
+    /// `(id, mod)` in install order.
+    pub mods: Vec<(String, ModSource)>,
+}
+
+/// Read `modlist.toml` and every mod file it lists. A file in `mods/` that the list
+/// does not name is an error, so a mod cannot be silently left out.
+pub fn load_sources(dir: &Path) -> Result<Sources> {
+    let list_path = dir.join("modlist.toml");
+    let raw = std::fs::read_to_string(&list_path).at(&list_path)?;
+    let list: ListSource = toml::from_str(&raw).map_err(|e| invalid(format!("modlist.toml: {e}")))?;
+
+    let mut mods = Vec::new();
+    for id in &list.mods {
+        let path = dir.join("mods").join(format!("{id}.toml"));
+        let raw = std::fs::read_to_string(&path).map_err(|_| invalid(format!("mods/{id}.toml is missing")))?;
+        let source: ModSource = toml::from_str(&raw).map_err(|e| invalid(format!("mods/{id}.toml: {e}")))?;
+        mods.push((id.clone(), source));
+    }
+
+    let mods_dir = dir.join("mods");
+    if mods_dir.is_dir() {
+        for entry in std::fs::read_dir(&mods_dir).at(&mods_dir)?.flatten() {
+            let path = entry.path();
+            if path.extension().is_some_and(|e| e == "toml")
+                && let Some(stem) = path.file_stem().map(|s| s.to_string_lossy().into_owned())
+                && !list.mods.contains(&stem)
+            {
+                return Err(invalid(format!("mods/{stem}.toml is not listed in modlist.toml")));
+            }
+        }
+    }
+    Ok(Sources { list, mods })
+}
+
+// --- Published JSON ------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Manifest {
+    pub schema: u32,
+    pub name: String,
+    pub version: String,
+    pub channel: String,
+    pub game: GameTarget,
+    pub min_app_version: String,
+    /// Lowest MO2 priority first.
+    pub mods: Vec<ManifestMod>,
+    /// The list's plugins in load order (after the base game and Skyrim.ccc).
+    pub plugins: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ManifestMod {
+    pub id: String,
+    /// Also the MO2 mod folder name.
+    pub name: String,
+    pub why: String,
+    pub source: Source,
+    pub install: Install,
+    /// File version, as Nexus lists it.
+    pub version: String,
+    /// Archive size in bytes, as Nexus lists it.
+    pub size: u64,
+    /// BLAKE3 of the archive, once someone has checked it. Without it the installer
+    /// checks the size only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blake3: Option<String>,
+}
+
+impl ManifestMod {
+    pub fn nexus(&self) -> NexusFile {
+        match self.source {
+            Source::Nexus(file) => file,
+        }
+    }
+}
+
+impl Manifest {
+    pub fn total_size(&self) -> u64 {
+        self.mods.iter().map(|m| m.size).sum()
+    }
+}
+
+/// What Nexus says about a pinned file (see `nexus::file_info`).
+#[derive(Debug, Clone)]
+pub struct ResolvedFile {
+    pub version: String,
+    pub size: u64,
+    pub category: String,
+}
+
+/// The list compiled into this build of the app.
+pub fn bundled() -> Result<Manifest> {
+    parse(BUNDLED_JSON)
+}
+
+/// Parse and check a published manifest.
+pub fn parse(json: &str) -> Result<Manifest> {
+    #[derive(Deserialize)]
+    struct Head {
+        schema: u32,
+    }
+    let head: Head = serde_json::from_str(json).map_err(|e| invalid(format!("manifest.json: {e}")))?;
+    if head.schema > SCHEMA_VERSION {
+        return Err(Error::Precondition(
+            "This mod list needs a newer version of Sovngarde. Update the app first.".into(),
+        ));
+    }
+    let manifest: Manifest = serde_json::from_str(json).map_err(|e| invalid(format!("manifest.json: {e}")))?;
+    validate(&manifest)?;
+    Ok(manifest)
+}
+
+/// Build the published manifest from the sources. `resolve` asks Nexus about a file;
+/// checksums already in `previous` are kept for files that did not change. Returns the
+/// manifest and warnings for the curator.
+pub fn build(
+    sources: &Sources,
+    previous: Option<&Manifest>,
+    resolve: &mut dyn FnMut(&NexusFile) -> Result<ResolvedFile>,
+) -> Result<(Manifest, Vec<String>)> {
+    let mut warnings = Vec::new();
+    let mut mods = Vec::new();
+    for (id, source) in &sources.mods {
+        let Source::Nexus(file) = source.source;
+        let info = resolve(&file).map_err(|e| invalid(format!("{id}: {e}")))?;
+        if !matches!(info.category.as_str(), "MAIN" | "OPTIONAL" | "UPDATE" | "MISCELLANEOUS") {
+            warnings.push(format!("{id}: Nexus lists file {} as {}", file.file_id, info.category));
+        }
+        let blake3 = previous
+            .and_then(|p| p.mods.iter().find(|m| m.source == source.source && m.size == info.size))
+            .and_then(|m| m.blake3.clone());
+        mods.push(ManifestMod {
+            id: id.clone(),
+            name: source.name.clone(),
+            why: source.why.clone(),
+            source: source.source,
+            install: source.install.clone(),
+            version: info.version,
+            size: info.size,
+            blake3,
+        });
+    }
+    let list = &sources.list;
+    let manifest = Manifest {
+        schema: SCHEMA_VERSION,
+        name: list.name.clone(),
+        version: list.version.clone(),
+        channel: list.channel.clone(),
+        game: list.game.clone(),
+        min_app_version: list.min_app_version.clone(),
+        mods,
+        plugins: list.plugins.clone(),
+    };
+    validate(&manifest)?;
+    Ok((manifest, warnings))
+}
+
+/// The canonical JSON text: fixed key order, two-space indent, trailing newline.
+pub fn to_json(manifest: &Manifest) -> Result<String> {
+    Ok(serde_json::to_string_pretty(manifest)? + "\n")
+}
+
+/// Check that a built manifest still matches its sources (everything the curator
+/// writes; the Nexus facts are not checked). Used by tests and `modlist build --check`.
+pub fn matches_sources(manifest: &Manifest, sources: &Sources) -> Result<()> {
+    let list = &sources.list;
+    let stale = |what: &str| {
+        Err(invalid(format!("manifest.json is out of date ({what} changed). Run `sovngarde modlist build`.")))
+    };
+    if manifest.name != list.name
+        || manifest.version != list.version
+        || manifest.channel != list.channel
+        || manifest.game != list.game
+        || manifest.min_app_version != list.min_app_version
+    {
+        return stale("modlist.toml");
+    }
+    if manifest.plugins != list.plugins {
+        return stale("plugins");
+    }
+    if manifest.mods.len() != sources.mods.len() {
+        return stale("mods");
+    }
+    for (built, (id, source)) in manifest.mods.iter().zip(&sources.mods) {
+        if &built.id != id
+            || built.name != source.name
+            || built.why != source.why
+            || built.source != source.source
+            || built.install != source.install
+        {
+            return stale(&format!("mods/{id}.toml"));
+        }
+    }
+    Ok(())
+}
+
+fn validate(manifest: &Manifest) -> Result<()> {
+    let mut ids = HashSet::new();
+    let mut names = HashSet::new();
+    for m in &manifest.mods {
+        if m.id.is_empty() || !m.id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') {
+            return Err(invalid(format!("mod id '{}' must use a-z, 0-9 and '-'", m.id)));
+        }
+        if !ids.insert(m.id.as_str()) {
+            return Err(invalid(format!("mod id '{}' appears twice", m.id)));
+        }
+        if !is_safe_name(&m.name) {
+            return Err(invalid(format!("{}: '{}' cannot be a folder name", m.id, m.name)));
+        }
+        if !names.insert(m.name.to_lowercase()) {
+            return Err(invalid(format!("{}: another mod is also called '{}'", m.id, m.name)));
+        }
+        if m.size == 0 {
+            return Err(invalid(format!("{}: size is missing", m.id)));
+        }
+        if let Some(hash) = &m.blake3
+            && (hash.len() != 64 || !hash.chars().all(|c| c.is_ascii_hexdigit()))
+        {
+            return Err(invalid(format!("{}: blake3 must be 64 hex characters", m.id)));
+        }
+        let Install::Plain { data, game_root } = &m.install;
+        for path in [data, game_root].into_iter().flatten() {
+            if !(path == "." || is_safe_relative(path)) {
+                return Err(invalid(format!(
+                    "{}: install path '{path}' must be a relative path inside the archive",
+                    m.id
+                )));
+            }
+        }
+    }
+    let mut plugins = HashSet::new();
+    for p in &manifest.plugins {
+        let ext = Path::new(p).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+        if !is_safe_name(p) || !matches!(ext.as_str(), "esp" | "esm" | "esl") {
+            return Err(invalid(format!("'{p}' is not a plugin file name (.esp, .esm or .esl)")));
+        }
+        if !plugins.insert(p.to_lowercase()) {
+            return Err(invalid(format!("plugin '{p}' appears twice")));
+        }
+    }
+    Ok(())
+}
+
+/// A single file or folder name that is valid on Windows and cannot escape its parent.
+pub fn is_safe_name(name: &str) -> bool {
+    const RESERVED: [&str; 4] = ["con", "prn", "aux", "nul"];
+    let stem = name.split('.').next().unwrap_or("").to_lowercase();
+    let reserved = RESERVED.contains(&stem.as_str())
+        || ((stem.starts_with("com") || stem.starts_with("lpt"))
+            && stem.len() == 4
+            && stem.as_bytes()[3].is_ascii_digit());
+    !name.is_empty()
+        && name.len() <= 120
+        && !name.starts_with(' ')
+        && !name.ends_with(['.', ' '])
+        && !name.chars().any(|c| c.is_control() || "<>:\"/\\|?*".contains(c))
+        && !reserved
+}
+
+fn is_safe_relative(path: &str) -> bool {
+    !path.is_empty()
+        && !path.starts_with(['/', '\\'])
+        && path.split(['/', '\\']).all(|part| part != ".." && (part.is_empty() || is_safe_name(part)))
+}
+
+fn invalid(message: String) -> Error {
+    Error::Precondition(format!("Mod list: {message}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn repo_modlist() -> std::path::PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../modlist")
+    }
+
+    #[test]
+    fn bundled_manifest_matches_its_sources() {
+        let manifest = bundled().unwrap();
+        let sources = load_sources(&repo_modlist()).unwrap();
+        matches_sources(&manifest, &sources).unwrap();
+        assert_eq!(manifest.schema, SCHEMA_VERSION);
+        assert_eq!(manifest.game.version, "1.5.97");
+        // The bundled file is in canonical form.
+        assert_eq!(to_json(&manifest).unwrap().replace("\r\n", "\n"), BUNDLED_JSON.replace("\r\n", "\n"));
+    }
+
+    #[test]
+    fn refuses_newer_schema_and_unsafe_values() {
+        let mut manifest = bundled().unwrap();
+        manifest.schema = SCHEMA_VERSION + 1;
+        let err = parse(&to_json(&manifest).unwrap()).unwrap_err();
+        assert!(err.to_string().contains("newer version of Sovngarde"));
+
+        let mut manifest = bundled().unwrap();
+        manifest.mods[0].name = "..\\evil".into();
+        assert!(parse(&to_json(&manifest).unwrap()).is_err());
+
+        let mut manifest = bundled().unwrap();
+        manifest.mods[0].install = Install::Plain { data: None, game_root: Some("../outside".into()) };
+        assert!(parse(&to_json(&manifest).unwrap()).is_err());
+
+        assert!(is_safe_name("SkyUI_SE.esp") && is_safe_name("Address Library for SKSE Plugins"));
+        assert!(!is_safe_name("CON") && !is_safe_name("com1.txt") && !is_safe_name("a/b") && !is_safe_name("x."));
+    }
+
+    #[test]
+    fn build_resolves_files_and_keeps_known_checksums() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("mods")).unwrap();
+        std::fs::write(
+            dir.path().join("modlist.toml"),
+            "name = \"T\"\nversion = \"1.0.0\"\nchannel = \"beta\"\nmin_app_version = \"0.1.0\"\nmods = [\"a\"]\n\
+             plugins = [\"A.esp\"]\n[game]\nid = \"skyrimse\"\nversion = \"1.5.97\"\nedition = \"anniversary\"\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("mods/a.toml"),
+            "name = \"Mod A\"\nwhy = \"Test\"\n[source]\nnexus = { mod = 1, file = 2 }\n",
+        )
+        .unwrap();
+        let sources = load_sources(dir.path()).unwrap();
+        let mut resolve = |f: &NexusFile| {
+            assert_eq!((f.mod_id, f.file_id), (1, 2));
+            Ok(ResolvedFile { version: "1.0".into(), size: 10, category: "OLD_VERSION".into() })
+        };
+        let (first, warnings) = build(&sources, None, &mut resolve).unwrap();
+        assert_eq!(first.mods[0].install, Install::default());
+        assert_eq!(warnings.len(), 1);
+        matches_sources(&first, &sources).unwrap();
+
+        let mut previous = first.clone();
+        previous.mods[0].blake3 = Some("a".repeat(64));
+        let (second, _) = build(&sources, Some(&previous), &mut resolve).unwrap();
+        assert_eq!(second.mods[0].blake3, previous.mods[0].blake3);
+
+        std::fs::write(dir.path().join("mods/stray.toml"), "").unwrap();
+        assert!(load_sources(dir.path()).unwrap_err().to_string().contains("stray"));
+    }
+}

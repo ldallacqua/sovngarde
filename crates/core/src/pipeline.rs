@@ -16,7 +16,11 @@ use crate::downgrade::{self, LoginSurface};
 use crate::download::human_bytes;
 use crate::events::{Reporter, StepContext, StepId, StepStatus};
 use crate::game::{self, Edition, GameInstall, GameStore};
+use crate::manifest;
 use crate::mo2;
+use crate::modlist;
+use crate::nexus;
+use crate::rootbuilder;
 use crate::settings::{Settings, SteamLogin};
 use crate::skse;
 use crate::snapshot;
@@ -132,6 +136,7 @@ fn run_step(
         StepId::Seal => step_seal(layout, ctx, state),
         StepId::ModOrganizer => step_mod_organizer(layout, ctx, state),
         StepId::Skse => step_skse(layout, ctx, state),
+        StepId::Modlist => step_modlist(settings, layout, ctx),
         StepId::Ini => step_ini(settings, layout, options, ctx, state),
         StepId::Finalize => step_finalize(settings, layout, ctx),
     }
@@ -308,7 +313,11 @@ fn step_seal(layout: &Layout, ctx: &StepContext, state: &mut WorkspaceState) -> 
     let restored = downgrade::restore_anniversary_content(ctx, layout)?;
     state.quarantined.retain(|rel| !restored.iter().any(|r| r.eq_ignore_ascii_case(rel)));
 
-    let moved = downgrade::quarantine(ctx, layout, &skse::MANAGED_ROOT_FILES)?;
+    // Root Builder's build is in the game folder while the game runs (or after MO2 was closed
+    // before it could clear): those files are not leftovers.
+    let deployable = rootbuilder::deployable_paths(layout);
+    let deployable: Vec<&str> = deployable.iter().map(String::as_str).collect();
+    let moved = downgrade::quarantine(ctx, layout, &deployable)?;
     for (rel, _) in &moved {
         if !state.quarantined.contains(rel) {
             state.quarantined.push(rel.clone());
@@ -330,7 +339,7 @@ fn step_seal(layout: &Layout, ctx: &StepContext, state: &mut WorkspaceState) -> 
     if !downgraded_after_seal && moved.is_empty() && restored.is_empty() {
         return skipped(format!("{TARGET_GAME_VERSION} verified; the stock manifest is already sealed"));
     }
-    snapshot::seal(ctx, layout, &TARGET_GAME_VERSION.to_string(), &skse::MANAGED_ROOT_FILES)?;
+    snapshot::seal(ctx, layout, &TARGET_GAME_VERSION.to_string(), &deployable)?;
     done(format!("{TARGET_GAME_VERSION} verified and sealed; {} files quarantined", moved.len()))
 }
 
@@ -338,14 +347,15 @@ fn step_mod_organizer(layout: &Layout, ctx: &StepContext, state: &mut WorkspaceS
     if stock_install(layout).is_none() {
         return Err(Error::Precondition("No Stock Game yet — MO2 needs it as its game folder.".into()));
     }
-    let was_installed = mo2::is_installed(layout);
+    let was_installed = mo2::is_installed(layout) && rootbuilder::is_installed(layout);
     let version = mo2::ensure_installed(ctx, layout)?;
+    let root_builder = rootbuilder::ensure_installed(ctx, layout)?;
     mo2::configure(ctx, layout, &layout.stock_game(), &version)?;
     state.mo2_version = Some(version.clone());
     if was_installed {
-        done(format!("Mod Organizer 2 {version} configured"))
+        done(format!("Mod Organizer 2 {version} and Root Builder {root_builder} configured"))
     } else {
-        done(format!("Mod Organizer 2 {version} installed and configured"))
+        done(format!("Mod Organizer 2 {version} and Root Builder {root_builder} installed and configured"))
     }
 }
 
@@ -358,16 +368,69 @@ fn step_skse(layout: &Layout, ctx: &StepContext, state: &mut WorkspaceState) -> 
             "SKSE {SKSE_VERSION} only works with {TARGET_GAME_VERSION}. Run the downgrade first."
         )));
     }
-    if !layout.profile().is_dir() {
-        return Err(Error::Precondition("Install Mod Organizer 2 first (SKSE scripts go in as an MO2 mod).".into()));
+    if !layout.profile().is_dir() || !rootbuilder::is_installed(layout) {
+        return Err(Error::Precondition(
+            "Run the Mod Organizer 2 step first: SKSE goes in as an MO2 mod that Root Builder deploys.".into(),
+        ));
     }
-    if skse::is_installed(layout) && layout.mo2_mods().join(SKSE_SCRIPTS_MOD).is_dir() {
+    if skse::is_installed(layout) {
         state.skse_version = Some(SKSE_VERSION.into());
         return skipped(format!("SKSE64 {SKSE_VERSION} is already installed"));
+    }
+    // Older versions of Sovngarde copied the loader straight into the Stock Game.
+    for rel in skse::legacy_root_files(layout) {
+        downgrade::move_to_quarantine(layout, rel)?;
+        ctx.info(format!("Quarantined {rel} from the Stock Game (SKSE lives in the MO2 mod '{SKSE_MOD}' now)"));
+        if !state.quarantined.iter().any(|q| q.eq_ignore_ascii_case(rel)) {
+            state.quarantined.push(rel.to_string());
+        }
     }
     skse::install(ctx, layout)?;
     state.skse_version = Some(SKSE_VERSION.into());
     done(format!("SKSE64 {SKSE_VERSION} installed"))
+}
+
+fn step_modlist(settings: &Settings, layout: &Layout, ctx: &StepContext) -> Result<Outcome> {
+    if !layout.profile().is_dir() {
+        return Err(Error::Precondition("Install Mod Organizer 2 first (the mods go into its mods folder).".into()));
+    }
+    if !skse::is_installed(layout) {
+        return Err(Error::Precondition("Install SKSE64 first: the list's SKSE plugins need it.".into()));
+    }
+    let manifest = manifest::bundled()?;
+    let status = modlist::status(layout, &manifest);
+    if status.up_to_date {
+        return skipped(format!(
+            "{} {} is already installed ({} mods)",
+            manifest.name,
+            manifest.version,
+            manifest.mods.len()
+        ));
+    }
+    if settings.nexus.as_ref().is_some_and(|account| !account.is_premium) {
+        return Err(Error::Precondition(nexus::PREMIUM_REQUIRED.into()));
+    }
+    let Some(key) = nexus::stored_key() else {
+        return Err(Error::Precondition(
+            "Connect your Nexus Mods account first (the Nexus stage). Automatic downloads need Premium.".into(),
+        ));
+    };
+    ctx.info(format!(
+        "{} {}: {} mods, {} to download",
+        manifest.name,
+        manifest.version,
+        manifest.mods.len(),
+        human_bytes(status.download_size)
+    ));
+    let report = modlist::install(ctx, layout, &manifest, &key)?;
+    let mut parts = vec![format!("{} installed", report.installed)];
+    if report.kept > 0 {
+        parts.push(format!("{} already there", report.kept));
+    }
+    if report.removed > 0 {
+        parts.push(format!("{} removed", report.removed));
+    }
+    done(format!("{} {} ready: {}", manifest.name, manifest.version, parts.join(", ")))
 }
 
 fn step_ini(
@@ -407,6 +470,8 @@ fn step_finalize(settings: &Settings, layout: &Layout, ctx: &StepContext) -> Res
         ("Stock Game on 1.5.97", stock.as_ref().is_some_and(|s| s.is_target_version)),
         ("SKSE64 installed", skse::is_installed(layout)),
         ("Mod Organizer 2 installed", mo2::is_installed(layout) && layout.mo2_ini().is_file()),
+        ("Root Builder installed", rootbuilder::is_installed(layout)),
+        ("Mod list installed", manifest::bundled().is_ok_and(|m| modlist::status(layout, &m).up_to_date)),
         ("Profile INIs present", mo2::PROFILE_INIS.iter().all(|f| layout.profile().join(f).is_file())),
     ];
     let failing: Vec<&str> = checks.iter().filter(|(_, ok)| !ok).map(|(name, _)| *name).collect();

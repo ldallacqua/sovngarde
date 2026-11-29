@@ -9,11 +9,13 @@ use std::sync::atomic::AtomicBool;
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
+use sovngarde_core::download::human_bytes;
 use sovngarde_core::events::{LogLevel, PipelineEvent, Reporter, StepContext, StepId};
+use sovngarde_core::manifest::{self, ResolvedFile};
 use sovngarde_core::pipeline::{self, RunOptions};
 use sovngarde_core::settings::{self, Settings};
 use sovngarde_core::workspace::Layout;
-use sovngarde_core::{context, launch, mo2, snapshot, status, tweaks};
+use sovngarde_core::{context, launch, mo2, modlist, nexus, snapshot, status, tweaks};
 
 #[derive(Parser)]
 #[command(name = "sovngarde", version, about = "Skyrim SE 1.5.97 + Mod Organizer 2 setup, for humans and AI agents")]
@@ -35,7 +37,7 @@ enum Command {
     },
     /// Run the setup pipeline (all steps, or the ones given).
     Setup {
-        /// Steps to run: detect, stock-copy, downgrade, seal, mod-organizer, skse, ini, finalize.
+        /// Steps to run: detect, stock-copy, downgrade, seal, mod-organizer, skse, modlist, ini, finalize.
         steps: Vec<String>,
         /// Start from this step and run every step after it.
         #[arg(long)]
@@ -55,6 +57,11 @@ enum Command {
     Ini {
         #[command(subcommand)]
         action: IniAction,
+    },
+    /// Show the curated mod list, or build its manifest (for list curators).
+    Modlist {
+        #[command(subcommand)]
+        action: ModlistAction,
     },
     /// List mods in the MO2 profile.
     Mods {
@@ -90,6 +97,24 @@ enum TweaksAction {
     },
     Disable {
         ids: Vec<String>,
+    },
+}
+
+#[derive(Subcommand)]
+enum ModlistAction {
+    /// The list this app installs and what is installed of it.
+    Show {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Build manifest.json from modlist.toml and mods/*.toml (asks Nexus for versions and sizes).
+    Build {
+        /// Folder with modlist.toml.
+        #[arg(long, default_value = "modlist")]
+        dir: PathBuf,
+        /// Only check that manifest.json matches the TOML files (offline; for CI).
+        #[arg(long)]
+        check: bool,
     },
 }
 
@@ -229,6 +254,7 @@ fn main() -> Result<()> {
                 }
                 println!("MO2         : {}", report.mo2_version.as_deref().unwrap_or("not installed"));
                 println!("SKSE64      : {}", if report.skse_installed { report.skse_version } else { "not installed" });
+                println!("Root Builder: {}", report.root_builder_version.as_deref().unwrap_or("not installed"));
                 println!();
                 for step in &report.steps {
                     println!("  {:<28} {:?}", step.title, step.status);
@@ -299,6 +325,57 @@ fn main() -> Result<()> {
             IniAction::Unset { file, section, key } => {
                 tweaks::set_value(&layout, &file, &section, &key, None)?;
                 println!("{file}: removed [{section}] {key}");
+            }
+        },
+        Command::Modlist { action } => match action {
+            ModlistAction::Show { json } => {
+                let list = manifest::bundled()?;
+                let report = modlist::status(&layout, &list);
+                if json {
+                    return print_json(&report);
+                }
+                println!(
+                    "{} {} ({}) — {} mods, {}",
+                    report.name,
+                    report.version,
+                    report.channel,
+                    report.mods.len(),
+                    human_bytes(report.total_size)
+                );
+                for m in &report.mods {
+                    println!("  {:<10} {:<36} {:<8} {}", format!("{:?}", m.state), m.name, m.version, m.page_url);
+                }
+                println!("Load order: {}", report.plugins.join(", "));
+                println!("Up to date: {}", if report.up_to_date { "yes" } else { "no" });
+            }
+            ModlistAction::Build { dir, check } => {
+                let sources = manifest::load_sources(&dir)?;
+                let out = dir.join("manifest.json");
+                let previous = std::fs::read_to_string(&out).ok().and_then(|raw| manifest::parse(&raw).ok());
+                if check {
+                    let built = previous.with_context(|| format!("{} is missing or invalid", out.display()))?;
+                    manifest::matches_sources(&built, &sources)?;
+                    println!("{} matches the TOML files", out.display());
+                    return Ok(());
+                }
+                let mut resolve = |file: &manifest::NexusFile| {
+                    let info = nexus::file_info(file.mod_id, file.file_id)?;
+                    eprintln!(
+                        "  {:>6}/{:<7} {} {} ({})",
+                        file.mod_id,
+                        file.file_id,
+                        info.name,
+                        info.version,
+                        human_bytes(info.size)
+                    );
+                    Ok(ResolvedFile { version: info.version, size: info.size, category: info.category })
+                };
+                let (built, warnings) = manifest::build(&sources, previous.as_ref(), &mut resolve)?;
+                for warning in &warnings {
+                    eprintln!("warning: {warning}");
+                }
+                std::fs::write(&out, manifest::to_json(&built)?)?;
+                println!("Wrote {} ({} mods, {})", out.display(), built.mods.len(), human_bytes(built.total_size()));
             }
         },
         Command::Mods { json } => {

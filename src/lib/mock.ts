@@ -6,12 +6,15 @@
 import skyrimIni from "../../crates/core/data/templates/Skyrim.ini?raw";
 import prefsIni from "../../crates/core/data/templates/SkyrimPrefs.ini?raw";
 import tweakCatalog from "../../crates/core/data/ini-tweaks.json";
+import modlistManifest from "../../modlist/manifest.json";
 import type { Backend } from "./backend";
 import type {
   ConsoleDepot,
   GameInstall,
   LogLevel,
   ModEntry,
+  ModView,
+  ModlistStatus,
   PipelineEvent,
   PluginEntry,
   RunFinished,
@@ -22,6 +25,7 @@ import type {
   TweakState,
 } from "./types";
 import { STEP_IDS } from "./types";
+import { formatBytes } from "./format";
 
 const STEP_TITLES: Record<StepId, string> = {
   detect: "Detect Skyrim",
@@ -30,6 +34,7 @@ const STEP_TITLES: Record<StepId, string> = {
   seal: "Verify & seal the 1.5.97 game",
   "mod-organizer": "Install Mod Organizer 2",
   skse: "Install SKSE64",
+  modlist: "Install the mod list",
   ini: "Configure INIs",
   finalize: "Final checks",
 };
@@ -136,6 +141,8 @@ export function createMockBackend(): Backend {
     skse: false,
     profile: false,
     sealed: false,
+    /** Ids of installed mods from the curated list. */
+    mods: [] as string[],
     quarantined: [] as string[],
     tweaks: (tweakCatalog.tweaks as Tweak[]).map((t) => ({ ...t, enabled: false })) as TweakState[],
   };
@@ -169,7 +176,12 @@ export function createMockBackend(): Backend {
     mo2Installed: state.mo2,
     mo2Version: state.mo2 ? "2.5.2" : null,
     skseInstalled: state.skse,
+    rootBuilderInstalled: state.mo2,
+    rootBuilderVersion: state.mo2 ? "5.1.1" : null,
     profileReady: state.profile,
+    modlistVersion: modlistManifest.version,
+    modlistInstalledVersion: modlistInstalled() ? modlistManifest.version : null,
+    modlistUpToDate: modlistInstalled(),
     stockManifestFiles: state.sealed ? 182 : null,
     quarantined: state.quarantined,
     appliedTweaks: state.tweaks.filter((t) => t.enabled).map((t) => t.id),
@@ -186,8 +198,38 @@ export function createMockBackend(): Backend {
     },
     steamAppFullyInstalled: true,
     nexusKeyStored: settings.nexus !== null,
-    ready: Boolean(state.stock?.isTargetVersion && state.mo2 && state.skse && state.profile),
+    ready: Boolean(state.stock?.isTargetVersion && state.mo2 && state.skse && state.profile && modlistInstalled()),
   });
+
+  function modlistInstalled() {
+    return modlistManifest.mods.every((m) => state.mods.includes(m.id));
+  }
+
+  function modlistStatus(): ModlistStatus {
+    const mods: ModView[] = modlistManifest.mods.map((m) => ({
+      id: m.id,
+      name: m.name,
+      why: m.why,
+      version: m.version,
+      size: m.size,
+      modId: m.source.nexus.modId,
+      fileId: m.source.nexus.fileId,
+      pageUrl: `https://www.nexusmods.com/skyrimspecialedition/mods/${m.source.nexus.modId}`,
+      state: state.mods.includes(m.id) ? "installed" : "pending",
+    }));
+    return {
+      name: modlistManifest.name,
+      version: modlistManifest.version,
+      channel: modlistManifest.channel,
+      game: modlistManifest.game,
+      mods,
+      plugins: modlistManifest.plugins,
+      totalSize: mods.reduce((n, m) => n + m.size, 0),
+      downloadSize: mods.filter((m) => m.state !== "installed").reduce((n, m) => n + m.size, 0),
+      installedVersion: modlistInstalled() ? modlistManifest.version : null,
+      upToDate: modlistInstalled(),
+    };
+  }
 
   const guard = () => {
     if (cancelled) throw new Error("Cancelled");
@@ -319,19 +361,50 @@ export function createMockBackend(): Backend {
         progress(step, null, "Extracting Mod Organizer 2");
         await sleep(900);
         log(step, "success", "Mod Organizer 2 2.5.2 installed (1626 files)");
+        log(step, "info", "Downloading https://github.com/Kezyma/ModOrganizer-Plugins/releases/download/rootbuilder/rootbuilder.5.1.1.zip");
+        await animate(step, 700, (f) => `rootbuilder.5.1.1.zip — ${(f * 935).toFixed(0)} KB / 935 KB`);
+        log(step, "success", "Root Builder 5.1.1 installed as an MO2 plugin (38 files)");
         log(step, "info", "Wrote ModOrganizer.ini (portable instance, Stock Game as game path)");
+        log(step, "info", "Root Builder set to copy mode: root files reach the game folder only while a program runs through MO2");
         log(step, "info", "Profile 'Default' ready (local INIs + local saves)");
         state.mo2 = true;
-        return { status: "done", message: "Mod Organizer 2 2.5.2 installed and configured" };
+        return { status: "done", message: "Mod Organizer 2 2.5.2 and Root Builder 5.1.1 installed and configured" };
       case "skse":
         await animate(step, 1200, (f) => `skse64_2_00_20.7z — ${(f * 815).toFixed(0)} KB / 815 KB`);
-        for (const f of ["skse64_1_5_97.dll", "skse64_loader.exe", "skse64_steam_loader.dll"]) {
-          await sleep(160);
-          log(step, "info", `Installed ${f} into the Stock Game`);
-        }
-        log(step, "info", "Installed SKSE scripts as MO2 mod 'SKSE64 Scripts' (124 files)");
+        progress(step, null, "Extracting SKSE64");
+        await sleep(500);
+        log(step, "info", "Installed SKSE as MO2 mod 'SKSE64': 3 files in Root/ (Root Builder deploys them while the game runs), 124 script files");
         state.skse = true;
         return { status: "done", message: "SKSE64 2.0.20 installed" };
+      case "modlist": {
+        const list = modlistManifest;
+        if (!state.skse) throw new Error("Install SKSE64 first: the list's SKSE plugins need it.");
+        if (modlistInstalled()) return { status: "skipped", message: `${list.name} ${list.version} is already installed (${list.mods.length} mods)` };
+        if (!settings.nexus) throw new Error("Connect your Nexus Mods account first (the Nexus stage). Automatic downloads need Premium.");
+        if (!settings.nexus.isPremium) {
+          throw new Error("Automatic downloads need a Nexus Mods Premium account. Upgrade on nexusmods.com, then connect your account again in the Nexus stage.");
+        }
+        const pending = list.mods.filter((m) => !state.mods.includes(m.id));
+        log(step, "info", `${list.name} ${list.version}: ${list.mods.length} mods, ${formatBytes(pending.reduce((n, m) => n + m.size, 0))} to download`);
+        for (const [i, m] of list.mods.entries()) {
+          const label = `[${i + 1}/${list.mods.length}] ${m.name} ${m.version}`;
+          if (state.mods.includes(m.id)) {
+            log(step, "info", `${label} — already installed`);
+            continue;
+          }
+          log(step, "info", label);
+          progress(step, null, `Asking Nexus Mods for ${m.name}`);
+          await sleep(450);
+          const file = `${m.id}-${m.source.nexus.fileId}.archive`;
+          await animate(step, Math.min(2600, Math.max(700, m.size / 2500)), (f) => `${file} — ${formatBytes(f * m.size)} / ${formatBytes(m.size)}`);
+          progress(step, null, `Extracting ${m.name}`);
+          await sleep(500);
+          state.mods.push(m.id);
+          log(step, "success", `Installed ${m.name} ${m.version} (${3 + ((m.size >> 10) % 40)} files)`);
+        }
+        log(step, "info", `Load order: ${list.plugins.length} list plugins after the base game and Creation Club`);
+        return { status: "done", message: `${list.name} ${list.version} ready: ${pending.length} installed` };
+      }
       case "ini": {
         await sleep(400);
         for (const f of ["Skyrim.ini", "SkyrimPrefs.ini", "SkyrimCustom.ini"]) log(step, "info", `Created ${f} from the ${settings.graphicsPreset} preset`);
@@ -349,6 +422,8 @@ export function createMockBackend(): Backend {
           ["Stock Game on 1.5.97", Boolean(state.stock?.isTargetVersion)],
           ["SKSE64 installed", state.skse],
           ["Mod Organizer 2 installed", state.mo2],
+          ["Root Builder installed", state.mo2],
+          ["Mod list installed", modlistInstalled()],
           ["Profile INIs present", state.profile],
         ];
         for (const [name, ok] of checks) {
@@ -421,7 +496,7 @@ export function createMockBackend(): Backend {
       return state.tweaks;
     },
     listMods: async (): Promise<ModEntry[]> =>
-      state.skse ? [{ name: "SKSE64 Scripts", enabled: true, priority: 0, managed: true }] : [],
+      state.skse ? [{ name: "SKSE64", enabled: true, priority: 0, managed: true }] : [],
     listPlugins: async (): Promise<PluginEntry[]> =>
       ["Skyrim.esm", "Update.esm", "Dawnguard.esm", "HearthFires.esm", "Dragonborn.esm"].map((name, i) => ({
         name,
@@ -444,6 +519,7 @@ export function createMockBackend(): Backend {
     openMo2: async () => {},
     openFolder: async () => {},
     openSteam: async () => {},
+    modlistStatus: async () => modlistStatus(),
     steamConsoleStatus: async () => ({ steamFound: true, logFound: true, depots: consoleDepots.map((d) => ({ ...d })) }),
     openLink: async (url) => {
       window.open(url, "_blank", "noopener");
@@ -467,7 +543,8 @@ export function createMockBackend(): Backend {
         nexus: {
           userId: 1,
           name: "Dovahkiin",
-          isPremium: false,
+          // `?nexus=free` previews a free account.
+          isPremium: new URLSearchParams(window.location.search).get("nexus") !== "free",
           isSupporter: true,
           profileUrl: null,
           validatedAt: new Date().toISOString(),

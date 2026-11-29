@@ -1,0 +1,653 @@
+//! Installs the curated mod list ([`crate::manifest`]) into the portable MO2 instance.
+//!
+//! For each mod: a Nexus Premium download link → the archive cached in
+//! `Downloads/Nexus/` → size check (and BLAKE3, when the manifest has one) → extract →
+//! copy its data folder to `MO2/mods/<name>/` with a `meta.ini`. Then the profile's
+//! `modlist.txt`, `plugins.txt` and `loadorder.txt` are written from the manifest, and
+//! `.sovngarde/modlist.lock.json` records what is installed, so the next run only
+//! touches mods that changed.
+//!
+//! Load order is pinned by the manifest, never computed on the user's machine (see
+//! "Load order" in docs/MODLIST.md).
+
+use std::io::Read;
+use std::path::{Path, PathBuf};
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+
+use crate::archive;
+use crate::download;
+use crate::error::IoContext;
+use crate::events::StepContext;
+use crate::manifest::{self, GameTarget, Install, Manifest, ManifestMod, Source};
+use crate::mo2;
+use crate::nexus;
+use crate::rootbuilder;
+use crate::workspace::Layout;
+use crate::{Error, Result};
+
+/// Plugins the game always loads first, in this order, before the ones in `Skyrim.ccc`.
+pub const BASE_MASTERS: [&str; 5] = ["Skyrim.esm", "Update.esm", "Dawnguard.esm", "HearthFires.esm", "Dragonborn.esm"];
+
+/// Top-level folders that mark a mod's data root.
+const DATA_DIRS: [&str; 16] = [
+    "skse",
+    "interface",
+    "scripts",
+    "meshes",
+    "textures",
+    "sound",
+    "music",
+    "strings",
+    "seq",
+    "video",
+    "shadersfx",
+    "lodsettings",
+    "grass",
+    "dialogueviews",
+    "source",
+    "calientetools",
+];
+/// Top-level files that mark a mod's data root.
+const DATA_EXTS: [&str; 4] = ["esp", "esm", "esl", "bsa"];
+/// Files that may sit next to a wrapper folder without being mod data.
+const DOC_EXTS: [&str; 9] = ["txt", "md", "pdf", "png", "jpg", "jpeg", "url", "html", "htm"];
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Lockfile {
+    pub name: String,
+    pub version: String,
+    pub installed_at: DateTime<Utc>,
+    pub mods: Vec<LockedMod>,
+    pub plugins: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LockedMod {
+    pub id: String,
+    /// Folder under `MO2/mods/`.
+    pub folder: String,
+    pub source: Source,
+    pub version: String,
+    /// BLAKE3 of the archive that was installed.
+    pub blake3: String,
+    pub files: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ModState {
+    Installed,
+    /// Installed, but the list now pins another file or folder name.
+    Changed,
+    Pending,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModView {
+    pub id: String,
+    pub name: String,
+    pub why: String,
+    pub version: String,
+    pub size: u64,
+    pub mod_id: u64,
+    pub file_id: u64,
+    pub page_url: String,
+    pub state: ModState,
+}
+
+/// The list and how much of it is installed. Shown by the Mod list stage.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModlistStatus {
+    pub name: String,
+    pub version: String,
+    pub channel: String,
+    pub game: GameTarget,
+    pub mods: Vec<ModView>,
+    pub plugins: Vec<String>,
+    pub total_size: u64,
+    /// Bytes still to download (mods not installed yet or changed).
+    pub download_size: u64,
+    /// List version recorded in the lockfile.
+    pub installed_version: Option<String>,
+    pub up_to_date: bool,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct InstallReport {
+    pub installed: usize,
+    pub kept: usize,
+    pub removed: usize,
+}
+
+pub fn lock_path(layout: &Layout) -> PathBuf {
+    layout.internal().join("modlist.lock.json")
+}
+
+pub fn load_lock(layout: &Layout) -> Option<Lockfile> {
+    let raw = std::fs::read_to_string(lock_path(layout)).ok()?;
+    serde_json::from_str(&raw).ok()
+}
+
+fn save_lock(layout: &Layout, lock: &Lockfile) -> Result<()> {
+    let path = lock_path(layout);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).at(parent)?;
+    }
+    std::fs::write(&path, serde_json::to_string_pretty(lock)? + "\n").at(&path)
+}
+
+fn mod_state(layout: &Layout, lock: Option<&Lockfile>, m: &ManifestMod) -> ModState {
+    match lock.and_then(|l| l.mods.iter().find(|x| x.id == m.id)) {
+        Some(locked) if layout.mo2_mods().join(&locked.folder).is_dir() => {
+            if locked.source == m.source && locked.folder == m.name { ModState::Installed } else { ModState::Changed }
+        }
+        _ => ModState::Pending,
+    }
+}
+
+pub fn status(layout: &Layout, manifest: &Manifest) -> ModlistStatus {
+    let lock = load_lock(layout);
+    let mods: Vec<ModView> = manifest
+        .mods
+        .iter()
+        .map(|m| {
+            let file = m.nexus();
+            ModView {
+                id: m.id.clone(),
+                name: m.name.clone(),
+                why: m.why.clone(),
+                version: m.version.clone(),
+                size: m.size,
+                mod_id: file.mod_id,
+                file_id: file.file_id,
+                page_url: file.page_url(),
+                state: mod_state(layout, lock.as_ref(), m),
+            }
+        })
+        .collect();
+    let download_size = mods.iter().filter(|m| m.state != ModState::Installed).map(|m| m.size).sum();
+    let up_to_date = lock
+        .as_ref()
+        .is_some_and(|l| l.name == manifest.name && l.version == manifest.version && l.plugins == manifest.plugins)
+        && mods.iter().all(|m| m.state == ModState::Installed);
+    ModlistStatus {
+        name: manifest.name.clone(),
+        version: manifest.version.clone(),
+        channel: manifest.channel.clone(),
+        game: manifest.game.clone(),
+        mods,
+        plugins: manifest.plugins.clone(),
+        total_size: manifest.total_size(),
+        download_size,
+        installed_version: lock.map(|l| l.version),
+        up_to_date,
+    }
+}
+
+/// Install (or update to) `manifest`. `api_key` is only used for mods whose archive is
+/// not in the download cache yet.
+pub fn install(ctx: &StepContext, layout: &Layout, manifest: &Manifest, api_key: &str) -> Result<InstallReport> {
+    std::fs::create_dir_all(layout.mo2_mods()).at(layout.mo2_mods())?;
+    let previous = load_lock(layout);
+    let mut report = InstallReport::default();
+    let mut lock = previous.clone().unwrap_or_else(|| Lockfile {
+        name: manifest.name.clone(),
+        version: String::new(),
+        installed_at: Utc::now(),
+        mods: Vec::new(),
+        plugins: Vec::new(),
+    });
+
+    // Mods that left the list, or whose folder name changed.
+    for old in previous.iter().flat_map(|p| &p.mods) {
+        if manifest.mods.iter().any(|m| m.id == old.id && m.name == old.folder) {
+            continue;
+        }
+        let dir = layout.mo2_mods().join(&old.folder);
+        if manifest::is_safe_name(&old.folder) && dir.is_dir() {
+            std::fs::remove_dir_all(&dir).at(&dir)?;
+        }
+        mo2::remove_mod(layout, &old.folder)?;
+        lock.mods.retain(|l| l.id != old.id);
+        save_lock(layout, &lock)?;
+        ctx.info(format!("Removed {} (no longer in the list)", old.folder));
+        report.removed += 1;
+    }
+
+    let total = manifest.mods.len();
+    for (i, m) in manifest.mods.iter().enumerate() {
+        ctx.check_cancelled()?;
+        let label = format!("[{}/{total}] {} {}", i + 1, m.name, m.version);
+        if mod_state(layout, previous.as_ref(), m) == ModState::Installed {
+            ctx.info(format!("{label} — already installed"));
+            report.kept += 1;
+            continue;
+        }
+        ctx.info(label);
+        let entry = install_mod(ctx, layout, manifest, m, api_key)?;
+        lock.mods.retain(|l| l.id != entry.id);
+        lock.mods.push(entry);
+        save_lock(layout, &lock)?;
+        report.installed += 1;
+    }
+
+    // Lowest priority first: enable_mod puts each mod on top, so the last one wins conflicts.
+    for m in &manifest.mods {
+        mo2::enable_mod(layout, &m.name)?;
+    }
+    write_load_order(layout, &manifest.plugins)?;
+    for plugin in &manifest.plugins {
+        if !manifest.mods.iter().any(|m| layout.mo2_mods().join(&m.name).join(plugin).is_file()) {
+            ctx.warn(format!("{plugin} is in the load order, but no mod in the list contains it"));
+        }
+    }
+    ctx.info(format!("Load order: {} list plugins after the base game and Creation Club", manifest.plugins.len()));
+
+    lock.mods.sort_by_key(|l| manifest.mods.iter().position(|m| m.id == l.id));
+    lock.name = manifest.name.clone();
+    lock.version = manifest.version.clone();
+    lock.plugins = manifest.plugins.clone();
+    lock.installed_at = Utc::now();
+    save_lock(layout, &lock)?;
+    Ok(report)
+}
+
+fn install_mod(
+    ctx: &StepContext,
+    layout: &Layout,
+    manifest: &Manifest,
+    m: &ManifestMod,
+    api_key: &str,
+) -> Result<LockedMod> {
+    let file = m.nexus();
+    let archive_path = layout.downloads().join("Nexus").join(format!("{}-{}.archive", m.id, file.file_id));
+    if std::fs::metadata(&archive_path).is_ok_and(|meta| meta.len() == m.size) {
+        ctx.info(format!("Using the downloaded archive of {}", m.name));
+    } else {
+        ctx.progress(None, format!("Asking Nexus Mods for {}", m.name));
+        let url = nexus::download_link(api_key, file.mod_id, file.file_id)?;
+        download::download_file(ctx, &url, &archive_path, Some(m.size))?;
+    }
+
+    ctx.progress(None, format!("Checking {}", m.name));
+    let size = std::fs::metadata(&archive_path).at(&archive_path)?.len();
+    if size != m.size {
+        let _ = std::fs::remove_file(&archive_path);
+        return Err(Error::Other(format!("{}: downloaded {size} bytes, expected {}", m.name, m.size)));
+    }
+    let hash = hash_file(&archive_path)?;
+    if let Some(expected) = &m.blake3
+        && !expected.eq_ignore_ascii_case(&hash)
+    {
+        let _ = std::fs::remove_file(&archive_path);
+        return Err(Error::Other(format!(
+            "{}: the archive does not match the list's checksum. Run the step again; if it keeps failing, \
+             the file changed on Nexus Mods and the list needs an update.",
+            m.name
+        )));
+    }
+
+    ctx.progress(None, format!("Extracting {}", m.name));
+    let staging = layout.downloads().join("_extract").join(&m.id);
+    let _ = std::fs::remove_dir_all(&staging);
+    archive::extract(&archive_path, &staging)?;
+    let fail = |e: String| Error::Archive(format!("{}: {e}", m.name));
+    let Install::Plain { data, game_root } = &m.install;
+    // A mod with only `gameRoot` has no data files.
+    let data_dir =
+        if data.is_none() && game_root.is_some() { None } else { Some(data_root(&staging, &m.install).map_err(fail)?) };
+    let game_root_dir = match game_root {
+        Some(path) => {
+            let dir = staging.join(path);
+            if !dir.is_dir() {
+                return Err(fail(format!("the archive has no folder '{path}'")));
+            }
+            Some(dir)
+        }
+        None => None,
+    };
+
+    let target = layout.mo2_mods().join(&m.name);
+    if target.exists() {
+        std::fs::remove_dir_all(&target).at(&target)?;
+    }
+    std::fs::create_dir_all(&target).at(&target)?;
+    let mut files = 0;
+    if let Some(dir) = &data_dir {
+        files += archive::copy_dir_filtered(dir, &target, |rel| {
+            !rel.components().next().is_some_and(|c| c.as_os_str().eq_ignore_ascii_case("fomod"))
+        })?;
+    }
+    if let Some(dir) = &game_root_dir {
+        files += archive::copy_dir(dir, &target.join(rootbuilder::ROOT_DIR))?;
+    }
+    rootbuilder::check_mod(&target).map_err(fail)?;
+    write_meta(&target, manifest, m, &archive_path)?;
+    let _ = std::fs::remove_dir_all(&staging);
+    ctx.success(format!("Installed {} {} ({files} files)", m.name, m.version));
+    Ok(LockedMod {
+        id: m.id.clone(),
+        folder: m.name.clone(),
+        source: m.source,
+        version: m.version.clone(),
+        blake3: hash,
+        files,
+    })
+}
+
+/// The folder inside an extracted archive that becomes the MO2 mod folder: it maps onto
+/// the game's `Data` folder, and a `Root/` folder in it goes to Root Builder.
+fn data_root(staging: &Path, install: &Install) -> std::result::Result<PathBuf, String> {
+    let Install::Plain { data, .. } = install;
+    if let Some(path) = data {
+        let dir = staging.join(path);
+        return if dir.is_dir() { Ok(dir) } else { Err(format!("the archive has no folder '{path}'")) };
+    }
+    let mut dir = staging.to_path_buf();
+    for _ in 0..4 {
+        if dir.join("fomod").join("ModuleConfig.xml").is_file() {
+            return Err("this archive has a FOMOD installer, which Sovngarde cannot run yet".into());
+        }
+        let (dirs, files) = list_dir(&dir);
+        // Already arranged for Root Builder: data files at this level, root files in Root/.
+        if dirs.iter().any(|d| file_name_is(d, rootbuilder::ROOT_DIR)) {
+            return Ok(dir);
+        }
+        if let Some(data) = dirs.iter().find(|d| file_name_is(d, "data"))
+            && looks_like_data(data)
+        {
+            return Ok(data.clone());
+        }
+        if looks_like_data(&dir) {
+            return Ok(dir);
+        }
+        let wrappers: Vec<&PathBuf> = dirs.iter().filter(|d| !file_name_is(d, "fomod")).collect();
+        let only_docs = files.iter().all(|f| has_ext(f, &DOC_EXTS));
+        match wrappers.as_slice() {
+            [single] if only_docs => dir = (*single).clone(),
+            _ => break,
+        }
+    }
+    Err("could not find the mod's data files in the archive; set `data` (or `game_root` for files that go next \
+         to SkyrimSE.exe) in its TOML file"
+        .into())
+}
+
+fn looks_like_data(dir: &Path) -> bool {
+    let (dirs, files) = list_dir(dir);
+    files.iter().any(|f| has_ext(f, &DATA_EXTS)) || dirs.iter().any(|d| DATA_DIRS.iter().any(|n| file_name_is(d, n)))
+}
+
+fn list_dir(dir: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
+    let (mut dirs, mut files) = (Vec::new(), Vec::new());
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        match entry.file_type() {
+            Ok(t) if t.is_dir() => dirs.push(entry.path()),
+            Ok(t) if t.is_file() => files.push(entry.path()),
+            _ => {}
+        }
+    }
+    (dirs, files)
+}
+
+fn file_name_is(path: &Path, name: &str) -> bool {
+    path.file_name().is_some_and(|n| n.eq_ignore_ascii_case(name))
+}
+
+fn has_ext(path: &Path, exts: &[&str]) -> bool {
+    path.extension().is_some_and(|e| exts.iter().any(|x| e.eq_ignore_ascii_case(x)))
+}
+
+fn hash_file(path: &Path) -> Result<String> {
+    let mut hasher = blake3::Hasher::new();
+    let mut file = std::fs::File::open(path).at(path)?;
+    let mut buffer = vec![0u8; 1 << 20];
+    loop {
+        let n = file.read(&mut buffer).at(path)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buffer[..n]);
+    }
+    Ok(hasher.finalize().to_hex().to_string())
+}
+
+fn write_meta(target: &Path, manifest: &Manifest, m: &ManifestMod, archive_path: &Path) -> Result<()> {
+    let file = m.nexus();
+    let archive = archive_path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let meta = format!(
+        "[General]\r\ngameName=SkyrimSE\r\nmodid={}\r\nversion={}\r\nnewestVersion={}\r\ninstallationFile={archive}\r\n\
+         repository=Nexus\r\nurl={}\r\nnotes=Installed by Sovngarde ({} {})\r\n\r\n[installedFiles]\r\n\
+         1\\modid={}\r\n1\\fileid={}\r\nsize=1\r\n",
+        file.mod_id,
+        m.version,
+        m.version,
+        file.page_url(),
+        manifest.name,
+        manifest.version,
+        file.mod_id,
+        file.file_id,
+    );
+    let path = target.join("meta.ini");
+    std::fs::write(&path, meta).at(&path)
+}
+
+/// Write the profile's `plugins.txt` and `loadorder.txt`: the base game, the Creation
+/// Club plugins in `Skyrim.ccc` order, then the list's plugins exactly as pinned.
+/// Plugins the user added themselves are kept after those.
+pub fn write_load_order(layout: &Layout, plugins: &[String]) -> Result<()> {
+    let contains = |list: &[String], name: &str| list.iter().any(|p| p.eq_ignore_ascii_case(name));
+    let stock = layout.stock_game();
+    let mut primary: Vec<String> = BASE_MASTERS.iter().map(|s| s.to_string()).collect();
+    if let Ok(ccc) = std::fs::read_to_string(stock.join("Skyrim.ccc")) {
+        for line in ccc.lines().map(str::trim).filter(|l| !l.is_empty()) {
+            if stock.join("Data").join(line).is_file() && !contains(&primary, line) {
+                primary.push(line.to_string());
+            }
+        }
+    }
+    let ours = |name: &str| contains(&primary, name) || contains(plugins, name);
+    let profile = layout.profile();
+
+    // plugins.txt lists what is enabled (`*`); the game loads the primary plugins by itself.
+    let mut lines = vec![mo2::PROFILE_HEADER.to_string()];
+    lines.extend(plugins.iter().map(|p| format!("*{p}")));
+    for entry in mo2::read_plugins(layout).into_iter().filter(|e| !ours(&e.name)) {
+        lines.push(if entry.enabled { format!("*{}", entry.name) } else { entry.name });
+    }
+    let path = profile.join("plugins.txt");
+    std::fs::write(&path, lines.join("\r\n") + "\r\n").at(&path)?;
+
+    let path = profile.join("loadorder.txt");
+    let previous = std::fs::read_to_string(&path).unwrap_or_default();
+    let mut order = vec![mo2::PROFILE_HEADER.to_string()];
+    order.extend(primary.iter().cloned());
+    order.extend(plugins.iter().cloned());
+    order.extend(
+        previous.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#') && !ours(l)).map(String::from),
+    );
+    std::fs::write(&path, order.join("\r\n") + "\r\n").at(&path)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write;
+
+    use super::*;
+    use crate::events::StepId;
+    use crate::manifest::NexusFile;
+
+    fn touch(path: &Path) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "x").unwrap();
+    }
+
+    #[test]
+    fn finds_the_data_root() {
+        let dir = tempfile::tempdir().unwrap();
+        let plain = Install::default();
+
+        let a = dir.path().join("a");
+        touch(&a.join("SkyUI_SE.esp"));
+        touch(&a.join("readme.txt"));
+        assert_eq!(data_root(&a, &plain).unwrap(), a);
+
+        let b = dir.path().join("b");
+        touch(&b.join("Mod 1.0/SKSE/Plugins/x.dll"));
+        touch(&b.join("Mod 1.0/fomod/info.xml"));
+        touch(&b.join("readme.md"));
+        assert_eq!(data_root(&b, &plain).unwrap(), b.join("Mod 1.0"));
+
+        let c = dir.path().join("c");
+        touch(&c.join("Data/Scripts/x.pex"));
+        touch(&c.join("SkyrimSE.exe-patch.txt"));
+        assert_eq!(data_root(&c, &plain).unwrap(), c.join("Data"));
+
+        let d = dir.path().join("d");
+        touch(&d.join("fomod/ModuleConfig.xml"));
+        touch(&d.join("Option A/x.esp"));
+        assert!(data_root(&d, &plain).unwrap_err().contains("FOMOD"));
+
+        let e = dir.path().join("e");
+        touch(&e.join("Main/x.esp"));
+        touch(&e.join("Optional/y.esp"));
+        assert!(data_root(&e, &plain).is_err());
+        assert_eq!(
+            data_root(&e, &Install::Plain { data: Some("Main".into()), game_root: None }).unwrap(),
+            e.join("Main")
+        );
+
+        // Arranged for Root Builder: the folder holding Root/ is the mod folder.
+        let f = dir.path().join("f");
+        touch(&f.join("ENB Helper/Root/d3d11.dll"));
+        touch(&f.join("readme.txt"));
+        assert_eq!(data_root(&f, &plain).unwrap(), f.join("ENB Helper"));
+    }
+
+    #[test]
+    fn root_files_go_to_root_builder() {
+        let dir = tempfile::tempdir().unwrap();
+        let layout = Layout::new(dir.path());
+        std::fs::create_dir_all(layout.profile()).unwrap();
+        let archive = layout.downloads().join("Nexus/fixes-7.archive");
+        std::fs::create_dir_all(archive.parent().unwrap()).unwrap();
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&archive).unwrap());
+        for name in ["Preloader/d3dx9_42.dll", "Preloader/tbb.dll", "Data/SKSE/Plugins/EngineFixes.dll"] {
+            zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            zip.write_all(b"bin").unwrap();
+        }
+        zip.finish().unwrap();
+
+        let mut manifest = manifest::bundled().unwrap();
+        manifest.plugins.clear();
+        manifest.mods = vec![ManifestMod {
+            id: "fixes".into(),
+            name: "Engine Fixes".into(),
+            why: "Test".into(),
+            source: Source::Nexus(NexusFile { mod_id: 1, file_id: 7 }),
+            install: Install::Plain { data: Some("Data".into()), game_root: Some("Preloader".into()) },
+            version: "7".into(),
+            size: std::fs::metadata(&archive).unwrap().len(),
+            blake3: None,
+        }];
+        let ctx = StepContext::detached(StepId::Modlist);
+        install(&ctx, &layout, &manifest, "unused").unwrap();
+        let mod_dir = layout.mo2_mods().join("Engine Fixes");
+        assert!(mod_dir.join("SKSE/Plugins/EngineFixes.dll").is_file());
+        assert!(mod_dir.join("Root/d3dx9_42.dll").is_file() && mod_dir.join("Root/tbb.dll").is_file());
+        assert!(rootbuilder::deployable_paths(&layout).contains(&"tbb.dll".to_string()));
+
+        // Root Builder would skip the whole mod; refuse it instead.
+        manifest.mods[0].install = Install::Plain { data: None, game_root: Some(".".into()) };
+        manifest.mods[0].source = Source::Nexus(NexusFile { mod_id: 1, file_id: 8 });
+        std::fs::copy(&archive, layout.downloads().join("Nexus/fixes-8.archive")).unwrap();
+        let err = install(&ctx, &layout, &manifest, "unused").unwrap_err();
+        assert!(err.to_string().contains("Root Builder would ignore"), "{err}");
+    }
+
+    #[test]
+    fn load_order_pins_the_list_after_creation_club() {
+        let dir = tempfile::tempdir().unwrap();
+        let layout = Layout::new(dir.path());
+        std::fs::create_dir_all(layout.profile()).unwrap();
+        touch(&layout.stock_game().join("Data/ccBGSSSE001-Fish.esm"));
+        std::fs::write(layout.stock_game().join("Skyrim.ccc"), "ccBGSSSE001-Fish.esm\r\nccMissing.esl\r\n").unwrap();
+        std::fs::write(layout.profile().join("plugins.txt"), "*Mine.esp\r\n*SkyUI_SE.esp\r\nOff.esp\r\n").unwrap();
+
+        write_load_order(&layout, &["SkyUI_SE.esp".to_string()]).unwrap();
+        let plugins = std::fs::read_to_string(layout.profile().join("plugins.txt")).unwrap();
+        let lines: Vec<&str> = plugins.lines().skip(1).collect();
+        assert_eq!(lines, ["*SkyUI_SE.esp", "*Mine.esp", "Off.esp"]);
+        let order = std::fs::read_to_string(layout.profile().join("loadorder.txt")).unwrap();
+        let order: Vec<&str> = order.lines().skip(1).collect();
+        assert_eq!(
+            order[..7],
+            BASE_MASTERS.iter().copied().chain(["ccBGSSSE001-Fish.esm", "SkyUI_SE.esp"]).collect::<Vec<_>>()[..]
+        );
+        assert!(!order.contains(&"ccMissing.esl"));
+    }
+
+    /// The whole install from a cached archive: no network involved.
+    #[test]
+    fn installs_from_the_cache_and_tracks_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let layout = Layout::new(dir.path());
+        std::fs::create_dir_all(layout.profile()).unwrap();
+
+        let archive = layout.downloads().join("Nexus/skyui-2.archive");
+        std::fs::create_dir_all(archive.parent().unwrap()).unwrap();
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&archive).unwrap());
+        for name in ["SkyUI_SE.esp", "SkyUI_SE.bsa", "fomod/info.xml"] {
+            zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            zip.write_all(b"data").unwrap();
+        }
+        zip.finish().unwrap();
+
+        let mut manifest = manifest::bundled().unwrap();
+        manifest.mods = vec![ManifestMod {
+            id: "skyui".into(),
+            name: "SkyUI".into(),
+            why: "Test".into(),
+            source: Source::Nexus(NexusFile { mod_id: 1, file_id: 2 }),
+            install: Install::default(),
+            version: "6.11".into(),
+            size: std::fs::metadata(&archive).unwrap().len(),
+            blake3: None,
+        }];
+        assert_eq!(status(&layout, &manifest).mods[0].state, ModState::Pending);
+
+        let ctx = StepContext::detached(StepId::Modlist);
+        let report = install(&ctx, &layout, &manifest, "unused").unwrap();
+        assert_eq!((report.installed, report.kept), (1, 0));
+        let mod_dir = layout.mo2_mods().join("SkyUI");
+        assert!(mod_dir.join("SkyUI_SE.esp").is_file() && mod_dir.join("meta.ini").is_file());
+        assert!(!mod_dir.join("fomod").exists());
+        assert!(mo2::read_modlist(&layout).iter().any(|m| m.name == "SkyUI" && m.enabled));
+        let st = status(&layout, &manifest);
+        assert!(st.up_to_date && st.download_size == 0);
+
+        assert_eq!(install(&ctx, &layout, &manifest, "unused").unwrap().kept, 1);
+
+        // The list pins another file: the mod shows as changed, and a wrong checksum is
+        // refused (the cached archive is dropped so the next run downloads it again).
+        manifest.mods[0].source = Source::Nexus(NexusFile { mod_id: 1, file_id: 3 });
+        manifest.mods[0].blake3 = Some("0".repeat(64));
+        assert_eq!(status(&layout, &manifest).mods[0].state, ModState::Changed);
+        let newer = layout.downloads().join("Nexus/skyui-3.archive");
+        std::fs::copy(&archive, &newer).unwrap();
+        let err = install(&ctx, &layout, &manifest, "unused").unwrap_err();
+        assert!(err.to_string().contains("checksum"), "{err}");
+        assert!(!newer.exists());
+
+        // Leaving the list removes the mod.
+        manifest.mods.clear();
+        assert_eq!(install(&ctx, &layout, &manifest, "unused").unwrap().removed, 1);
+        assert!(!mod_dir.exists());
+    }
+}

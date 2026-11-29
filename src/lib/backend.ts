@@ -5,6 +5,7 @@
 import type {
   BridgeInfo,
   ConsoleStatus,
+  ModlistStatus,
   FolderId,
   ModEntry,
   NexusAccount,
@@ -38,6 +39,7 @@ export interface Backend {
   openFolder(which: FolderId): Promise<void>;
   openSteam(action: SteamAction): Promise<void>;
   steamConsoleStatus(): Promise<ConsoleStatus>;
+  modlistStatus(): Promise<ModlistStatus>;
   openLink(url: string): Promise<void>;
   screenResolution(): Promise<[number, number] | null>;
   bridgeInfo(): Promise<BridgeInfo>;
@@ -81,6 +83,7 @@ async function createTauriBackend(): Promise<Backend> {
     openFolder: (which) => invoke("open_folder", { which }),
     openSteam: (action) => invoke("open_steam", { action }),
     steamConsoleStatus: () => invoke("steam_console_status"),
+    modlistStatus: () => invoke("modlist_status"),
     openLink: (url) => invoke("open_link", { url }),
     screenResolution: () => invoke("screen_resolution"),
     bridgeInfo: () => invoke("bridge_info"),

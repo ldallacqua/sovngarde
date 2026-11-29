@@ -44,7 +44,8 @@ On deep Windows paths set `CARGO_TARGET_DIR` to a short folder if linking fails.
 ## Invariants — do not break
 
 1. **The Steam install is read-only.** Only `steam.rs`/`game.rs` read it; everything else works on the workspace copy.
-2. **The Stock Game stays vanilla 1.5.97** (plus the SKSE loader). Mods go through MO2. Never write mods into it.
+2. **The Stock Game stays vanilla 1.5.97.** Mods go through MO2; files that belong next to `SkyrimSE.exe` (the SKSE
+   loader) go in a mod's `Root/` folder, which Root Builder deploys only while the game runs. Never write mods into it.
 3. **Nothing is deleted from the Stock Game** — non-vanilla files are moved to `Quarantine/` with a reason.
 4. **Every INI write is backed up first** (`tweaks.rs` handles this — use it, don't write INIs directly).
 5. **No credentials in Sovngarde.** The default depot route uses the Steam client's console (no sign-in);

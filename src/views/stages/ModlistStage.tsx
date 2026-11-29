@@ -1,0 +1,276 @@
+// Mod list: SKSE64 first (the `skse` step, from its official site), then the
+// curated list compiled into the app (modlist/manifest.json), downloaded from
+// Nexus Mods with the user's Premium account and installed into MO2 with a
+// pinned load order (crates/core/src/modlist.rs).
+
+import clsx from "clsx";
+import { ArrowRight, Braces, CircleCheck, Crown, ExternalLink, ListOrdered, LoaderCircle, RefreshCw } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { useEffect, useState } from "react";
+import { Badge, Button, StageBlock } from "@/components/ui";
+import { formatBytes } from "@/lib/format";
+import { useT } from "@/lib/i18n";
+import { listStagger, spring, stageItem } from "@/lib/motion";
+import { useStore } from "@/lib/store";
+import type { ModView, ModlistStatus } from "@/lib/types";
+import { StageShell, useStage } from "./StageShell";
+
+const PREMIUM_URL = "https://www.nexusmods.com/premium";
+const SKSE_URL = "https://skse.silverlock.org/";
+
+/** Reads the list once, then every second while the step runs (the lockfile is saved after each mod). */
+function useModlistStatus(running: boolean, installedVersion: string | null): ModlistStatus | null {
+  const backend = useStore((s) => s.backend);
+  const [list, setList] = useState<ModlistStatus | null>(null);
+  useEffect(() => {
+    if (!backend) return;
+    let alive = true;
+    const tick = async () => {
+      try {
+        const next = await backend.modlistStatus();
+        if (alive) setList(next);
+      } catch {
+        /* keep the last good read */
+      }
+    };
+    void tick();
+    const timer = running ? window.setInterval(() => void tick(), 1000) : undefined;
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [backend, running, installedVersion]);
+  return list;
+}
+
+export function ModlistStage() {
+  const t = useT();
+  const { status, state } = useStage("modlist");
+  const backend = useStore((s) => s.backend);
+  const goToStage = useStore((s) => s.goToStage);
+  const running = state === "running";
+  const list = useModlistStatus(running, status.modlistInstalledVersion);
+  const account = status.settings.nexus;
+  const blocked = account === null ? "connect" : account.isPremium ? null : "premium";
+  const skseRunning = useStore((s) => s.liveStatus.skse === "running");
+  // SKSE goes first; then mods install in list order, so the first one not installed yet is the one being worked on.
+  const activeId = skseRunning ? "skse" : running ? list?.mods.find((m) => m.state !== "installed")?.id : undefined;
+  const skse: ModView = {
+    id: "skse",
+    name: "SKSE64",
+    why: t("modlist.skseWhy"),
+    version: status.skseVersion,
+    size: 0,
+    modId: 30379,
+    fileId: 0,
+    pageUrl: SKSE_URL,
+    state: status.skseInstalled ? "installed" : "pending",
+  };
+
+  return (
+    <StageShell id="modlist" runLabel={t("modlist.run")} canRun={status.mo2Installed && blocked === null} lead={t("modlist.lead")}>
+      <AnimatePresence initial={false}>
+        {blocked && (
+          <motion.div
+            key="blocked"
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            className="overflow-hidden"
+          >
+            <StageBlock glow="gold" className="flex items-center gap-4 p-5">
+              <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-gold-400/12 text-gold-200">
+                <Crown className="size-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-[14px] font-medium text-snow-50">
+                  {t(blocked === "connect" ? "modlist.needNexus" : "modlist.needPremium")}
+                </div>
+                <p className="mt-0.5 text-[12.5px] leading-relaxed text-snow-400">{t("modlist.premiumWhy")}</p>
+              </div>
+              {blocked === "connect" ? (
+                <Button variant="secondary" trailingIcon={ArrowRight} onClick={() => goToStage("nexus", false)}>
+                  {t("modlist.goNexus")}
+                </Button>
+              ) : (
+                <Button variant="secondary" icon={ExternalLink} onClick={() => void backend?.openLink(PREMIUM_URL)}>
+                  {t("modlist.getPremium")}
+                </Button>
+              )}
+            </StageBlock>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <StageBlock className="p-6">
+        {list ? (
+          <>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="font-display text-[17px] font-semibold text-snow-50">{list.name}</span>
+              <Badge tone="gold">v{list.version}</Badge>
+              <Badge tone="violet">{list.channel}</Badge>
+              {list.upToDate ? (
+                <Badge tone="moss" icon={CircleCheck}>
+                  {t("modlist.upToDate")}
+                </Badge>
+              ) : (
+                list.installedVersion && (
+                  <Badge tone="amber" icon={RefreshCw}>
+                    {t("modlist.updateFrom", { version: list.installedVersion })}
+                  </Badge>
+                )
+              )}
+            </div>
+            <div className="mt-2.5 flex flex-wrap gap-x-5 gap-y-1 text-[12.5px] text-snow-400">
+              <span>{t("modlist.count", { n: list.mods.length })}</span>
+              <span>{formatBytes(list.totalSize)}</span>
+              <span>Skyrim SE {list.game.version} · Anniversary</span>
+              {!list.upToDate && list.downloadSize > 0 && (
+                <span className="text-frost-200">{t("modlist.toDownload", { size: formatBytes(list.downloadSize) })}</span>
+              )}
+            </div>
+            <motion.ul className="mt-5 flex flex-col gap-2.5" variants={listStagger} initial="enter" animate="center">
+              <ModRow
+                mod={skse}
+                index={-1}
+                active={activeId === "skse"}
+                base
+                linkLabel={t("modlist.openSite")}
+                onOpen={() => void backend?.openLink(skse.pageUrl)}
+              />
+              {list.mods.map((mod, i) => (
+                <ModRow
+                  key={mod.id}
+                  mod={mod}
+                  index={i}
+                  active={mod.id === activeId}
+                  linkLabel={t("modlist.openNexus")}
+                  onOpen={() => void backend?.openLink(mod.pageUrl)}
+                />
+              ))}
+            </motion.ul>
+          </>
+        ) : (
+          <div className="flex items-center gap-3 py-6 text-[13px] text-snow-400">
+            <LoaderCircle className="size-4 animate-spin" />
+            {t("modlist.loading")}
+          </div>
+        )}
+      </StageBlock>
+
+      {list && (
+        <StageBlock className="p-6">
+          <div className="mb-4 flex items-center gap-2.5">
+            <ListOrdered className="size-4 text-frost-300" />
+            <span className="text-[14px] font-medium text-snow-50">{t("modlist.loadOrder")}</span>
+          </div>
+          <ol className="flex flex-col gap-1.5 font-mono text-[12.5px]">
+            <li className="flex items-center gap-3 text-snow-400">
+              <span className="w-6 text-right text-snow-500">·</span>
+              {t("modlist.loadOrderBase")}
+            </li>
+            {list.plugins.map((plugin, i) => (
+              <li key={plugin} className="flex items-center gap-3 text-snow-100">
+                <span className="w-6 text-right text-gold-300/80">{i + 1}</span>
+                {plugin}
+              </li>
+            ))}
+          </ol>
+          <p className="mt-4 text-[12.5px] leading-relaxed text-snow-400">{t("modlist.loadOrderNote")}</p>
+        </StageBlock>
+      )}
+    </StageShell>
+  );
+}
+
+function ModRow({
+  mod,
+  index,
+  active,
+  base = false,
+  linkLabel,
+  onOpen,
+}: {
+  mod: ModView;
+  index: number;
+  active: boolean;
+  /** Installed before the list (SKSE): shows a "base" mark instead of a list position. */
+  base?: boolean;
+  linkLabel: string;
+  onOpen: () => void;
+}) {
+  const t = useT();
+  const installed = mod.state === "installed";
+  const changed = mod.state === "changed";
+  const tone = installed ? "moss" : active ? "teal" : changed ? "amber" : "muted";
+  const label = installed
+    ? t("modlist.stateInstalled")
+    : active
+      ? t("modlist.stateWorking")
+      : changed
+        ? t("modlist.stateChanged")
+        : t("modlist.statePending");
+  const version = /^\d/.test(mod.version) ? `v${mod.version}` : mod.version;
+
+  return (
+    <motion.li
+      variants={stageItem}
+      className={clsx(
+        "flex items-center gap-4 rounded-2xl border px-4 py-3 transition-colors duration-500",
+        installed
+          ? "border-moss-400/20 bg-moss-400/[0.04]"
+          : active
+            ? "border-aurora-teal/30 bg-aurora-teal/[0.05]"
+            : "border-white/8 bg-black/20",
+      )}
+    >
+      <span
+        className={clsx(
+          "grid size-8 shrink-0 place-items-center rounded-xl font-mono text-[12px]",
+          installed ? "bg-moss-400/10 text-moss-300" : active ? "bg-aurora-teal/10 text-aurora-teal" : "bg-white/[0.04] text-snow-400",
+        )}
+      >
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.span
+            key={installed ? "done" : active ? "active" : "index"}
+            initial={{ scale: 0.5, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            exit={{ scale: 0.5, opacity: 0 }}
+            transition={spring}
+          >
+            {installed ? (
+              <CircleCheck className="size-4" strokeWidth={2.2} />
+            ) : active ? (
+              <LoaderCircle className="size-4 animate-spin" strokeWidth={2.2} />
+            ) : base ? (
+              <Braces className="size-4" strokeWidth={2.2} />
+            ) : (
+              index + 1
+            )}
+          </motion.span>
+        </AnimatePresence>
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[14px] font-medium text-snow-50">{mod.name}</span>
+          <span className="font-mono text-[11px] text-snow-400">{version}</span>
+          {base && <Badge tone="frost">{t("modlist.base")}</Badge>}
+          <Badge tone={tone} pulse={active}>
+            {label}
+          </Badge>
+        </div>
+        <p className="mt-0.5 text-[12.5px] leading-snug text-snow-400">{mod.why}</p>
+      </div>
+      {mod.size > 0 && <span className="shrink-0 font-mono text-[11.5px] text-snow-400">{formatBytes(mod.size)}</span>}
+      <button
+        type="button"
+        onClick={onOpen}
+        title={linkLabel}
+        aria-label={linkLabel}
+        className="grid size-8 shrink-0 place-items-center rounded-lg text-snow-500 transition-colors hover:bg-white/[0.06] hover:text-snow-50"
+      >
+        <ExternalLink className="size-4" />
+      </button>
+    </motion.li>
+  );
+}

@@ -3,8 +3,10 @@
 //! A portable instance keeps everything next to `ModOrganizer.exe` (enabled by an
 //! empty `portable.txt`). Sovngarde points it at the Stock Game folder and creates a
 //! `Default` profile with local INIs and local saves, so the profile is self-contained.
+//! Root Builder (an MO2 plugin, see [`crate::rootbuilder`]) handles files that belong next to
+//! `SkyrimSE.exe`, so the Stock Game itself stays vanilla.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
@@ -15,6 +17,8 @@ use crate::error::IoContext;
 use crate::events::StepContext;
 use crate::game;
 use crate::ini::IniDocument;
+use crate::rootbuilder;
+use crate::skse;
 use crate::workspace::Layout;
 use crate::{Error, Result};
 
@@ -96,7 +100,7 @@ fn forward_slashes(path: &Path) -> String {
 
 struct Executable<'a> {
     title: &'a str,
-    binary: &'a str,
+    binary: PathBuf,
     toolbar: bool,
 }
 
@@ -122,16 +126,21 @@ pub fn configure(ctx: &StepContext, layout: &Layout, game_dir: &Path, version: &
     }
 
     let executables = [
-        Executable { title: MO2_SKSE_EXECUTABLE, binary: "skse64_loader.exe", toolbar: true },
-        Executable { title: "Skyrim Special Edition", binary: "SkyrimSE.exe", toolbar: false },
-        Executable { title: "Skyrim Special Edition Launcher", binary: "SkyrimSELauncher.exe", toolbar: false },
+        // Registered from the SKSE mod's Root/ folder: Root Builder runs it from the game folder.
+        Executable { title: MO2_SKSE_EXECUTABLE, binary: skse::loader(layout), toolbar: true },
+        Executable { title: "Skyrim Special Edition", binary: game_dir.join("SkyrimSE.exe"), toolbar: false },
+        Executable {
+            title: "Skyrim Special Edition Launcher",
+            binary: game_dir.join("SkyrimSELauncher.exe"),
+            toolbar: false,
+        },
     ];
     ini.remove_section("customExecutables");
     ini.set("customExecutables", "size", &executables.len().to_string());
     for (i, exe) in executables.iter().enumerate() {
         let n = i + 1;
         ini.set("customExecutables", &format!("{n}\\arguments"), "");
-        ini.set("customExecutables", &format!("{n}\\binary"), &forward_slashes(&game_dir.join(exe.binary)));
+        ini.set("customExecutables", &format!("{n}\\binary"), &forward_slashes(&exe.binary));
         ini.set("customExecutables", &format!("{n}\\hide"), "false");
         ini.set("customExecutables", &format!("{n}\\ownicon"), "true");
         ini.set("customExecutables", &format!("{n}\\steamAppID"), "");
@@ -139,8 +148,10 @@ pub fn configure(ctx: &StepContext, layout: &Layout, game_dir: &Path, version: &
         ini.set("customExecutables", &format!("{n}\\toolbar"), if exe.toolbar { "true" } else { "false" });
         ini.set("customExecutables", &format!("{n}\\workingDirectory"), &forward_slashes(game_dir));
     }
+    rootbuilder::configure(&mut ini);
     ini.save(&ini_path)?;
     ctx.info("Wrote ModOrganizer.ini (portable instance, Stock Game as game path)");
+    ctx.info("Root Builder set to copy mode: root files reach the game folder only while a program runs through MO2");
 
     let profile = layout.profile();
     std::fs::create_dir_all(profile.join("saves")).at(&profile)?;
@@ -230,6 +241,20 @@ pub fn enable_mod(layout: &Layout, mod_name: &str) -> Result<()> {
     std::fs::write(&path, lines.join("\r\n") + "\r\n").at(&path)
 }
 
+/// Remove a mod's line from the profile's modlist.txt (the folder is left alone).
+pub fn remove_mod(layout: &Layout, mod_name: &str) -> Result<()> {
+    let path = layout.profile().join("modlist.txt");
+    let Ok(raw) = std::fs::read_to_string(&path) else { return Ok(()) };
+    let lines: Vec<&str> = raw
+        .lines()
+        .filter(|l| {
+            let t = l.trim();
+            !(t.len() > 1 && t[1..].eq_ignore_ascii_case(mod_name) && (t.starts_with('+') || t.starts_with('-')))
+        })
+        .collect();
+    std::fs::write(&path, lines.join("\r\n") + "\r\n").at(&path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -254,12 +279,16 @@ mod tests {
         assert_eq!(ini.get("General", "gameName"), Some("Skyrim Special Edition"));
         assert_eq!(ini.get("customExecutables", "size"), Some("3"));
         assert_eq!(ini.get("customExecutables", "1\\title"), Some("SKSE"));
+        assert!(
+            ini.get("customExecutables", "1\\binary").unwrap().ends_with("/MO2/mods/SKSE64/Root/skse64_loader.exe")
+        );
+        assert_eq!(ini.get("Plugins", "RootBuilder\\autobuild"), Some("true"));
         assert!(layout.mo2().join("portable.txt").is_file());
 
-        enable_mod(&layout, "SKSE64 Scripts").unwrap();
-        enable_mod(&layout, "SKSE64 Scripts").unwrap();
+        enable_mod(&layout, "SKSE64").unwrap();
+        enable_mod(&layout, "SKSE64").unwrap();
         let mods = read_modlist(&layout);
         assert_eq!(mods.len(), 1);
-        assert!(mods[0].enabled && mods[0].name == "SKSE64 Scripts");
+        assert!(mods[0].enabled && mods[0].name == "SKSE64");
     }
 }

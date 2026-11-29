@@ -27,12 +27,13 @@ const SUPPORTED_PROTOCOLS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26"
 
 const INSTRUCTIONS: &str = "Sovngarde manages a Skyrim Special Edition 1.5.97 install with a portable Mod Organizer 2 \
 instance. Start with get_status (or get_ai_context for a readable briefing). The Stock Game folder must stay vanilla: \
-change the game through MO2 mods and the profile INIs (Skyrim.ini, SkyrimPrefs.ini, SkyrimCustom.ini). Prefer the \
+change the game through MO2 mods and the profile INIs (Skyrim.ini, SkyrimPrefs.ini, SkyrimCustom.ini). Files that \
+belong next to SkyrimSE.exe go in a mod's Root/ folder, which the Root Builder plugin deploys while the game runs. Prefer the \
 curated tweaks (list_tweaks / set_tweaks) over raw INI edits. Every INI write is backed up automatically. Respect the \
 player's preferences in settings (allowAdultContent, graphicsPreset, display). The 'downgrade' step needs the USER: by \
 default they paste three download_depot commands into the Steam console (no sign-in; the commands are in the step \
 log), or they sign in to Steam for DepotDownloader. Prefer asking them to run it from the Sovngarde desktop app, \
-which shows the commands or the QR code. Never ask the user for passwords or API keys.";
+which shows the commands or the QR code. The 'modlist' step downloads the curated mod list from Nexus Mods and needs the user's Nexus Premium account connected in the desktop app. Never ask the user for passwords or API keys.";
 
 pub fn serve(workspace: Option<PathBuf>) -> Result<()> {
     let stdin = std::io::stdin();

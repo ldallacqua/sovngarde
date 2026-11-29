@@ -70,8 +70,18 @@ pub const MO2_FALLBACK_VERSION: &str = "2.5.2";
 pub const SKSE_VERSION: &str = "2.0.20";
 pub const SKSE_ARCHIVE: &str = "skse64_2_00_20.7z";
 pub const SKSE_URL: &str = "https://skse.silverlock.org/beta/skse64_2_00_20.7z";
-/// Name of the MO2 mod that holds SKSE's Papyrus scripts.
-pub const SKSE_SCRIPTS_MOD: &str = "SKSE64 Scripts";
+/// Name of the MO2 mod that holds SKSE: loader + DLLs in `Root/` (Root Builder), scripts beside it.
+pub const SKSE_MOD: &str = "SKSE64";
+/// Where older versions of Sovngarde put SKSE's scripts (the loader went into the Stock Game).
+pub const LEGACY_SKSE_SCRIPTS_MOD: &str = "SKSE64 Scripts";
+
+/// Root Builder (Kezyma's MO2 plugin) deploys mods' `Root/` folders into the game folder while
+/// a program runs through MO2. Pinned like SKSE; its GitHub release tag holds every version.
+pub const ROOT_BUILDER_VERSION: &str = "5.1.1";
+pub const ROOT_BUILDER_ARCHIVE: &str = "rootbuilder.5.1.1.zip";
+pub const ROOT_BUILDER_URL: &str =
+    "https://github.com/Kezyma/ModOrganizer-Plugins/releases/download/rootbuilder/rootbuilder.5.1.1.zip";
+pub const ROOT_BUILDER_SIZE: u64 = 957_191;
 
 // --- Workspace layout --------------------------------------------------------------------
 

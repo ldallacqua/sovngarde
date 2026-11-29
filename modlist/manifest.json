@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "name": "Sovngarde Starter",
+  "version": "0.1.0",
+  "channel": "beta",
+  "game": {
+    "id": "skyrimse",
+    "version": "1.5.97",
+    "edition": "anniversary"
+  },
+  "minAppVersion": "0.1.0",
+  "mods": [
+    {
+      "id": "address-library",
+      "name": "Address Library for SKSE Plugins",
+      "why": "Lets SKSE plugins find game code on any game version. BEES and SkyUI need it.",
+      "source": {
+        "nexus": {
+          "modId": 32444,
+          "fileId": 795954
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "13",
+      "size": 6640552
+    },
+    {
+      "id": "bees",
+      "name": "Backported Extended ESL Support",
+      "why": "Lets 1.5.97 load the Anniversary Edition Creation Club plugins (newer plugin format).",
+      "source": {
+        "nexus": {
+          "modId": 106441,
+          "fileId": 795184
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.4",
+      "size": 407141
+    },
+    {
+      "id": "bees-scripts",
+      "name": "BEES Papyrus Scripts",
+      "why": "Papyrus scripts the Anniversary content calls that 1.5.97 lacks. Shipped apart from BEES by its author.",
+      "source": {
+        "nexus": {
+          "modId": 106441,
+          "fileId": 795185
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.4",
+      "size": 17068
+    },
+    {
+      "id": "skyui",
+      "name": "SkyUI",
+      "why": "PC-friendly inventory, magic and map menus, and the Mod Configuration Menu most mods use.",
+      "source": {
+        "nexus": {
+          "modId": 12604,
+          "fileId": 749043
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "6.11",
+      "size": 2693003
+    }
+  ],
+  "plugins": [
+    "SkyUI_SE.esp"
+  ]
+}

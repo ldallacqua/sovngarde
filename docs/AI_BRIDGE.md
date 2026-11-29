@@ -41,10 +41,13 @@ command and JSON for the installed executable.
 ## Rules the server states to the model
 
 - The Stock Game stays vanilla; change the game through MO2 mods and the profile INIs.
+- Files that belong next to `SkyrimSE.exe` go in a mod's `Root/` folder; the Root Builder plugin deploys them
+  while the game runs.
 - Prefer curated tweaks over raw INI edits; every INI write is backed up.
 - Respect the player's settings (`allowAdultContent`, `graphicsPreset`, `display`).
 - The `downgrade` step needs the user: they paste three commands into the Steam console (no sign-in), or sign
   in to Steam for DepotDownloader — ask them to run it from the desktop app.
+- The `modlist` step needs a Nexus Mods Premium account connected in the desktop app.
 - Never ask the user for passwords or API keys.
 
 ## Context file
