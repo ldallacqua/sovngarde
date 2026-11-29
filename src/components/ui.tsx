@@ -324,7 +324,7 @@ export function AnimatedNumber({ value, suffix = "", className }: { value: numbe
   return <motion.span className={clsx("tabular-nums", className)}>{text}</motion.span>;
 }
 
-export function CopyButton({ text, label, size = "sm" }: { text: string; label?: string; size?: ButtonSize }) {
+export function CopyButton({ text, label, accessibleLabel, size = "sm" }: { text: string; label?: string; accessibleLabel?: string; size?: ButtonSize }) {
   const t = useT();
   const toast = useStore((s) => s.toast);
   const [copied, setCopied] = useState(false);
@@ -333,6 +333,7 @@ export function CopyButton({ text, label, size = "sm" }: { text: string; label?:
       size={size}
       variant="secondary"
       icon={copied ? Check : Copy}
+      aria-label={copied ? t("common.copied") : accessibleLabel}
       onClick={async () => {
         if (await copyText(text)) {
           setCopied(true);

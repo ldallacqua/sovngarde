@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { motion, useSpring, useTransform } from "motion/react";
+import { motion, useReducedMotion, useSpring, useTransform } from "motion/react";
 import { useEffect } from "react";
 
 type Tone = "gold" | "frost" | "teal" | "ember";
@@ -25,13 +25,16 @@ export function ProgressBar({
   tone = "gold",
   size = "md",
   className,
+  label,
 }: {
   fraction: number | null;
   active?: boolean;
   tone?: Tone;
   size?: "sm" | "md" | "lg";
   className?: string;
+  label?: string;
 }) {
+  const reducedMotion = useReducedMotion();
   const value = useSpring(fraction ?? 0, { stiffness: 70, damping: 20, mass: 0.8 });
   const width = useTransform(value, (v) => `${Math.max(0, Math.min(1, v)) * 100}%`);
 
@@ -41,11 +44,19 @@ export function ProgressBar({
 
   const height = size === "sm" ? "h-1" : size === "lg" ? "h-2.5" : "h-1.5";
   const indeterminate = fraction == null && active;
+  const displayedWidth = reducedMotion ? `${Math.max(0, Math.min(1, fraction ?? 0)) * 100}%` : width;
 
   return (
-    <div className={clsx("relative w-full overflow-visible rounded-full bg-white/[0.06]", height, className)}>
+    <div
+      className={clsx("relative w-full overflow-hidden rounded-full bg-white/[0.08]", height, className)}
+      role={label ? "progressbar" : undefined}
+      aria-label={label}
+      aria-valuenow={label && fraction !== null ? Math.round(Math.max(0, Math.min(1, fraction)) * 100) : undefined}
+    >
       <div className="absolute inset-0 overflow-hidden rounded-full">
-        {indeterminate ? (
+        {indeterminate && reducedMotion ? (
+          <div className="absolute inset-0 bg-[repeating-linear-gradient(135deg,transparent_0_5px,currentColor_5px_8px)] text-frost-300/65" />
+        ) : indeterminate ? (
           <motion.div
             className={clsx("absolute inset-y-0 w-2/5 rounded-full bg-gradient-to-r", fills[tone])}
             initial={{ x: "-110%" }}
@@ -53,13 +64,13 @@ export function ProgressBar({
             transition={{ duration: 1.5, repeat: Infinity, ease: [0.65, 0, 0.35, 1] }}
           />
         ) : (
-          <motion.div className={clsx("relative h-full rounded-full bg-gradient-to-r", fills[tone])} style={{ width }}>
+          <motion.div className={clsx("relative h-full rounded-full bg-gradient-to-r", fills[tone])} style={{ width: displayedWidth }}>
             {active && <div className="shimmer-bar absolute inset-0 rounded-full opacity-70" />}
           </motion.div>
         )}
       </div>
       {!indeterminate && active && (
-        <motion.div className="pointer-events-none absolute inset-y-0 left-0" style={{ width }}>
+        <motion.div className="pointer-events-none absolute inset-y-0 left-0" style={{ width: displayedWidth }}>
           <div
             className={clsx(
               "absolute top-1/2 right-0 size-3 translate-x-1/2 -translate-y-1/2 rounded-full blur-[5px]",

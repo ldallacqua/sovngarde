@@ -44,6 +44,7 @@ pub struct StatusReport {
     pub stock_game: Option<GameInstall>,
     pub steps: Vec<StepView>,
     pub mo2_installed: bool,
+    pub mo2_configured: bool,
     pub mo2_version: Option<String>,
     pub skse_installed: bool,
     /// Root Builder, the MO2 plugin that deploys mods' `Root/` folders (SKSE's loader) while the game runs.
@@ -65,6 +66,8 @@ pub struct StatusReport {
     /// Skyrim SE as Steam sees it (present even while it is still downloading).
     pub steam_app: Option<steam::SteamApp>,
     pub steam_app_fully_installed: bool,
+    /// Presence of the files listed in the source game's Skyrim.ccc.
+    pub anniversary_files: Option<game::AnniversaryFiles>,
     /// A Nexus Mods API key is stored in Windows Credential Manager.
     pub nexus_key_stored: bool,
     pub ready: bool,
@@ -73,22 +76,28 @@ pub struct StatusReport {
 pub fn collect(settings: &Settings) -> StatusReport {
     let layout = Layout::new(&settings.workspace_root);
     let state = WorkspaceState::load(&layout);
-    let (source_game, source_error) = match pipeline::detect_source(settings) {
+    let steam_app = steam::find_skyrim_se();
+    let (source_game, source_error) = match pipeline::detect_source_with_app(settings, steam_app.as_ref()) {
         Ok(g) => (Some(g), None),
         Err(e) => (None, Some(e.to_string())),
     };
     let stock_dir = layout.stock_game();
     let stock_game =
         game::looks_like_skyrim_se(&stock_dir).then(|| game::inspect(&stock_dir, GameStore::Workspace).ok()).flatten();
-    let steam_app = steam::find_skyrim_se();
+    let anniversary_files = settings
+        .game_path_override
+        .as_deref()
+        .or_else(|| steam_app.as_ref().map(|app| app.install_path.as_path()))
+        .and_then(game::anniversary_files);
     let mo2_installed = mo2::is_installed(&layout);
+    let mo2_configured = mo2_installed && layout.mo2_ini().is_file();
     let skse_installed = skse::is_installed(&layout);
     let root_builder_installed = rootbuilder::is_installed(&layout);
     let profile_ready = mo2::PROFILE_INIS.iter().all(|f| layout.profile().join(f).is_file());
     let modlist = manifest::bundled().ok().map(|m| modlist::status(&layout, &m));
     let modlist_up_to_date = modlist.as_ref().is_some_and(|m| m.up_to_date);
     let ready = stock_game.as_ref().is_some_and(|s| s.is_target_version)
-        && mo2_installed
+        && mo2_configured
         && root_builder_installed
         && skse_installed
         && profile_ready
@@ -97,7 +106,15 @@ pub fn collect(settings: &Settings) -> StatusReport {
     let steps = StepId::ALL
         .iter()
         .map(|&id| {
-            let record = state.steps.get(&id);
+            let record = state.steps.get(&id).filter(|record| {
+                id != StepId::Finalize
+                    || record.status != StepStatus::Failed
+                    || (ready
+                        && !record.message.as_deref().is_some_and(|message| message.contains("Not ready yet:"))
+                        && !state.steps.iter().any(|(&step, earlier)| {
+                            step != StepId::Finalize && earlier.finished_at > record.finished_at
+                        }))
+            });
             StepView {
                 id,
                 title: id.title(),
@@ -120,6 +137,7 @@ pub fn collect(settings: &Settings) -> StatusReport {
         stock_game,
         steps,
         mo2_installed,
+        mo2_configured,
         mo2_version: mo2::installed_version(&layout).or(state.mo2_version.clone()),
         skse_installed,
         root_builder_installed,
@@ -135,6 +153,7 @@ pub fn collect(settings: &Settings) -> StatusReport {
         steam_running: steam::is_steam_running(),
         steam_app_fully_installed: steam_app.as_ref().is_some_and(|a| a.is_fully_installed()),
         steam_app,
+        anniversary_files,
         nexus_key_stored: crate::nexus::has_stored_key(),
         ready,
     }

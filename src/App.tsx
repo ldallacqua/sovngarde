@@ -101,6 +101,7 @@ function Views() {
 function MockBadge() {
   const t = useT();
   const isMock = useStore((s) => s.backend?.isMock === true);
+  const scenario = useStore((s) => s.backend?.preview !== undefined);
   const [expanded, setExpanded] = useState(true);
   const [hover, setHover] = useState(false);
 
@@ -110,10 +111,11 @@ function MockBadge() {
   }, []);
 
   if (!isMock) return null;
-  const open = expanded || hover;
+  const open = (!scenario && expanded) || hover;
   return (
     <motion.div
       layout
+      title={t("app.mockBanner")}
       onHoverStart={() => setHover(true)}
       onHoverEnd={() => setHover(false)}
       initial={{ opacity: 0, y: 10 }}

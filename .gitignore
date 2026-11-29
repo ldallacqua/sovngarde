@@ -4,6 +4,7 @@
 # Frontend
 node_modules/
 dist/
+/review/
 
 # Tauri generated schemas
 src-tauri/gen/

@@ -1,18 +1,24 @@
-import { Archive, BadgeCheck, Fingerprint, FolderOpen, ScanSearch, ShieldAlert, ShieldCheck } from "lucide-react";
+import { Archive, BadgeCheck, CircleStop, Fingerprint, FolderOpen, RotateCcw, ScanSearch, ShieldAlert, ShieldCheck } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { AnimatedNumber, Button, Point, StageBlock } from "@/components/ui";
 import { useT } from "@/lib/i18n";
+import { consoleDowngradeState } from "@/lib/journey";
 import { EASE_OUT_EXPO, listStagger } from "@/lib/motion";
 import { useStore } from "@/lib/store";
 import type { VerifyReport } from "@/lib/types";
 import { StageShell, useStage } from "./StageShell";
+import { SteamConsoleGuide } from "./SteamConsoleGuide";
 
 export function ApplyStage() {
   const t = useT();
-  const { status, state } = useStage("apply");
+  const { status, state, live } = useStage("apply");
   const backend = useStore((s) => s.backend);
   const toast = useStore((s) => s.toast);
+  const goToStage = useStore((s) => s.goToStage);
+  const run = useStore((s) => s.run);
+  const running = useStore((s) => s.running);
+  const cancel = useStore((s) => s.cancel);
   const [verifying, setVerifying] = useState(false);
   const [report, setReport] = useState<VerifyReport | null>(null);
   const done = state === "done";
@@ -30,11 +36,34 @@ export function ApplyStage() {
     }
   };
 
+  const consoleState = consoleDowngradeState(status, live);
+  if (consoleState) {
+    const failed = consoleState === "failed";
+    return (
+      <StageShell
+        id="apply"
+        hideControls
+        hideLive
+        lead={t("depots.consoleLead")}
+        actions={failed ? (
+          <>
+            <Button variant="primary" icon={RotateCcw} disabled={running} onClick={() => void run(["downgrade"])}>{t("common.retry")}</Button>
+            <Button variant="secondary" onClick={() => goToStage("depots")}>{t("depots.changeMethod")}</Button>
+          </>
+        ) : (
+          <Button variant="danger" icon={CircleStop} onClick={() => void cancel()}>{t("common.cancel")}</Button>
+        )}
+      >
+        <SteamConsoleGuide failed={failed} />
+      </StageShell>
+    );
+  }
+
   return (
     <StageShell
       id="apply"
       runLabel={t("apply.run")}
-      canRun={status.stockGame !== null}
+      canRun={status.stockGame?.isTargetVersion === true}
       extraActions={
         status.stockManifestFiles !== null && (
           <Button variant="ghost" size="lg" icon={ScanSearch} loading={verifying} onClick={() => void verify()}>
@@ -43,6 +72,9 @@ export function ApplyStage() {
         )
       }
     >
+      {status.stockGame?.isTargetVersion !== true && (
+        <p className="text-[13.5px] text-frost-100">{t("apply.needsDepots")}</p>
+      )}
       <StageBlock className="p-6">
         <motion.ul className="flex flex-col gap-3.5" variants={listStagger}>
           <Point icon={BadgeCheck} done={done}>

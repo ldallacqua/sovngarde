@@ -19,8 +19,8 @@ export function NexusStage() {
   const [key, setKey] = useState("");
   const [reveal, setReveal] = useState(false);
   const [share, setShare] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(backend?.preview?.id === "nexus-running");
+  const [error, setError] = useState<string | null>(backend?.preview?.id === "nexus-failed" ? t("nexus.invalidKey") : null);
   const account = status.settings.nexus;
 
   const connect = async () => {
@@ -33,7 +33,8 @@ export function NexusStage() {
       toast("success", t("toast.nexusConnected"));
       await refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const language = useStore.getState().language;
+      setError(language === "pt-BR" ? t("nexus.invalidKey") : e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
@@ -93,7 +94,7 @@ export function NexusStage() {
                     </Badge>
                   )}
                   <Badge tone="moss" icon={ShieldCheck}>
-                    Windows Credential Manager
+                    {t("nexus.credentialManager")}
                   </Badge>
                 </div>
               </div>

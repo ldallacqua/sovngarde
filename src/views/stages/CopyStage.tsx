@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { Point, StageBlock } from "@/components/ui";
 import { formatBytes, shortPath } from "@/lib/format";
 import { useT } from "@/lib/i18n";
+import { hasAnniversary } from "@/lib/journey";
 import { listStagger } from "@/lib/motion";
 import { useStore } from "@/lib/store";
 import { StageShell, useStage } from "./StageShell";
@@ -18,6 +19,7 @@ export function CopyStage() {
   const running = state === "running";
   const root = status.settings.workspaceRoot;
   const inProgramFiles = /program files/i.test(root);
+  const canCopy = hasAnniversary(status);
 
   const pick = async () => {
     const picked = await backend?.pickFolder(t("copy.pick"));
@@ -25,7 +27,7 @@ export function CopyStage() {
   };
 
   return (
-    <StageShell id="copy" runLabel={t("copy.run")} canRun={status.sourceGame !== null && !inProgramFiles}>
+    <StageShell id="copy" runLabel={t("copy.run")} canRun={canCopy && !inProgramFiles}>
       <StageBlock className="p-6">
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4">
           <PathCard icon={Mountain} label={t("copy.from")} title="Steam" path={status.sourceGame?.path} size={status.sourceGame?.sizeBytes} />
@@ -61,6 +63,9 @@ export function CopyStage() {
         )}
       </StageBlock>
 
+      {!canCopy && state !== "done" && (
+        <p className="text-[13.5px] text-frost-100">{t("dlc.blocked")}</p>
+      )}
       <StageBlock className="p-6">
         <motion.ul className="flex flex-col gap-3.5" variants={listStagger}>
           <Point icon={Copy} done={state === "done"}>

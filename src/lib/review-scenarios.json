@@ -1,0 +1,287 @@
+[
+  {
+    "id": "fresh",
+    "stage": "welcome",
+    "goal": "Start a new setup."
+  },
+  {
+    "id": "welcome-done",
+    "stage": "welcome",
+    "goal": "Return to the welcome screen after starting."
+  },
+  {
+    "id": "skyrim-no-steam",
+    "stage": "skyrim",
+    "goal": "Get Steam or select a local game folder."
+  },
+  {
+    "id": "skyrim-missing",
+    "stage": "skyrim",
+    "goal": "Install Skyrim or select its folder."
+  },
+  {
+    "id": "steam-installing",
+    "stage": "skyrim",
+    "goal": "Read the live Steam download progress."
+  },
+  {
+    "id": "steam-installing-indeterminate",
+    "stage": "skyrim",
+    "goal": "See that Steam is working when it has not reported a download size."
+  },
+  {
+    "id": "skyrim-found",
+    "stage": "skyrim",
+    "goal": "Check the install details and continue."
+  },
+  {
+    "id": "skyrim-failed",
+    "stage": "skyrim",
+    "goal": "Recover from an invalid game folder."
+  },
+  {
+    "id": "ae-downloading",
+    "stage": "dlc",
+    "goal": "See how many required files are present and wait for Steam."
+  },
+  {
+    "id": "ae-finalizing",
+    "stage": "dlc",
+    "goal": "Wait for Steam even though every listed file is present."
+  },
+  {
+    "id": "ae-complete",
+    "stage": "dlc",
+    "goal": "Verify the full list and continue."
+  },
+  {
+    "id": "ae-missing",
+    "stage": "dlc",
+    "goal": "Install the Anniversary Upgrade or launch the game to download it."
+  },
+  {
+    "id": "copy-waiting",
+    "stage": "copy",
+    "goal": "Choose a workspace and start the copy."
+  },
+  {
+    "id": "copy-running",
+    "stage": "copy",
+    "goal": "Follow the file copy."
+  },
+  {
+    "id": "copy-done",
+    "stage": "copy",
+    "goal": "Confirm the copy and continue."
+  },
+  {
+    "id": "copy-failed",
+    "stage": "copy",
+    "goal": "Recover from a failed copy."
+  },
+  {
+    "id": "depots-qr",
+    "stage": "depots",
+    "goal": "Select QR sign-in and start."
+  },
+  {
+    "id": "depots-qr-running",
+    "stage": "depots",
+    "goal": "Scan the QR code to sign in."
+  },
+  {
+    "id": "depots-console",
+    "stage": "depots",
+    "goal": "Select username sign-in and start."
+  },
+  {
+    "id": "depots-user-running",
+    "stage": "depots",
+    "goal": "Sign in to DepotDownloader in its console."
+  },
+  {
+    "id": "depots-steam-app",
+    "stage": "depots",
+    "goal": "Start the Steam app method."
+  },
+  {
+    "id": "depots-done",
+    "stage": "depots",
+    "goal": "Continue after the 1.5.97 files are in place."
+  },
+  {
+    "id": "depots-failed",
+    "stage": "depots",
+    "goal": "Recover from a failed depot download."
+  },
+  {
+    "id": "apply-waiting",
+    "stage": "apply",
+    "goal": "Start replacing and verifying files."
+  },
+  {
+    "id": "console-waiting",
+    "stage": "apply",
+    "goal": "Open the Steam console and copy the first command."
+  },
+  {
+    "id": "console-downloading",
+    "stage": "apply",
+    "goal": "Track each depot and copy the next command when ready."
+  },
+  {
+    "id": "console-applying",
+    "stage": "apply",
+    "goal": "Wait while the downloaded depots are moved into the Stock Game."
+  },
+  {
+    "id": "console-failed",
+    "stage": "apply",
+    "goal": "Retry a rejected Steam depot command."
+  },
+  {
+    "id": "apply-running",
+    "stage": "apply",
+    "goal": "Follow verification and sealing."
+  },
+  {
+    "id": "apply-done",
+    "stage": "apply",
+    "goal": "Review the sealed copy and continue."
+  },
+  {
+    "id": "apply-failed",
+    "stage": "apply",
+    "goal": "Recover from a failure while sealing the game."
+  },
+  {
+    "id": "mo2-waiting",
+    "stage": "mo2",
+    "goal": "Start installing Mod Organizer 2."
+  },
+  {
+    "id": "mo2-running",
+    "stage": "mo2",
+    "goal": "Follow the Mod Organizer 2 installation."
+  },
+  {
+    "id": "mo2-done",
+    "stage": "mo2",
+    "goal": "Review the installed tools and continue."
+  },
+  {
+    "id": "mo2-failed",
+    "stage": "mo2",
+    "goal": "Retry the Mod Organizer 2 installation."
+  },
+  {
+    "id": "options-waiting",
+    "stage": "options",
+    "goal": "Set game preferences."
+  },
+  {
+    "id": "options-nsfw",
+    "stage": "options",
+    "goal": "Review the enabled adult-content option."
+  },
+  {
+    "id": "options-custom-resolution",
+    "stage": "options",
+    "goal": "Set a custom resolution while reviewing the adult-content preference."
+  },
+  {
+    "id": "options-running",
+    "stage": "options",
+    "goal": "Wait for game preferences to be saved."
+  },
+  {
+    "id": "options-done",
+    "stage": "options",
+    "goal": "Continue with saved game preferences."
+  },
+  {
+    "id": "options-failed",
+    "stage": "options",
+    "goal": "Recover from a preferences write error."
+  },
+  {
+    "id": "nexus-waiting",
+    "stage": "nexus",
+    "goal": "Find and enter a Nexus API key."
+  },
+  {
+    "id": "nexus-running",
+    "stage": "nexus",
+    "goal": "Wait for the key validation."
+  },
+  {
+    "id": "nexus-failed",
+    "stage": "nexus",
+    "goal": "Correct an invalid Nexus key."
+  },
+  {
+    "id": "nexus-done",
+    "stage": "nexus",
+    "goal": "Review the connected Nexus account and continue."
+  },
+  {
+    "id": "nexus-free",
+    "stage": "nexus",
+    "goal": "Review the connected free Nexus account."
+  },
+  {
+    "id": "modlist-waiting",
+    "stage": "modlist",
+    "goal": "Review and start installing the mod list."
+  },
+  {
+    "id": "modlist-nexus-required",
+    "stage": "modlist",
+    "goal": "Find the Nexus sign-in action and inspect the list."
+  },
+  {
+    "id": "modlist-premium-required",
+    "stage": "modlist",
+    "goal": "Read the Premium requirement and inspect the list."
+  },
+  {
+    "id": "modlist-running",
+    "stage": "modlist",
+    "goal": "Follow mod installation."
+  },
+  {
+    "id": "modlist-done",
+    "stage": "modlist",
+    "goal": "Review installed mods and continue."
+  },
+  {
+    "id": "modlist-failed",
+    "stage": "modlist",
+    "goal": "Recover from a failed mod download."
+  },
+  {
+    "id": "ready-waiting",
+    "stage": "ready",
+    "goal": "See which prerequisites still need attention."
+  },
+  {
+    "id": "ready-stale-failure",
+    "stage": "ready",
+    "goal": "See missing prerequisites after a historic final-check failure."
+  },
+  {
+    "id": "ready-running",
+    "stage": "ready",
+    "goal": "Follow the final checks."
+  },
+  {
+    "id": "ready-failed",
+    "stage": "ready",
+    "goal": "Find out what to try after a current final-check failure."
+  },
+  {
+    "id": "all-done",
+    "stage": "ready",
+    "goal": "Launch Skyrim with the configured mod list."
+  }
+]

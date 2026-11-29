@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { Button, SectionLabel, StageBlock } from "@/components/ui";
 import { useT } from "@/lib/i18n";
-import { remainingSteps } from "@/lib/journey";
+import { currentStage } from "@/lib/journey";
 import { EASE_OUT_EXPO, bouncy } from "@/lib/motion";
 import { useStore } from "@/lib/store";
 import { StageShell, useStage } from "./StageShell";
@@ -14,15 +14,16 @@ export function ReadyStage() {
   const { status, ack, live, state } = useStage("ready");
   const backend = useStore((s) => s.backend);
   const setView = useStore((s) => s.setView);
+  const goToStage = useStore((s) => s.goToStage);
   const run = useStore((s) => s.run);
   const running = useStore((s) => s.running);
   const toast = useStore((s) => s.toast);
   const [launching, setLaunching] = useState(false);
-  const ready = status.ready;
+  const ready = state === "done";
 
   const items = [
     { key: "stock", ok: status.stockGame?.isTargetVersion === true },
-    { key: "mo2", ok: status.mo2Installed },
+    { key: "mo2", ok: status.mo2Configured && status.rootBuilderInstalled },
     { key: "skse", ok: status.skseInstalled },
     { key: "ini", ok: status.profileReady },
     { key: "nexus", ok: status.settings.nexus !== null },
@@ -41,10 +42,10 @@ export function ReadyStage() {
     }
   };
 
-  const remaining = remainingSteps("welcome", status, ack, live).filter((s) => s !== "finalize");
+  const next = currentStage(status, ack, live);
 
   return (
-    <StageShell id="ready" hideControls lead={ready ? t("ready.lead") : t("ready.notYet")}>
+    <StageShell id="ready" hideControls lead={t(ready ? "ready.lead" : status.ready ? "ready.finalCheckLead" : "ready.notYet")}>
       <AnimatePresence mode="wait">
         {ready ? (
           <motion.div
@@ -67,23 +68,12 @@ export function ReadyStage() {
               </Button>
             </div>
           </motion.div>
-        ) : (
-          <motion.div key="notyet" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex gap-3">
-            {remaining.length > 0 && (
-              <Button variant="primary" size="lg" icon={FastForward} disabled={running} onClick={() => void run([...remaining, "finalize"])}>
-                {t("common.runRemaining")}
-              </Button>
-            )}
-            <Button variant="secondary" size="lg" icon={ShieldCheck} disabled={running} onClick={() => void run(["finalize"])}>
-              {t("ready.check")}
-            </Button>
-          </motion.div>
-        )}
+        ) : null}
       </AnimatePresence>
 
       <StageBlock className="p-6">
         <SectionLabel>{t("ready.checklist")}</SectionLabel>
-        <ul className="mt-4 grid grid-cols-1 gap-2">
+        <ul className="mt-4 grid grid-cols-2 gap-2">
           {items.map((item, i) => (
             <motion.li
               key={item.key}
@@ -109,7 +99,7 @@ export function ReadyStage() {
             </motion.li>
           ))}
         </ul>
-        {state === "done" && (
+        {ready && (
           <div className="mt-4 border-t border-white/[0.06] pt-4">
             <Button variant="ghost" size="sm" icon={ShieldCheck} disabled={running} onClick={() => void run(["finalize"])}>
               {t("ready.check")}
@@ -117,6 +107,19 @@ export function ReadyStage() {
           </div>
         )}
       </StageBlock>
+      {!ready && (
+        <div className="flex flex-wrap gap-3" data-stage-actions>
+          {status.ready ? (
+            <Button variant="primary" size="lg" icon={ShieldCheck} loading={state === "running"} disabled={running} onClick={() => void run(["finalize"])}>
+              {t(state === "failed" ? "ready.retryCheck" : "ready.check")}
+            </Button>
+          ) : (
+            <Button variant="primary" size="lg" icon={FastForward} disabled={running} onClick={() => goToStage(next, false)}>
+              {t("ready.resumeSetup")}
+            </Button>
+          )}
+        </div>
+      )}
     </StageShell>
   );
 }

@@ -91,13 +91,13 @@ export function TitleBar() {
       <LanguageToggle />
 
       <div className="flex h-full items-stretch">
-        <WindowButton label="Minimize" onClick={() => void backend?.window.minimize()}>
+        <WindowButton label={t("window.minimize")} onClick={() => void backend?.window.minimize()}>
           <Minus className="size-4" />
         </WindowButton>
-        <WindowButton label="Maximize" onClick={() => void backend?.window.toggleMaximize()}>
+        <WindowButton label={t("window.maximize")} onClick={() => void backend?.window.toggleMaximize()}>
           <Square className="size-3.5" />
         </WindowButton>
-        <WindowButton label="Close" danger onClick={() => void backend?.window.close()}>
+        <WindowButton label={t("window.close")} danger onClick={() => void backend?.window.close()}>
           <X className="size-4" />
         </WindowButton>
       </div>
@@ -116,7 +116,7 @@ function ReadinessPill() {
   if (!status) return null;
   const done = STAGES.filter((s) => isStageComplete(s.id, status, ack, live)).length;
   // A re-run of a finished setup is still "in progress" until it ends.
-  const ready = status.ready && !running;
+  const ready = isStageComplete("ready", status, ack, live) && !running;
   return (
     <motion.button
       type="button"

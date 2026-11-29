@@ -92,10 +92,14 @@ pub fn run_steps(
     layout.ensure_dirs()?;
     let _lock = RunLock::acquire(&layout)?;
     for &step in steps {
+        let mut state = WorkspaceState::load(&layout);
+        if step != StepId::Finalize && state.step_status(StepId::Finalize) == StepStatus::Failed {
+            state.steps.remove(&StepId::Finalize);
+            state.save(&layout)?;
+        }
         let ctx = StepContext::new(step, reporter.clone(), cancel.clone());
         ctx.status(StepStatus::Running, None);
         ctx.info(format!("— {} —", step.title()));
-        let mut state = WorkspaceState::load(&layout);
         let result = ctx.check_cancelled().and_then(|_| run_step(step, settings, &layout, options, &ctx, &mut state));
         match result {
             Ok(outcome) => {
@@ -131,7 +135,7 @@ fn run_step(
 ) -> Result<Outcome> {
     match step {
         StepId::Detect => step_detect(settings, layout, ctx, state),
-        StepId::StockCopy => step_stock_copy(settings, layout, ctx, state),
+        StepId::StockCopy => step_stock_copy(settings, layout, ctx),
         StepId::Downgrade => step_downgrade(settings, layout, options, ctx),
         StepId::Seal => step_seal(layout, ctx, state),
         StepId::ModOrganizer => step_mod_organizer(layout, ctx, state),
@@ -144,10 +148,15 @@ fn run_step(
 
 /// Find the source game: the configured override, or the Steam install.
 pub fn detect_source(settings: &Settings) -> Result<GameInstall> {
+    let app = steam::find_skyrim_se();
+    detect_source_with_app(settings, app.as_ref())
+}
+
+pub(crate) fn detect_source_with_app(settings: &Settings, app: Option<&steam::SteamApp>) -> Result<GameInstall> {
     if let Some(path) = &settings.game_path_override {
         return game::inspect(path, GameStore::Manual);
     }
-    match steam::find_skyrim_se() {
+    match app {
         Some(app) => game::inspect(&app.install_path, GameStore::Steam),
         None => {
             Err(Error::GameNotFound("Install it with Steam (app 489830) or choose the game folder in Settings.".into()))
@@ -190,24 +199,19 @@ fn step_detect(settings: &Settings, layout: &Layout, ctx: &StepContext, state: &
     }
 }
 
-fn step_stock_copy(
-    settings: &Settings,
-    layout: &Layout,
-    ctx: &StepContext,
-    state: &mut WorkspaceState,
-) -> Result<Outcome> {
+fn step_stock_copy(settings: &Settings, layout: &Layout, ctx: &StepContext) -> Result<Outcome> {
     let stock = layout.stock_game();
     if stock_install(layout).is_some_and(|existing| existing.is_target_version) {
         return skipped("The Stock Game already exists and is on 1.5.97.");
     }
-    let source = match &state.source_game {
-        Some(source) if game::looks_like_skyrim_se(&source.path) => source.clone(),
-        _ => detect_source(settings)?,
-    };
+    let steam_app = steam::find_skyrim_se();
+    let source = detect_source_with_app(settings, steam_app.as_ref())?;
     if is_within(&layout.root, &source.path) || is_within(&source.path, &layout.root) {
         return Err(Error::Precondition("The workspace folder and the game folder overlap.".into()));
     }
-    if source.edition != Edition::AnniversaryEdition {
+    if !steam_app.as_ref().is_some_and(steam::SteamApp::is_fully_installed)
+        || source.edition != Edition::AnniversaryEdition
+    {
         return Err(Error::Precondition(ANNIVERSARY_REQUIRED.into()));
     }
     if layout.root.to_string_lossy().to_lowercase().contains("program files") {

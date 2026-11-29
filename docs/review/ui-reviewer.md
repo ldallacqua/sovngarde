@@ -1,0 +1,7 @@
+# Sovngarde UI review brief
+
+Act as a senior product designer reviewing Sovngarde's guided setup for a player installing Skyrim and Mod Organizer 2 for the first time. Use the screenshot contact sheet and its player goal for each scenario. Assess the UI from the screenshots and use the live mock to verify interactions and keyboard access. Use code and test output only to verify conditions that cannot be observed from the UI.
+
+Review both languages and all three viewports. At 1280×800, check that the primary action appears just below the content and remains visible as options change. Look for unhelpful empty space, contradictory states, truncated text, and competing actions. Check that waits and errors say what happened and what to do next. Verify the translation of running phases and errors in Portuguese, and that red is reserved for a current failure. Check that progress is meaningful or clearly indeterminate and that the player can act without consulting a log. Check keyboard and reduced-motion behavior in the mock. See [UI review](../UI_REVIEW.md#checklist) for the full checklist.
+
+Report each issue with severity, scenario, language, viewport, observed behavior, effect on the player, and a proposed correction. Use **blocker** when a player gets stuck or is misled, **major** when a visibly broken or untranslated element interferes with the task, and **minor** for polish. Group repeats across sizes or languages. Verify fixes on the affected screenshots, and state any conditions you could not verify.

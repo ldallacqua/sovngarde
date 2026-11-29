@@ -23,13 +23,13 @@ Results are recorded in `sovngarde.json`.
 Reads Steam's `libraryfolders.vdf` and `appmanifest_489830.acf`, inspects the folder (`game.rs`): exe
 version, edition (Anniversary content), Creation Club plugin count, size. Never writes anything.
 Warns when the Anniversary Upgrade content is missing: Sovngarde supports Anniversary Edition only
-(see [MODLIST.md](MODLIST.md)). The edition is Anniversary when there are more Creation Club plugins than the
-4 every Special Edition ships with.
+(see [MODLIST.md](MODLIST.md)). Game inspection reports Anniversary Edition when every file listed in
+`Skyrim.ccc` is present in `Data`. Steam discovery reads the manifest even before the game directory exists.
 
 ## stock-copy
 
-Fails without Anniversary content (same rule as above), before copying anything. The DLC stage of the UI
-blocks on the same check and offers the Anniversary Upgrade store page and "launch once from Steam".
+Before copying, requires Steam's `StateFlags` to be 4 with no remaining download or staging bytes, and every
+file listed in `Skyrim.ccc` to be present in the source game's `Data`. The DLC stage enforces the same check.
 Copies the source into `Stock Game/`, skipping files already present with the same size, so it resumes.
 Checks free space first (game size + ~2 GB headroom). Warns when the workspace is inside `Program Files`
 (UAC virtualization); the desktop UI does not let you start the copy there.
@@ -52,8 +52,8 @@ Two routes, picked in the stage (setting `steamLogin`):
 `steam_console.rs`. The Steam client is already signed in and owns the game, so its console command
 `download_depot 489830 <depot> <manifest>` can fetch the old manifests.
 
-1. Opens the console (`steam.exe steam://open/console`) and logs the three commands. Steam cannot run a console
-   command from outside, so the user pastes them (the stage shows each with a Copy button).
+1. The Apply stage offers a button to open `steam://open/console` and shows each command with a Copy button.
+   The player pastes the commands in the Steam console one at a time.
 2. Polls every second: Steam's `logs/console_log.txt` (`Downloading depot … (N MB)`, `Depot download complete
    : "…\depot_<id>" (N files, manifest <id>)`, `Depot download failed : <reason>`) and the download folder
    `<Steam>/steamapps/content/app_489830/depot_<id>`. Progress is the folder size against the announced size.

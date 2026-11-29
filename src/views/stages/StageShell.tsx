@@ -29,17 +29,17 @@ import {
   ScrollText,
   Sparkles,
 } from "lucide-react";
-import { AnimatePresence, motion, type Variants } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion, type Variants } from "motion/react";
 import { useMemo, useState, type ReactNode } from "react";
 import { Badge, Button } from "@/components/ui";
 import { ProgressBar } from "@/components/ProgressBar";
-import { LogTicker, StepLog } from "@/components/StepLog";
+import { StepLog } from "@/components/StepLog";
 import { percent } from "@/lib/format";
-import { useT } from "@/lib/i18n";
+import { progressText, useT } from "@/lib/i18n";
 import { STAGES, focusStep, remainingSteps, stageState, type StageId, type StageState } from "@/lib/journey";
 import { EASE_OUT_EXPO, stageItem } from "@/lib/motion";
 import { useStore, type LogEntry } from "@/lib/store";
-import type { StatusReport } from "@/lib/types";
+import type { StatusReport, StepId } from "@/lib/types";
 
 export const STAGE_ICONS: Record<StageId, LucideIcon> = {
   welcome: Sparkles,
@@ -75,6 +75,8 @@ const titleWord: Variants = {
 };
 
 export function RevealTitle({ text, className }: { text: string; className?: string }) {
+  const reducedMotion = useReducedMotion();
+  if (reducedMotion) return <h1 className={clsx("font-display font-semibold tracking-[0.02em]", className)}>{text}</h1>;
   return (
     <motion.h1 variants={titleWords} className={clsx("font-display font-semibold tracking-[0.02em]", className)}>
       {text.split(" ").map((word, i) => (
@@ -143,7 +145,10 @@ export function StageShell({
   runLabel,
   canRun = true,
   hideControls,
+  hideLive,
+  actions,
   extraActions,
+  onRun,
   lead,
 }: {
   id: StageId;
@@ -151,16 +156,20 @@ export function StageShell({
   runLabel?: string;
   canRun?: boolean;
   hideControls?: boolean;
+  hideLive?: boolean;
+  actions?: ReactNode;
   extraActions?: ReactNode;
+  onRun?: (steps: StepId[]) => void;
   lead?: ReactNode;
 }) {
   const t = useT();
   const { def, index, state, status } = useStage(id);
   const Icon = STAGE_ICONS[id];
+  const hasControls = !hideControls || actions != null;
 
   return (
-    <div className="mx-auto flex w-full max-w-[880px] flex-col gap-7 px-10 pt-10 pb-16">
-      <header className="flex items-start gap-6">
+    <div className={clsx("mx-auto flex w-full max-w-[880px] flex-col gap-5 px-10 py-7", hasControls && "max-h-full")}>
+      <header className="flex shrink-0 items-start gap-5">
         <Medallion icon={Icon} state={state} />
         <div className="min-w-0 flex-1 pt-0.5">
           <motion.div variants={stageItem} className="flex flex-wrap items-center gap-2.5">
@@ -183,14 +192,19 @@ export function StageShell({
         </div>
       </header>
 
-      {def.steps.length > 0 && <StageLive id={id} state={state} status={status} />}
+      <div className={clsx("flex min-w-0 flex-col gap-5 [&>*]:shrink-0", hasControls && "min-h-0 overflow-y-auto")}>
+        {!hideLive && def.steps.length > 0 && <StageLive id={id} state={state} status={status} />}
+        {children}
+      </div>
 
-      {children}
-
-      {!hideControls && (
-        <motion.div variants={stageItem} className="flex flex-wrap items-center gap-3 pt-1">
-          <RunControls id={id} runLabel={runLabel} canRun={canRun} />
-          {extraActions}
+      {hasControls && (
+        <motion.div variants={stageItem} className="flex shrink-0 flex-wrap items-center gap-3" data-stage-actions>
+          {actions ?? (
+            <>
+              <RunControls id={id} runLabel={runLabel} canRun={canRun} onRun={onRun} />
+              {extraActions}
+            </>
+          )}
         </motion.div>
       )}
     </div>
@@ -214,6 +228,8 @@ function StateBadge({ state }: { state: StageState }) {
           <Badge tone="ember" icon={CircleAlert}>
             {t("status.failed")}
           </Badge>
+        ) : state === "locked" ? (
+          <Badge tone="muted">{t("status.pending")}</Badge>
         ) : null}
       </motion.span>
     </AnimatePresence>
@@ -237,20 +253,23 @@ function StageLive({ id, state, status }: { id: StageId; state: StageState; stat
   const [logOpen, setLogOpen] = useState<boolean | null>(null);
 
   const view = status.steps.find((s) => s.id === step);
-  const failedMessage = view?.status === "failed" ? view.message : null;
-  const doneMessage = liveStep === "skipped" || view?.status === "skipped" ? t("status.skipped") : view?.message;
+  const language = useStore((s) => s.language);
+  const failedMessage = language === "en-US" && view?.status === "failed" && view.message
+    ? view.message
+    : t(`activity.failed.${step}`);
+  const doneMessage = liveStep === "skipped" || view?.status === "skipped" ? t("status.skipped")
+    : view?.message && (language === "pt-BR" ? t(`activity.done.${step}`) : view.message);
   const mode: LiveMode | null =
     state === "running"
       ? "running"
       : running && liveStep === "pending"
         ? "queued"
-        : state === "failed" && failedMessage
+        : state === "failed"
           ? "failed"
           : state === "done" && doneMessage
             ? "done"
             : null;
-  // The log opens by itself when something went wrong; the user's choice wins.
-  const open = logOpen ?? mode === "failed";
+  const open = logOpen ?? false;
   const toggle = entries.length > 0 && mode !== "queued" && (
     <LogDisclosure count={entries.length} open={open} onToggle={() => setLogOpen(!open)} />
   );
@@ -273,15 +292,10 @@ function StageLive({ id, state, status }: { id: StageId; state: StageState; stat
                 <span className="absolute inset-0 animate-ping-soft rounded-full bg-aurora-teal" />
                 <span className="relative size-2 rounded-full bg-aurora-teal shadow-[0_0_10px_#2dd4bf]" />
               </span>
-              <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-snow-100">{p?.message || t("status.running")}</span>
+              <span className="min-w-0 flex-1 text-[13.5px] font-medium text-snow-100">{progressText(step, p, t, language === "en-US")}</span>
               <span className="font-display text-[22px] leading-none font-semibold text-gold-200 tabular-nums">{percent(p?.fraction)}</span>
             </div>
-            <ProgressBar className="mt-4" fraction={p?.fraction ?? null} active size="lg" />
-            {entries.length > 0 && !open && (
-              <div className="mt-4 border-t border-white/[0.06] pt-3.5">
-                <LogTicker entries={entries} />
-              </div>
-            )}
+            <ProgressBar className="mt-4" fraction={p?.fraction ?? null} active size="lg" tone="teal" label={progressText(step, p, t)} />
             {toggle && <div className="mt-3">{toggle}</div>}
             <LogBody open={open} entries={entries} />
           </div>
@@ -384,7 +398,9 @@ function LogBody({ open, entries }: { open: boolean; entries: LogEntry[] }) {
   );
 }
 
-export function RunControls({ id, runLabel, canRun = true }: { id: StageId; runLabel?: string; canRun?: boolean }) {
+export function RunControls({ id, runLabel, canRun = true, onRun }: {
+  id: StageId; runLabel?: string; canRun?: boolean; onRun?: (steps: StepId[]) => void;
+}) {
   const t = useT();
   const { def, index, state, status, ack, live } = useStage(id);
   const running = useStore((s) => s.running);
@@ -394,6 +410,7 @@ export function RunControls({ id, runLabel, canRun = true }: { id: StageId; runL
   const acknowledge = useStore((s) => s.acknowledge);
   const next = STAGES[index + 1];
   const remaining = remainingSteps(id, status, ack, live);
+  const start = onRun ?? ((steps: StepId[]) => void run(steps));
 
   if (state === "running") {
     return (
@@ -412,7 +429,7 @@ export function RunControls({ id, runLabel, canRun = true }: { id: StageId; runL
           </Button>
         )}
         {def.steps.length > 0 && (
-          <Button variant="ghost" size="lg" icon={RotateCcw} disabled={running} onClick={() => void run(def.steps)}>
+          <Button variant="ghost" size="lg" icon={RotateCcw} disabled={running} onClick={() => start(def.steps)}>
             {t("common.rerun")}
           </Button>
         )}
@@ -435,12 +452,12 @@ export function RunControls({ id, runLabel, canRun = true }: { id: StageId; runL
         size="lg"
         icon={state === "failed" ? RotateCcw : Play}
         disabled={running || !canRun}
-        onClick={() => void run(def.steps)}
+        onClick={() => start(def.steps)}
       >
         {state === "failed" ? t("common.retry") : (runLabel ?? t("common.run"))}
       </Button>
       {remaining.length > def.steps.length && (
-        <Button variant="secondary" size="lg" icon={FastForward} disabled={running || !canRun} onClick={() => void run(remaining)}>
+        <Button variant="secondary" size="lg" icon={FastForward} disabled={running || !canRun} onClick={() => start(remaining)}>
           {t("common.runRemaining")}
         </Button>
       )}

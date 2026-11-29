@@ -28,9 +28,17 @@ export const STEP_IDS: StepId[] = [
 export type StepStatus = "pending" | "running" | "done" | "skipped" | "failed";
 export type LogLevel = "debug" | "info" | "success" | "warn" | "error";
 
+export type ProgressPhase =
+  | "console-waiting"
+  | "console-downloading"
+  | "console-applying"
+  | "console-complete"
+  | "steam-qr-sign-in"
+  | "depot-downloader-console";
+
 export type PipelineEvent =
   | { kind: "log"; step: StepId | null; level: LogLevel; message: string; timestamp: string }
-  | { kind: "progress"; step: StepId; fraction: number | null; message: string }
+  | { kind: "progress"; step: StepId; fraction: number | null; message: string; progressPhase?: ProgressPhase }
   | { kind: "stepStatus"; step: StepId; status: StepStatus; message: string | null }
   | { kind: "steamQr"; step: StepId; rows: string[] };
 
@@ -93,6 +101,10 @@ export interface SteamApp {
   buildId: string | null;
   installedDepots: number[];
   stateFlags: number | null;
+  bytesDownloaded: number | null;
+  bytesToDownload: number | null;
+  bytesStaged: number | null;
+  bytesToStage: number | null;
 }
 
 export interface LayoutPaths {
@@ -126,6 +138,7 @@ export interface StatusReport {
   stockGame: GameInstall | null;
   steps: StepView[];
   mo2Installed: boolean;
+  mo2Configured: boolean;
   mo2Version: string | null;
   skseInstalled: boolean;
   /** Root Builder, the MO2 plugin that deploys mods' Root/ folders (SKSE's loader) while the game runs. */
@@ -144,6 +157,7 @@ export interface StatusReport {
   steamRunning: boolean;
   steamApp: SteamApp | null;
   steamAppFullyInstalled: boolean;
+  anniversaryFiles: { present: number; total: number } | null;
   nexusKeyStored: boolean;
   ready: boolean;
 }

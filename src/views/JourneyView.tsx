@@ -10,8 +10,8 @@ import { useEffect, type ComponentType } from "react";
 import { ProgressRing } from "@/components/ProgressBar";
 import { Button } from "@/components/ui";
 import { percent } from "@/lib/format";
-import { useT } from "@/lib/i18n";
-import { STAGES, STEP_TO_STAGE, currentStage, focusStep, remainingSteps, stageState, type StageId, type StageState } from "@/lib/journey";
+import { progressText, useT } from "@/lib/i18n";
+import { STAGES, currentStage, focusStep, isStageComplete, remainingSteps, stageForStep, stageState, type StageId, type StageState } from "@/lib/journey";
 import { EASE_OUT_EXPO, spring, stagePage } from "@/lib/motion";
 import { useStore } from "@/lib/store";
 import { ApplyStage } from "./stages/ApplyStage";
@@ -55,6 +55,7 @@ export function JourneyView() {
         <AnimatePresence mode="wait" custom={direction}>
           <motion.div
             key={stage}
+            data-journey-stage={stage}
             custom={direction}
             variants={stagePage}
             initial="enter"
@@ -85,7 +86,7 @@ function JourneyRail() {
   if (!status) return null;
   const states = STAGES.map((def) => stageState(def, status, ack, live));
   const done = states.filter((s) => s === "done").length;
-  const next = running && runningStep ? STEP_TO_STAGE[runningStep] : currentStage(status, ack, live);
+  const next = running && runningStep ? stageForStep(runningStep, status) : currentStage(status, ack, live);
   // The final check always re-runs with "the rest", but on its own it isn't
   // "remaining work" — the Ready stage offers it separately.
   const work = remainingSteps("welcome", status, ack, live).filter((s) => s !== "finalize");
@@ -103,7 +104,7 @@ function JourneyRail() {
         <div>
           <div className="text-[11px] font-semibold tracking-[0.22em] text-snow-400 uppercase">{t("nav.journey")}</div>
           <div className="mt-0.5 text-[13px] font-medium text-snow-100">
-            {status.ready && !running ? t("status.ready") : t(`stages.${next}.short`)}
+            {isStageComplete("ready", status, ack, live) && !running ? t("status.ready") : t(`stages.${next}.short`)}
           </div>
         </div>
       </div>
@@ -197,7 +198,7 @@ function RailItem({
   // While its step runs, the item narrates the step's current action.
   const mode = running ? "running" : queued ? "queued" : state;
   const sub = running
-    ? progress?.message || t("status.running")
+    ? progressText(step, progress, t)
     : queued
       ? t("status.queued")
       : state === "done"
@@ -229,6 +230,7 @@ function RailItem({
       )}
       <button
         type="button"
+        aria-current={active ? "step" : undefined}
         onClick={() => goToStage(id)}
         className="group relative flex w-full items-start gap-3 rounded-xl px-3 py-[9px] text-left"
       >
@@ -273,7 +275,7 @@ function RailItem({
                       ? "text-ember-300"
                       : state === "done"
                         ? "text-gold-300/80"
-                        : "text-snow-500",
+                        : "text-snow-300",
               )}
             >
               {sub}

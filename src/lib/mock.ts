@@ -8,9 +8,13 @@ import prefsIni from "../../crates/core/data/templates/SkyrimPrefs.ini?raw";
 import tweakCatalog from "../../crates/core/data/ini-tweaks.json";
 import modlistManifest from "../../modlist/manifest.json";
 import type { Backend } from "./backend";
+import { STAGES, type StageId } from "./journey";
+import reviewScenarios from "./review-scenarios.json";
 import type {
   ConsoleDepot,
+  ProgressPhase,
   GameInstall,
+  Language,
   LogLevel,
   ModEntry,
   ModView,
@@ -76,9 +80,23 @@ function fakeQrRows(seed: number): string[] {
   return grid.map((row) => row.map((on) => (on ? "██" : "  ")).join(""));
 }
 
+export interface MockPreview {
+  id: string;
+  stage: StageId;
+  ack: Set<StageId>;
+  runningStep: StepId | null;
+  progress: { fraction: number | null; message: string; progressPhase?: ProgressPhase } | null;
+  qrRows: string[] | null;
+}
+
 export function createMockBackend(): Backend {
   const eventHandlers = new Set<(e: PipelineEvent) => void>();
   const finishHandlers = new Set<(e: RunFinished) => void>();
+  const params = new URLSearchParams(window.location.search);
+  const scenario = reviewScenarios.find(({ id }) => id === params.get("scenario"));
+  const scenarioId = scenario?.id;
+  const requestedLanguage = params.get("lang");
+  const language: Language | null = requestedLanguage === "pt-BR" || requestedLanguage === "en-US" ? requestedLanguage : null;
   let cancelled = false;
   let running = false;
 
@@ -90,7 +108,7 @@ export function createMockBackend(): Backend {
     }
   })();
 
-  let settings: Settings = stored ?? {
+  let settings: Settings = (!scenario && stored) || {
     workspaceRoot: "C:\\Games\\Sovngarde",
     gamePathOverride: null,
     steamLogin: "steam-console",
@@ -98,9 +116,12 @@ export function createMockBackend(): Backend {
     graphicsPreset: "High",
     display: { width: null, height: null, mode: "borderless" },
     allowAdultContent: false,
-    language: null,
+    language,
     nexus: null,
   };
+
+  if (language) settings = { ...settings, language };
+  if (scenarioId === "skyrim-failed") settings.gamePathOverride = "C:\\Games\\Wrong folder";
 
   // Steam console route: depots the simulated Steam client "downloads".
   const consoleDepots: ConsoleDepot[] = [
@@ -119,13 +140,20 @@ export function createMockBackend(): Backend {
   }));
 
   // `?edition=special` previews a Special Edition without the Anniversary Upgrade.
-  const special = new URLSearchParams(window.location.search).get("edition") === "special";
+  const special = scenarioId === "ae-missing" || (!scenario && params.get("edition") === "special");
+  const installing = scenarioId?.startsWith("steam-installing") === true;
+  const sourceMissing = installing || scenarioId === "fresh" || scenarioId === "skyrim-failed" || scenarioId === "skyrim-missing" || scenarioId === "skyrim-no-steam";
+  const steamMissing = scenarioId === "skyrim-no-steam";
+  const aeDownloading = scenarioId === "ae-downloading";
+  const aeFinalizing = scenarioId === "ae-finalizing";
+  const unknownProgress = scenarioId === "steam-installing-indeterminate";
+  const steamBusy = installing || aeDownloading || aeFinalizing;
   const source: GameInstall = {
     path: SOURCE_PATH,
     version: "1.6.1170.0",
     store: "steam",
-    edition: special ? "special-edition" : "anniversary-edition",
-    creationClubPlugins: special ? 4 : 74,
+    edition: special || aeDownloading ? "special-edition" : "anniversary-edition",
+    creationClubPlugins: special ? 4 : aeDownloading ? 7 : 75,
     hasResourcePack: !special,
     isTargetVersion: false,
     sizeBytes: 14.2 * GB,
@@ -150,8 +178,8 @@ export function createMockBackend(): Backend {
   const emit = (e: PipelineEvent) => eventHandlers.forEach((h) => h(e));
   const log = (step: StepId, level: LogLevel, message: string) =>
     emit({ kind: "log", step, level, message, timestamp: now() });
-  const progress = (step: StepId, fraction: number | null, message: string) =>
-    emit({ kind: "progress", step, fraction, message });
+  const progress = (step: StepId, fraction: number | null, message: string, progressPhase?: ProgressPhase) =>
+    emit({ kind: "progress", step, fraction, message, progressPhase });
 
   const status = (): StatusReport => ({
     appVersion: "0.1.0",
@@ -169,11 +197,12 @@ export function createMockBackend(): Backend {
       quarantine: `${settings.workspaceRoot}\\Quarantine`,
       backups: `${settings.workspaceRoot}\\Backups`,
     },
-    sourceGame: source,
+    sourceGame: sourceMissing ? null : source,
     sourceError: null,
     stockGame: state.stock,
     steps: STEP_IDS.map((id) => ({ id, title: STEP_TITLES[id], ...state.steps[id] })),
     mo2Installed: state.mo2,
+    mo2Configured: state.mo2,
     mo2Version: state.mo2 ? "2.5.2" : null,
     skseInstalled: state.skse,
     rootBuilderInstalled: state.mo2,
@@ -185,18 +214,23 @@ export function createMockBackend(): Backend {
     stockManifestFiles: state.sealed ? 182 : null,
     quarantined: state.quarantined,
     appliedTweaks: state.tweaks.filter((t) => t.enabled).map((t) => t.id),
-    steamInstalled: true,
-    steamRunning: true,
-    steamApp: {
+    steamInstalled: !steamMissing,
+    steamRunning: !steamMissing,
+    steamApp: sourceMissing && !installing ? null : {
       appId: 489830,
       name: "The Elder Scrolls V: Skyrim Special Edition",
       library: "C:\\Program Files (x86)\\Steam",
       installPath: SOURCE_PATH,
       buildId: "16249637",
       installedDepots: [489831, 489832, 489833],
-      stateFlags: 4,
+      stateFlags: steamBusy ? 1026 : 4,
+      bytesDownloaded: unknownProgress ? null : Math.round((installing ? 5.1 : aeDownloading ? 8.7 : 11.9) * GB),
+      bytesToDownload: unknownProgress ? null : Math.round(11.9 * GB),
+      bytesStaged: aeFinalizing ? 13 * GB : null,
+      bytesToStage: aeFinalizing ? 14 * GB : null,
     },
-    steamAppFullyInstalled: true,
+    steamAppFullyInstalled: !sourceMissing && !steamBusy,
+    anniversaryFiles: sourceMissing || special ? null : { present: aeDownloading ? 7 : 75, total: 75 },
     nexusKeyStored: settings.nexus !== null,
     ready: Boolean(state.stock?.isTargetVersion && state.mo2 && state.skse && state.profile && modlistInstalled()),
   });
@@ -235,12 +269,12 @@ export function createMockBackend(): Backend {
     if (cancelled) throw new Error("Cancelled");
   };
 
-  async function animate(step: StepId, ms: number, label: (f: number) => string) {
+  async function animate(step: StepId, ms: number, label: (f: number) => string, progressPhase?: ProgressPhase) {
     const frames = Math.max(8, Math.round(ms / 90));
     for (let i = 1; i <= frames; i++) {
       guard();
       await sleep(ms / frames);
-      progress(step, i / frames, label(i / frames));
+      progress(step, i / frames, label(i / frames), progressPhase);
     }
   }
 
@@ -261,10 +295,10 @@ export function createMockBackend(): Backend {
         await sleep(700);
         log(step, "info", `Found Skyrim SE 1.6.1170.0 at ${SOURCE_PATH}`);
         if (special) log(step, "warn", ANNIVERSARY_REQUIRED);
-        else log(step, "info", "Anniversary Edition content detected (74 CC plugins)");
+        else log(step, "info", `Anniversary Edition content detected (${source.creationClubPlugins} CC plugins)`);
         return { status: "done", message: "Skyrim SE 1.6.1170.0 (Steam) — 14.2 GB" };
       case "stock-copy":
-        if (special) throw new Error(ANNIVERSARY_REQUIRED);
+        if (special || sourceMissing || steamBusy) throw new Error(ANNIVERSARY_REQUIRED);
         progress(step, null, "Scanning the game folder");
         await sleep(600);
         log(step, "info", `Copying 1,214 files (14.2 GB) from ${SOURCE_PATH} to ${settings.workspaceRoot}\\Stock Game`);
@@ -279,13 +313,12 @@ export function createMockBackend(): Backend {
         log(step, "info", "Stock Game is 1.6.1170.0; fetching the 1.5.97.0 depots from Steam");
         if (settings.steamLogin === "steam-console") {
           log(step, "info", "Downloading through the Steam app — no sign-in needed");
-          log(step, "info", "Opened the Steam console");
           log(step, "info", "Paste each command into the Steam console (Ctrl+V, then Enter), one at a time:");
           for (const d of consoleDepots) log(step, "info", d.command);
           const total = consoleDepots.reduce((n, d) => n + (d.totalBytes ?? 0), 0);
           let before = 0;
           for (const [i, d] of consoleDepots.entries()) {
-            progress(step, i === 0 ? null : before / total, i === 0 ? "Waiting for the Steam console — paste the first command" : `${i} of 3 depots ready — paste the next command`);
+            progress(step, i === 0 ? null : before / total, i === 0 ? "Waiting for the Steam console — paste the first command" : `${i} of 3 depots ready — paste the next command`, "console-waiting");
             for (let w = 0; w < 18; w++) {
               guard();
               await sleep(100);
@@ -297,13 +330,13 @@ export function createMockBackend(): Backend {
             await animate(step, i === 2 ? 900 : 3600, (f) => {
               d.bytes = Math.round(f * size);
               return `Steam is downloading depot ${d.depotId} — ${(d.bytes / GB).toFixed(1)} GB / ${(size / GB).toFixed(1)} GB`;
-            });
+            }, "console-downloading");
             d.state = "ready";
             d.files = i === 2 ? 1 : 17 + i * 4;
             log(step, "success", `Depot ${d.depotId} downloaded (${d.files} files, ${(size / GB).toFixed(1)} GB)`);
             before += size;
           }
-          progress(step, null, "Moving the 1.5.97 files into the Stock Game");
+          progress(step, null, "Moving the 1.5.97 files into the Stock Game", "console-applying");
           await sleep(700);
           for (const d of consoleDepots) {
             log(step, "success", `Depot ${d.depotId}: ${d.files} files moved into the Stock Game`);
@@ -319,7 +352,7 @@ export function createMockBackend(): Backend {
         log(step, "success", "DepotDownloader 3.4.0 ready");
         if (settings.steamLogin === "qr") {
           log(step, "info", "Starting DepotDownloader — scan the QR code with the Steam mobile app to sign in");
-          progress(step, null, "Waiting for Steam sign-in");
+          progress(step, null, "Waiting for Steam sign-in", "steam-qr-sign-in");
           await sleep(900);
           log(step, "info", "Scan the QR code with the Steam mobile app (Steam Guard → scan QR)");
           emit({ kind: "steamQr", step, rows: fakeQrRows(42) });
@@ -331,6 +364,7 @@ export function createMockBackend(): Backend {
           log(step, "success", "Signed in to Steam");
         } else {
           log(step, "info", "Opening DepotDownloader — sign in to Steam in the new console window");
+          progress(step, null, "Waiting for DepotDownloader in its console window", "depot-downloader-console");
           await sleep(2500);
         }
         log(step, "info", "Downloading depot 489831 - Skyrim Special Edition");
@@ -462,7 +496,95 @@ export function createMockBackend(): Backend {
     finishHandlers.forEach((h) => h({ steps, ok: error === null, cancelled, error }));
   }
 
+  function seedPreview(): MockPreview | undefined {
+    if (!scenario) return;
+    const stage = scenario.stage as StageId;
+    const id = scenario.id;
+    const stageIndex = STAGES.findIndex((entry) => entry.id === stage);
+    const earlier = STAGES.slice(0, stageIndex);
+    const ownSteps = STAGES[stageIndex]!.steps;
+    const done = id.endsWith("-done");
+    const failed = id.endsWith("-failed") && id !== "ready-stale-failure";
+    const working = id.endsWith("-running") || id.startsWith("console-");
+    const consoleFlow = id.startsWith("console-");
+    const current = consoleFlow ? "downgrade" : ownSteps.at(-1) ?? null;
+    const completed = new Set(earlier.flatMap((entry) => entry.steps));
+    if (done) ownSteps.forEach((step) => completed.add(step));
+    if (consoleFlow || id === "ready-stale-failure" || id === "ready-waiting") completed.delete("downgrade");
+    if (id === "ready-stale-failure" || id === "ready-waiting") {
+      for (const step of ["seal", "mod-organizer", "ini", "skse", "modlist"] as const) completed.delete(step);
+    }
+    for (const step of completed) state.steps[step].status = "done";
+
+    if (completed.has("stock-copy")) {
+      const target = completed.has("downgrade");
+      state.stock = {
+        ...source,
+        path: `${settings.workspaceRoot}\\Stock Game`,
+        store: "workspace",
+        version: target ? "1.5.97.0" : source.version,
+        isTargetVersion: target,
+      };
+    }
+    state.sealed = completed.has("seal");
+    state.mo2 = completed.has("mod-organizer");
+    state.profile = completed.has("ini");
+    state.skse = completed.has("skse") || id === "modlist-running" || id === "modlist-failed";
+    if (completed.has("modlist")) state.mods = modlistManifest.mods.map((mod) => mod.id);
+    if (id === "modlist-running") state.mods = modlistManifest.mods.slice(0, 2).map((mod) => mod.id);
+    if (state.sealed) state.quarantined = ["d3d11.dll", "enblocal.ini", "Data\\SKSE"];
+    if (state.profile || done || id === "nexus-free") {
+      if (stageIndex > STAGES.findIndex((entry) => entry.id === "nexus") || id === "nexus-done" || id === "nexus-free") {
+        settings.nexus = { userId: 1, name: "Dovahkiin", isPremium: id !== "nexus-free" && id !== "modlist-premium-required", isSupporter: false, profileUrl: null,
+          validatedAt: "2026-11-29T12:00:00Z", sharedWithMo2: true };
+      }
+    }
+    if (id === "modlist-nexus-required") settings.nexus = null;
+    if (id === "options-nsfw" || id === "options-custom-resolution") settings.allowAdultContent = true;
+    if (id === "options-custom-resolution") settings.display = { width: 1920, height: 1080, mode: "windowed" };
+    if (id.startsWith("depots-qr") || id === "depots-failed") settings.steamLogin = "qr";
+    if (id === "depots-console" || id === "depots-user-running") {
+      settings.steamLogin = "username";
+      settings.steamUsername = "Dovahkiin";
+    }
+    if (id === "console-downloading" || id === "console-applying" || id === "console-failed") {
+      for (const [index, depot] of consoleDepots.entries()) {
+        if (id === "console-applying" || index === 0) {
+          Object.assign(depot, { state: "ready", bytes: depot.totalBytes, files: 17, confirmed: true });
+        } else if (index === 1) {
+          Object.assign(depot, { state: failed ? "failed" : "downloading", bytes: Math.round(0.42 * (depot.totalBytes ?? 0)), confirmed: true });
+        }
+      }
+    }
+    if (current && failed) {
+      state.steps[current] = { status: "failed", message: null, finishedAt: null };
+    }
+    if (id === "ready-stale-failure") state.steps.finalize = { status: "failed", message: "An earlier final check failed.", finishedAt: null };
+    const runningStep = working && !failed ? current : null;
+    running = runningStep !== null;
+    const ack = new Set<StageId>(earlier.filter((entry) => entry.id === "welcome" || entry.id === "dlc").map((entry) => entry.id));
+    if (id === "welcome-done") ack.add("welcome");
+    if (id === "ready-stale-failure") ack.clear();
+
+    return {
+      id, stage, ack, runningStep,
+      progress: runningStep ? {
+        fraction: consoleFlow || id === "depots-qr-running" || id === "depots-user-running" ? null : 0.46,
+        message: "",
+        progressPhase: id === "depots-qr-running" ? "steam-qr-sign-in"
+          : id === "depots-user-running" ? "depot-downloader-console"
+          : id === "console-applying" ? "console-applying"
+          : id === "console-downloading" ? "console-downloading"
+          : consoleFlow ? "console-waiting" : undefined,
+      } : null,
+      qrRows: id === "depots-qr-running" ? fakeQrRows(42) : null,
+    };
+  }
+
+  const preview = seedPreview();
+
   const persist = () => {
+    if (preview) return;
     try {
       localStorage.setItem("sovngarde.mock.settings", JSON.stringify(settings));
     } catch {
@@ -472,6 +594,7 @@ export function createMockBackend(): Backend {
 
   return {
     isMock: true,
+    preview,
     getStatus: async () => status(),
     saveSettings: async (next) => {
       settings = { ...next, nexus: settings.nexus };

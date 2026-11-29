@@ -6,8 +6,8 @@ import type { Backend } from "./backend";
 import { getBackend } from "./backend";
 import { detectLanguage, translator } from "./i18n";
 import type { StageId } from "./journey";
-import { STAGES, STEP_TO_STAGE, currentStage, loadAcknowledged, saveAcknowledged } from "./journey";
-import type { Language, LogLevel, PipelineEvent, Settings, StatusReport, StepId, StepStatus } from "./types";
+import { STAGES, currentStage, hasAnniversary, isStageComplete, loadAcknowledged, saveAcknowledged, stageForStep } from "./journey";
+import type { ProgressPhase, Language, LogLevel, PipelineEvent, Settings, StatusReport, StepId, StepStatus } from "./types";
 
 export type View = "journey" | "studio" | "mods" | "bridge" | "settings";
 
@@ -28,6 +28,7 @@ export interface Toast {
 interface Progress {
   fraction: number | null;
   message: string;
+  progressPhase?: ProgressPhase;
 }
 
 interface StoreState {
@@ -52,7 +53,7 @@ interface StoreState {
   screen: [number, number] | null;
 
   init(): Promise<void>;
-  refresh(): Promise<void>;
+  refresh(quiet?: boolean): Promise<void>;
   setView(view: View): void;
   goToStage(stage: StageId, fromUser?: boolean): void;
   acknowledge(stage: StageId, advance?: boolean): void;
@@ -70,6 +71,11 @@ interface StoreState {
 let logId = 0;
 let toastId = 0;
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+let polling: Promise<void> | null = null;
+let settingsRevision = 0;
+let statusRequest = 0;
+let settingsWrites = Promise.resolve();
+let savingSettings = false;
 const MAX_LOG = 3000;
 
 const stageIndex = (id: StageId) => STAGES.findIndex((s) => s.id === id);
@@ -100,11 +106,12 @@ export const useStore = create<StoreState>((set, get) => ({
       set({ backend });
       await backend.onEvent((event) => handleEvent(event));
       await backend.onRunFinished((finished) => {
+        const { toast, runningStep, language } = get();
         set({ running: false, runningStep: null });
-        const { toast } = get();
-        const t = translator(get().language);
+        const t = translator(language);
         if (finished.cancelled) toast("info", t("toast.runCancelled"));
         else if (finished.ok) toast("success", t("toast.runDone"));
+        else if (language === "pt-BR") toast("error", runningStep ? t(`activity.failed.${runningStep}`) : t("toast.runFailed"));
         else toast("error", finished.error ?? t("toast.runFailed"));
         void get().refresh();
       });
@@ -113,28 +120,43 @@ export const useStore = create<StoreState>((set, get) => ({
         backend.isRunning(),
         backend.screenResolution().catch(() => null),
       ]);
-      const ack = get().ack;
+      const preview = backend.preview;
+      const ack = preview?.ack ?? get().ack;
+      const runningStep = preview?.runningStep ?? null;
       set({
         status,
         running,
         screen,
         language: detectLanguage(status.settings.language),
-        stage: currentStage(status, ack, {}),
+        stage: preview?.stage ?? currentStage(status, ack, {}),
+        ack,
+        runningStep,
+        ...(runningStep && { liveStatus: { [runningStep]: "running" } }),
+        ...(runningStep && preview?.progress && { progress: { [runningStep]: preview.progress } }),
+        ...(preview?.qrRows && { qr: { step: "downgrade", rows: preview.qrRows } }),
       });
     } catch (e) {
       set({ bootError: e instanceof Error ? e.message : String(e) });
     }
   },
 
-  async refresh() {
+  async refresh(quiet = false) {
     const backend = get().backend;
-    if (!backend) return;
-    try {
-      const status = await backend.getStatus();
-      set({ status });
-    } catch (e) {
-      get().toast("error", e instanceof Error ? e.message : String(e));
-    }
+    if (!backend || savingSettings) return;
+    if (quiet && polling) return polling;
+    const revision = settingsRevision;
+    const requestId = ++statusRequest;
+    const request = (async () => {
+      try {
+        const status = await backend.getStatus();
+        if (requestId === statusRequest && revision === settingsRevision && !savingSettings) set({ status });
+      } catch (e) {
+        if (!quiet) get().toast("error", e instanceof Error ? e.message : String(e));
+      }
+    })();
+    polling = request;
+    await request;
+    if (polling === request) polling = null;
   },
 
   setView(view) {
@@ -148,7 +170,7 @@ export const useStore = create<StoreState>((set, get) => ({
     // stage that is running resumes it.
     let follow = get().follow;
     if (fromUser && running) {
-      if (runningStep && stage === STEP_TO_STAGE[runningStep]) follow = true;
+      if (runningStep && stage === stageForStep(runningStep, get().status)) follow = true;
       else if (stage !== current) follow = false;
     }
     if (stage === current) {
@@ -159,9 +181,11 @@ export const useStore = create<StoreState>((set, get) => ({
   },
 
   acknowledge(stage, advance = true) {
+    const { backend, status } = get();
+    if (stage === "dlc" && (!status || !hasAnniversary(status))) return;
     const ack = new Set(get().ack);
     ack.add(stage);
-    saveAcknowledged(ack);
+    if (!backend?.preview) saveAcknowledged(ack);
     set({ ack });
     if (advance) {
       const next = STAGES[stageIndex(stage) + 1];
@@ -170,13 +194,23 @@ export const useStore = create<StoreState>((set, get) => ({
   },
 
   async run(steps) {
-    const { backend, running } = get();
-    if (!backend || running || steps.length === 0) return;
+    if (savingSettings) await settingsWrites;
+    const { backend, running, status } = get();
+    if (!backend || !status || running || steps.length === 0) return;
+    if (steps.includes("stock-copy") && !status.stockGame?.isTargetVersion && !hasAnniversary(status)) {
+      const { ack, liveStatus } = get();
+      get().goToStage(isStageComplete("skyrim", status, ack, liveStatus) ? "dlc" : "skyrim", false);
+      return;
+    }
     const liveStatus = { ...get().liveStatus };
     const progress = { ...get().progress };
     for (const s of steps) {
       liveStatus[s] = "pending";
       delete progress[s];
+    }
+    if (steps.some((step) => step !== "finalize") && (liveStatus.finalize ?? status.steps.find((step) => step.id === "finalize")?.status) === "failed") {
+      liveStatus.finalize = "pending";
+      delete progress.finalize;
     }
     // Each stage shows the log of its step's latest run only.
     const log = get().log.filter((e) => e.step === null || !steps.includes(e.step));
@@ -197,13 +231,26 @@ export const useStore = create<StoreState>((set, get) => ({
     const { backend, status } = get();
     if (!backend || !status) return;
     const next: Settings = { ...status.settings, ...patch, display: { ...status.settings.display, ...(patch.display ?? {}) } };
-    set({ status: { ...status, settings: next } });
+    const revision = ++settingsRevision;
+    savingSettings = true;
+    const changedWorkspace = next.workspaceRoot !== status.settings.workspaceRoot;
+    set({
+      status: { ...status, settings: next },
+      ...(changedWorkspace && { liveStatus: {}, progress: {}, log: [] }),
+    });
+    const request = settingsWrites.then(() => backend.saveSettings(next));
+    settingsWrites = request.then(() => undefined, () => undefined);
     try {
-      const updated = await backend.saveSettings(next);
-      set({ status: updated });
+      const updated = await request;
+      if (revision === settingsRevision) set({ status: updated });
     } catch (e) {
       get().toast("error", e instanceof Error ? e.message : String(e));
-      void get().refresh();
+      if (revision === settingsRevision) {
+        savingSettings = false;
+        void get().refresh();
+      }
+    } finally {
+      if (revision === settingsRevision) savingSettings = false;
     }
   },
 
@@ -219,7 +266,7 @@ export const useStore = create<StoreState>((set, get) => ({
   followLive() {
     const { running, runningStep } = get();
     set({ follow: true });
-    if (running && runningStep) get().goToStage(STEP_TO_STAGE[runningStep], false);
+    if (running && runningStep) get().goToStage(stageForStep(runningStep, get().status), false);
   },
 
   toast(kind, text) {
@@ -248,7 +295,7 @@ function handleEvent(event: PipelineEvent) {
       break;
     }
     case "progress":
-      useStore.setState({ progress: { ...state.progress, [event.step]: { fraction: event.fraction, message: event.message } } });
+      useStore.setState({ progress: { ...state.progress, [event.step]: { fraction: event.fraction, message: event.message, progressPhase: event.progressPhase } } });
       break;
     case "stepStatus": {
       const liveStatus = { ...state.liveStatus, [event.step]: event.status };
@@ -257,7 +304,7 @@ function handleEvent(event: PipelineEvent) {
         patch.runningStep = event.step;
         // Follow the run forward through the journey (never backwards: a run
         // started on a later stage may re-check an earlier step first).
-        const target = STEP_TO_STAGE[event.step];
+        const target = stageForStep(event.step, state.status);
         if (state.follow && stageIndex(target) > stageIndex(state.stage)) {
           patch.direction = 1;
           patch.stage = target;

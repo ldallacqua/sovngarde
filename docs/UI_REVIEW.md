@@ -5,14 +5,14 @@ checklist below, at the sizes and in the languages below. "It builds and the hap
 review. This rule exists because the first real run (2026-11-29) turned up eight problems that a pass over
 the mock happy path had missed.
 
-This file has three parts: the open findings, the review process (partly still to build) and the checklist.
+This file records the first real run's findings, the review process and the checklist.
 
-## Open findings: first real run (2026-11-29)
+## Resolved findings from the first real run (2026-11-29)
 
-The player ran a real install from a fresh PC (Skyrim still downloading in Steam) and screenshotted each
-problem. None is fixed yet. Fix them before new UI work, then run the review below on every touched stage.
+The player captured these findings during a real install with Skyrim still downloading in Steam. The fixes
+were subsequently reviewed in the browser mock. See the [review report](review/2026-11-29.md).
 
-| # | Stage | What happened | What it should do |
+| # | Stage | What happened | Expected behavior verified in the mock |
 | --- | --- | --- | --- |
 | 1 | Skyrim | While Steam was installing Skyrim the stage showed only the title, the buttons and a large empty area. It looked broken. | Detect the in-progress install right away (appmanifest `StateFlags`, `BytesDownloaded` / `BytesToDownload`) and show it at once. Re-check by itself at least every 2 s; no "check again" clicks. |
 | 2 | Skyrim | The "Steam is still installing Skyrim" card only appeared minutes later, and its bar did not look like real progress. | Show the card from the first poll, with real progress (bytes downloaded / total, percent, speed if Steam has it). If the number is unknown, use an obviously indeterminate bar, never a bar that looks real but is not. |
@@ -25,14 +25,12 @@ problem. None is fixed yet. Fix them before new UI work, then run the review bel
 
 ## Review process
 
-Steps 1 to 3 are tooling that does not exist yet; build it before fixing the findings above, so the fixes
-are reviewed with it. Until it exists, do the same by hand: open each state in the preview (`pnpm dev`),
-take screenshots at the three sizes in both languages, and review them against the checklist.
+Capture and review the affected states before marking a UI change complete.
 
-### 1. Every state reachable from a URL (to build)
+### 1. Every state reachable from a URL
 
-Add scenarios to `src/lib/mock.ts`, picked with a URL parameter, for example `?scenario=steam-installing`.
-Each one puts the store into one exact state, so a screenshot needs no clicking and no real game. At least:
+Open `pnpm dev` with `?scenario=steam-installing&lang=pt-BR`. The mock in `src/lib/mock.ts` seeds the state
+before the first render. Add scenarios to [the catalog](../src/lib/review-scenarios.json) as screens change.
 
 - Skyrim: `skyrim-missing`, `steam-installing` (with progress), `skyrim-found`.
 - DLC: `ae-downloading` (x of y), `ae-complete`, `ae-missing`.
@@ -42,14 +40,21 @@ Each one puts the store into one exact state, so a screenshot needs no clicking 
 
 A new stage or state is not done until it has a scenario.
 
-### 2. Screenshots of every scenario (to build)
+### 2. Screenshots of every scenario
 
-A script, for example `pnpm review:shots` (Playwright against `vite preview`), that captures every scenario
-at **1280×800, 1600×900 and 1920×1080**, in **pt-BR and en-US**, with reduced motion on (so screenshots are
-stable). It writes them to `review/<date>/<scenario>-<lang>-<size>.png` (git-ignored) and an `index.html`
-contact sheet to look at them side by side.
+Install Chromium once, then build and capture with Playwright against Vite Preview.
 
-### 3. Expert review (to build: an agent prompt)
+```powershell
+pnpm install
+pnpm exec playwright install chromium --only-shell
+pnpm review:shots
+```
+
+The script captures each scenario at **1280×800, 1600×900 and 1920×1080** in **pt-BR and en-US** with reduced
+motion. It writes screenshots and an `index.html` contact sheet to the ignored `review/<date>/` directory.
+For a targeted pass, use `pnpm review:shots --only console-waiting --out review/console-check`.
+
+### 3. Expert review
 
 An expert UI/UX reviewer looks at every screenshot, not the code: a subagent briefed as a senior product
 designer, or the `design:design-critique` skill. It gets the checklist below and, for each scenario, what the
@@ -59,13 +64,12 @@ player is trying to do there. It reports findings as:
 - **Major:** clearly wrong but usable: off-screen actions, empty voids, English in the PT UI (findings 1, 3, 5, 6).
 - **Minor:** polish: spacing, alignment, copy tone.
 
-Keep the reviewer's prompt in the repo (for example `docs/review/ui-reviewer.md`) so every run uses the same
-brief.
+Use the same [reviewer brief](review/ui-reviewer.md) on every run.
 
 ### 4. Definition of done
 
 - Every blocker and major finding is fixed, and the affected scenarios are reviewed again.
-- Minor findings are fixed or written down here under "Open findings" with the reason.
+- Minor findings are fixed or recorded in the dated review report with the reason.
 - The report to the user includes the contact sheet (or the screenshots of the changed stages) and what the
   review found and fixed. Do not call UI work done before this.
 

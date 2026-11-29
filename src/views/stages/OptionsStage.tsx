@@ -55,7 +55,7 @@ export function OptionsStage() {
 
   return (
     <StageShell id="options" runLabel={t("options.run")} canRun={status.mo2Installed}>
-      <StageBlock className="p-6">
+      <StageBlock className="p-5">
         <SectionLabel>{t("options.preset")}</SectionLabel>
         <div className="mt-4 grid grid-cols-4 gap-3">
           {PRESETS.map((p) => {
@@ -68,7 +68,7 @@ export function OptionsStage() {
                 whileHover={{ y: -3 }}
                 whileTap={{ scale: 0.97 }}
                 className={clsx(
-                  "relative flex flex-col items-start gap-3 rounded-2xl border p-4 text-left transition-colors",
+                  "relative flex flex-col items-start gap-2 rounded-2xl border p-3 text-left transition-colors",
                   active ? "border-transparent" : "border-white/8 bg-black/20 hover:border-white/15",
                 )}
               >
@@ -100,28 +100,39 @@ export function OptionsStage() {
         </div>
       </StageBlock>
 
-      <StageBlock className="flex flex-col gap-6 p-6">
+      <StageBlock className="flex items-start gap-4 p-4">
+        <div className="flex-1">
+          <div className="text-[14.5px] font-semibold text-snow-50">{t("options.adult")}</div>
+          <p className="mt-1 max-w-xl text-[12.5px] leading-relaxed text-snow-400">{t("options.adultBody")}</p>
+        </div>
+        <Switch
+          tone="ember"
+          checked={status.settings.allowAdultContent}
+          onChange={(v) => void saveSettings({ allowAdultContent: v })}
+          label={t("options.adult")}
+        />
+      </StageBlock>
+
+      <StageBlock className="grid items-start gap-4 p-5 lg:grid-cols-[minmax(0,1fr)_auto]">
         <Field label={t("options.resolution")} hint={screen ? `${screen[0]} × ${screen[1]}` : undefined}>
           <div className="flex flex-wrap items-center gap-4">
-          <Segmented
-            value={custom ? "custom" : "auto"}
-            onChange={(v) =>
-              v === "auto" ? void saveSettings({ display: { ...display, width: null, height: null } }) : commitCustom()
-            }
-            options={[
-              { value: "auto", label: t("options.matchMonitor"), icon: Monitor },
-              { value: "custom", label: t("options.custom"), icon: MonitorSmartphone },
-            ]}
-          />
-          <motion.div
-            initial={false}
-            animate={{ opacity: custom ? 1 : 0.4 }}
-            className="flex items-center gap-2"
-          >
-            <input className={`${inputClass} h-10 w-28 text-center font-mono`} value={w} inputMode="numeric" aria-label={t("options.width")} onChange={(e) => setW(e.target.value)} onBlur={commitCustom} />
-            <span className="text-snow-500">×</span>
-            <input className={`${inputClass} h-10 w-28 text-center font-mono`} value={h} inputMode="numeric" aria-label={t("options.height")} onChange={(e) => setH(e.target.value)} onBlur={commitCustom} />
-          </motion.div>
+            <Segmented
+              value={custom ? "custom" : "auto"}
+              onChange={(v) =>
+                v === "auto" ? void saveSettings({ display: { ...display, width: null, height: null } }) : commitCustom()
+              }
+              options={[
+                { value: "auto", label: t("options.matchMonitor"), icon: Monitor },
+                { value: "custom", label: t("options.custom"), icon: MonitorSmartphone },
+              ]}
+            />
+            {custom && (
+              <div className="flex items-center gap-2">
+                <input className={`${inputClass} h-10 max-w-28 text-center font-mono`} value={w} inputMode="numeric" aria-label={t("options.width")} onChange={(e) => setW(e.target.value)} onBlur={commitCustom} />
+                <span className="text-snow-400">×</span>
+                <input className={`${inputClass} h-10 max-w-28 text-center font-mono`} value={h} inputMode="numeric" aria-label={t("options.height")} onChange={(e) => setH(e.target.value)} onBlur={commitCustom} />
+              </div>
+            )}
           </div>
         </Field>
         <Field label={t("options.windowMode")}>
@@ -135,19 +146,6 @@ export function OptionsStage() {
             ]}
           />
         </Field>
-      </StageBlock>
-
-      <StageBlock className="flex items-start gap-4 p-6">
-        <div className="flex-1">
-          <div className="text-[14.5px] font-semibold text-snow-50">{t("options.adult")}</div>
-          <p className="mt-1 max-w-xl text-[12.5px] leading-relaxed text-snow-400">{t("options.adultBody")}</p>
-        </div>
-        <Switch
-          tone="ember"
-          checked={status.settings.allowAdultContent}
-          onChange={(v) => void saveSettings({ allowAdultContent: v })}
-          label={t("options.adult")}
-        />
       </StageBlock>
 
       <StageBlock className="p-6">

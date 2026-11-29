@@ -2,6 +2,7 @@
 // Outside Tauri (plain `pnpm dev` in a browser) a mock backend is used so the UI
 // can be designed and demoed without Skyrim installed.
 
+import type { MockPreview } from "./mock";
 import type {
   BridgeInfo,
   ConsoleStatus,
@@ -22,6 +23,7 @@ import type {
 
 export interface Backend {
   readonly isMock: boolean;
+  readonly preview?: MockPreview;
   getStatus(): Promise<StatusReport>;
   saveSettings(settings: Settings): Promise<StatusReport>;
   isRunning(): Promise<boolean>;

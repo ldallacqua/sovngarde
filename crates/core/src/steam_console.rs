@@ -3,7 +3,7 @@
 //! The Steam client on this PC is already signed in and owns the game, so its
 //! `download_depot` console command can fetch the pinned 1.5.97 depot manifests.
 //! Steam offers no way to run a console command from outside, so the user pastes one
-//! command per depot; Sovngarde opens the console (`steam://open/console`), shows the
+//! command per depot; Sovngarde offers to open the console (`steam://open/console`), shows the
 //! commands, watches Steam's console log and download folder, and moves the finished
 //! files into the Stock Game. `download_depot` writes to `steamapps\content`, never to
 //! the game folder, so the Steam install stays untouched.
@@ -26,7 +26,7 @@ use serde::Serialize;
 use crate::constants::{DOWNGRADE_DEPOTS, DepotPin, SKYRIM_SE_APP_ID};
 use crate::download::human_bytes;
 use crate::error::IoContext;
-use crate::events::StepContext;
+use crate::events::{ProgressPhase, StepContext};
 use crate::game;
 use crate::workspace::Layout;
 use crate::{Error, Result};
@@ -56,11 +56,6 @@ pub fn content_dir(steam_root: &Path, depot_id: u32) -> PathBuf {
 
 pub fn console_log_path(steam_root: &Path) -> PathBuf {
     steam_root.join("logs").join("console_log.txt")
-}
-
-/// Open the console in the running Steam client (starts Steam if needed).
-pub fn open_console(steam_root: &Path) -> bool {
-    std::process::Command::new(steam_root.join("steam.exe")).arg(CONSOLE_URL).spawn().is_ok()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -287,7 +282,7 @@ pub fn status(steam_root: Option<&Path>) -> ConsoleStatus {
     }
 }
 
-fn progress_of(status: &ConsoleStatus) -> (Option<f64>, String) {
+fn progress_of(status: &ConsoleStatus) -> (ProgressPhase, Option<f64>, String) {
     let depots = &status.depots;
     let ready = depots.iter().filter(|d| d.state == DepotState::Ready).count();
     if let Some(active) = depots.iter().find(|d| d.state == DepotState::Downloading) {
@@ -303,32 +298,28 @@ fn progress_of(status: &ConsoleStatus) -> (Option<f64>, String) {
                 .sum();
             Some((done as f64 / total as f64).clamp(0.0, 0.99))
         } else {
-            Some(ready as f64 / depots.len() as f64)
+            None
         };
         let amount = match active.total_bytes {
             Some(total) => format!("{} / {}", human_bytes(active.bytes.min(total)), human_bytes(total)),
             None => human_bytes(active.bytes),
         };
-        return (fraction, format!("Steam is downloading depot {} — {amount}", active.depot_id));
+        return (
+            ProgressPhase::ConsoleDownloading,
+            fraction,
+            format!("Steam is downloading depot {} — {amount}", active.depot_id),
+        );
     }
     if ready == 0 {
-        return (None, "Waiting for the Steam console — paste the first command".into());
+        return (ProgressPhase::ConsoleWaiting, None, "Waiting for the Steam console — paste the first command".into());
     }
-    (
-        Some(ready as f64 / depots.len() as f64),
-        format!("{ready} of {} depots ready — paste the next command", depots.len()),
-    )
+    (ProgressPhase::ConsoleWaiting, None, format!("{ready} of {} depots ready — paste the next command", depots.len()))
 }
 
 /// Wait until Steam has downloaded every pinned depot, then move the files into the
 /// Stock Game. Returns when the files are in place; the caller checks the exe version.
 pub fn run(ctx: &StepContext, layout: &Layout, steam_root: &Path) -> Result<()> {
     ctx.info("Downloading through the Steam app — no sign-in needed");
-    if open_console(steam_root) {
-        ctx.info("Opened the Steam console");
-    } else {
-        ctx.warn(format!("Could not open the Steam console; open {CONSOLE_URL} yourself"));
-    }
     ctx.info("Paste each command into the Steam console (Ctrl+V, then Enter), one at a time:");
     for pin in &DOWNGRADE_DEPOTS {
         ctx.info(command(pin));
@@ -384,19 +375,19 @@ pub fn run(ctx: &StepContext, layout: &Layout, steam_root: &Path) -> Result<()> 
         if current.all_ready() {
             break;
         }
-        let (fraction, label) = progress_of(&current);
-        ctx.progress(fraction, label);
+        let (phase, fraction, label) = progress_of(&current);
+        ctx.phase_progress(phase, fraction, label);
         std::thread::sleep(Duration::from_secs(1));
     }
 
-    ctx.progress(None, "Moving the 1.5.97 files into the Stock Game");
+    ctx.phase_progress(ProgressPhase::ConsoleApplying, None, "Moving the 1.5.97 files into the Stock Game");
     for pin in &DOWNGRADE_DEPOTS {
         let moved = move_depot(&content_dir(steam_root, pin.depot_id), &layout.stock_game())?;
         ctx.success(format!("Depot {}: {moved} files moved into the Stock Game", pin.depot_id));
     }
     let app_dir = steam_root.join("steamapps").join("content").join(format!("app_{SKYRIM_SE_APP_ID}"));
     let _ = std::fs::remove_dir(app_dir); // only succeeds when empty
-    ctx.progress(Some(1.0), "1.5.97 files in place");
+    ctx.phase_progress(ProgressPhase::ConsoleComplete, Some(1.0), "1.5.97 files in place");
     Ok(())
 }
 

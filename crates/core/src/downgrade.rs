@@ -20,7 +20,7 @@ use crate::constants::*;
 use crate::copy::{self, QuarantineReason};
 use crate::download;
 use crate::error::IoContext;
-use crate::events::StepContext;
+use crate::events::{ProgressPhase, StepContext};
 use crate::game;
 use crate::settings::{Settings, SteamLogin};
 use crate::workspace::Layout;
@@ -146,7 +146,7 @@ fn run_captured(ctx: &StepContext, layout: &Layout, exe: &Path, args: &[String])
     use std::sync::mpsc;
 
     ctx.info("Starting DepotDownloader — scan the QR code with the Steam mobile app to sign in");
-    ctx.progress(None, "Waiting for Steam sign-in");
+    ctx.phase_progress(ProgressPhase::SteamQrSignIn, None, "Waiting for Steam sign-in");
 
     let mut command = std::process::Command::new(exe);
     command.args(args).current_dir(layout.tools()).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
@@ -290,7 +290,11 @@ fn run_in_console(ctx: &StepContext, layout: &Layout, exe: &Path, args: &[String
     std::fs::write(&script, contents).at(&script)?;
 
     ctx.info("Opening DepotDownloader — sign in to Steam in the new console window");
-    ctx.progress(None, "Waiting for DepotDownloader (sign in to Steam in the console window)");
+    ctx.phase_progress(
+        ProgressPhase::DepotDownloaderConsole,
+        None,
+        "Waiting for DepotDownloader in its console window",
+    );
 
     let mut command = std::process::Command::new("cmd.exe");
     command.arg("/c").arg(&script).current_dir(layout.tools());

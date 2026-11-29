@@ -101,6 +101,17 @@ pub enum LogLevel {
     Error,
 }
 
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ProgressPhase {
+    ConsoleWaiting,
+    ConsoleDownloading,
+    ConsoleApplying,
+    ConsoleComplete,
+    SteamQrSignIn,
+    DepotDownloaderConsole,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum PipelineEvent {
@@ -112,6 +123,8 @@ pub enum PipelineEvent {
         /// `None` means indeterminate.
         fraction: Option<f64>,
         message: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        progress_phase: Option<ProgressPhase>,
     },
     #[serde(rename_all = "camelCase")]
     StepStatus { step: StepId, status: StepStatus, message: Option<String> },
@@ -191,6 +204,14 @@ impl StepContext {
 
     /// Report progress. Calls are throttled to ~12/s except for completion.
     pub fn progress(&self, fraction: Option<f64>, message: impl Into<String>) {
+        self.report_progress(fraction, message.into(), None);
+    }
+
+    pub fn phase_progress(&self, phase: ProgressPhase, fraction: Option<f64>, message: impl Into<String>) {
+        self.report_progress(fraction, message.into(), Some(phase));
+    }
+
+    fn report_progress(&self, fraction: Option<f64>, message: String, progress_phase: Option<ProgressPhase>) {
         let done = fraction.is_some_and(|f| f >= 1.0);
         if !done {
             let mut last = self.last_progress.lock().unwrap_or_else(|e| e.into_inner());
@@ -202,7 +223,8 @@ impl StepContext {
         self.reporter.emit(PipelineEvent::Progress {
             step: self.step,
             fraction: fraction.map(|f| f.clamp(0.0, 1.0)),
-            message: message.into(),
+            message,
+            progress_phase,
         });
     }
 

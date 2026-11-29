@@ -25,7 +25,7 @@ Steam install, and exposes it to AI agents over MCP. Product overview: [README.m
 Deeper dives: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/PIPELINE.md](docs/PIPELINE.md),
 [docs/AI_BRIDGE.md](docs/AI_BRIDGE.md), [docs/DESIGN.md](docs/DESIGN.md).
 Next big feature (curated modlist): [docs/MODLIST.md](docs/MODLIST.md).
-UI definition of done and open UI findings: [docs/UI_REVIEW.md](docs/UI_REVIEW.md).
+UI review process and findings: [docs/UI_REVIEW.md](docs/UI_REVIEW.md).
 
 ## Commands
 
@@ -35,6 +35,7 @@ pnpm dev                  # UI in a browser with the simulated backend (no Skyri
 pnpm app:dev              # full desktop app
 pnpm typecheck            # tsc --noEmit
 pnpm build                # typecheck + vite build
+pnpm review:shots         # capture the browser scenario matrix
 cargo test --workspace    # Rust tests
 cargo clippy --workspace --all-targets -- -D warnings
 cargo run -p sovngarde-cli -- status --json
@@ -73,8 +74,8 @@ On deep Windows paths set `CARGO_TARGET_DIR` to a short folder if linking fails.
 A screen is not done until every state it can be in (waiting, running, done, failed, and each option the
 player can pick) has passed the expert UI/UX review in [docs/UI_REVIEW.md](docs/UI_REVIEW.md): screenshots
 at 1280×800, 1600×900 and 1920×1080 in pt-BR and en-US, reviewed against its checklist, every blocker and
-major finding fixed. The happy path rendering in the mock is not a review. Fix the open findings listed
-there before starting new UI work.
+major finding fixed. The happy path rendering in the mock is not a review. Fix any open blocker or major
+finding before starting new UI work.
 
 ## Testing without Skyrim
 

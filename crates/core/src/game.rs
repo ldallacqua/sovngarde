@@ -1,6 +1,7 @@
 //! Inspecting a Skyrim Special Edition folder.
 
-use std::path::{Path, PathBuf};
+use std::collections::HashSet;
+use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -90,6 +91,47 @@ pub fn looks_like_skyrim_se(path: &Path) -> bool {
     path.join(GAME_EXE).is_file() && path.join("Data").join("Skyrim.esm").is_file()
 }
 
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnniversaryFiles {
+    pub present: usize,
+    pub total: usize,
+}
+
+impl AnniversaryFiles {
+    pub fn complete(self) -> bool {
+        self.present == self.total
+    }
+}
+
+/// Count files from the game's own Creation Club list. An absent, unreadable or
+/// empty list cannot establish what the Upgrade is meant to contain.
+pub fn anniversary_files(path: &Path) -> Option<AnniversaryFiles> {
+    let manifest = std::fs::read_to_string(path.join("Skyrim.ccc")).ok()?;
+    let data = path.join("Data");
+    let mut seen = HashSet::new();
+    let mut counts = AnniversaryFiles { present: 0, total: 0 };
+    for line in manifest.trim_start_matches('\u{feff}').lines().map(str::trim) {
+        if line.is_empty() || line.starts_with(['#', ';']) {
+            continue;
+        }
+        let mut components = Path::new(line).components();
+        if !matches!(components.next(), Some(Component::Normal(name)) if name == line)
+            || components.next().is_some()
+            || line.contains(['\\', '/', ':'])
+        {
+            return None;
+        }
+        if seen.insert(line.to_ascii_lowercase()) {
+            counts.total += 1;
+            if data.join(line).is_file() {
+                counts.present += 1;
+            }
+        }
+    }
+    (counts.total > 0).then_some(counts)
+}
+
 pub fn inspect(path: &Path, store: GameStore) -> Result<GameInstall> {
     if !looks_like_skyrim_se(path) {
         return Err(Error::GameNotFound(format!(
@@ -109,7 +151,7 @@ pub fn inspect(path: &Path, store: GameStore) -> Result<GameInstall> {
         }
     }
     let has_resource_pack = data.join("_ResourcePack.esl").is_file();
-    let edition = if cc > 4 {
+    let edition = if anniversary_files(path).is_some_and(AnniversaryFiles::complete) {
         Edition::AnniversaryEdition
     } else if version.is_some() {
         Edition::SpecialEdition
@@ -203,6 +245,33 @@ mod tests {
         blob.extend_from_slice(&(97u32 << 16).to_le_bytes());
         blob.extend_from_slice(&[0u8; 32]);
         assert_eq!(parse_fixed_file_info(&blob), Some(GameVersion::new(1, 5, 97, 0)));
+    }
+
+    #[test]
+    fn anniversary_counts_the_list_even_with_extra_plugins_in_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("Data");
+        std::fs::create_dir(&data).unwrap();
+        for name in ["ccOne.esl", "ccExtra.esl", "ccOther.esm"] {
+            std::fs::write(data.join(name), []).unwrap();
+        }
+        assert!(anniversary_files(dir.path()).is_none());
+        let manifest = dir.path().join("Skyrim.ccc");
+        std::fs::write(&manifest, "\u{feff}ccOne.esl\r\n\r\nccTwo.esm\r\nccOne.esl\r\n").unwrap();
+        let files = anniversary_files(dir.path()).unwrap();
+        assert_eq!((files.present, files.total), (1, 2));
+        assert!(!files.complete());
+
+        std::fs::create_dir(data.join("ccTwo.esm")).unwrap();
+        assert!(!anniversary_files(dir.path()).unwrap().complete());
+        std::fs::remove_dir(data.join("ccTwo.esm")).unwrap();
+        std::fs::write(data.join("ccTwo.esm"), []).unwrap();
+        assert!(anniversary_files(dir.path()).unwrap().complete());
+
+        std::fs::write(&manifest, "ccOne.esl\n../outside.esl\n").unwrap();
+        assert!(anniversary_files(dir.path()).is_none());
+        std::fs::write(&manifest, "\r\n").unwrap();
+        assert!(anniversary_files(dir.path()).is_none());
     }
 
     #[test]
