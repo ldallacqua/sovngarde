@@ -21,9 +21,10 @@ pub enum StepId {
     Downgrade,
     Seal,
     ModOrganizer,
+    // Game options come before the mod list: what the list installs depends on them.
+    Ini,
     Skse,
     Modlist,
-    Ini,
     Finalize,
 }
 
@@ -34,9 +35,9 @@ impl StepId {
         StepId::Downgrade,
         StepId::Seal,
         StepId::ModOrganizer,
+        StepId::Ini,
         StepId::Skse,
         StepId::Modlist,
-        StepId::Ini,
         StepId::Finalize,
     ];
 

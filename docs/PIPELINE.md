@@ -1,6 +1,6 @@
 # Setup pipeline
 
-Nine ordered, idempotent steps (`crates/core/src/pipeline.rs`). The UI groups them into 12 journey stages
+Nine ordered, idempotent steps (`crates/core/src/pipeline.rs`). The UI groups them into 11 journey stages
 (`src/lib/journey.ts`); stages without a step (Welcome, DLCs, Nexus) are informational or interactive.
 
 | Step | Journey stage | Needs | Result |
@@ -10,9 +10,9 @@ Nine ordered, idempotent steps (`crates/core/src/pipeline.rs`). The UI groups th
 | `downgrade` | 1.5.97 depots | Stock Game | Stock Game on 1.5.97. |
 | `seal` | Replace & verify | Stock Game on 1.5.97 | Quarantine + BLAKE3 manifest. |
 | `mod-organizer` | Mod Organizer 2 | Stock Game | Portable MO2 instance + `Default` profile + Root Builder plugin. |
-| `skse` | SKSE64 | Stock Game on 1.5.97, MO2 + Root Builder | SKSE 2.0.20 as the MO2 mod `SKSE64`. |
-| `modlist` | Mod list | SKSE, Nexus Premium | The curated list's mods in MO2 + pinned load order. |
 | `ini` | Game options | MO2 | Profile INIs for the chosen preset/display + tweaks. |
+| `skse` | Mod list | Stock Game on 1.5.97, MO2 + Root Builder | SKSE 2.0.20 as the MO2 mod `SKSE64`. |
+| `modlist` | Mod list | SKSE, Nexus Premium | The curated list's mods in MO2 + pinned load order. |
 | `finalize` | Ready | — | Readiness checks + `AI_CONTEXT.md`. |
 
 A step returns `done`, `skipped` (work already present) or fails with a message the user can act on.
@@ -102,6 +102,15 @@ starts through MO2, remove it and restore replaced game files when it closes), `
 registered from a `Root/` folder runs from the game folder) and backups. Between play sessions the Stock Game
 holds only vanilla files. See `crates/core/src/rootbuilder.rs`.
 
+## ini
+
+Writes `Skyrim.ini` / `SkyrimPrefs.ini` from the preset templates (`data/templates/`), applies display
+settings (resolution from settings or the primary monitor, window mode) and the default-on tweaks from
+`data/ini-tweaks.json`. Existing files get a timestamped backup in `Backups/ini/` before any write.
+
+Runs before the mod list: the Game options stage is also where the player makes the choices the list depends
+on (the NSFW switch, `allowAdultContent`).
+
 ## skse
 
 Downloads SKSE64 2.0.20 and installs it as the MO2 mod `SKSE64`: the loader and DLLs go in its `Root/`
@@ -128,12 +137,6 @@ Needs SKSE and a connected Nexus Mods **Premium** account: Nexus only gives apps
    plugin order; plugins the user added are kept after them. LOOT is never run (see "Load order" in MODLIST.md).
 
 Skipped when the lockfile matches the list. FOMOD and RAR archives fail with a clear message for now.
-
-## ini
-
-Writes `Skyrim.ini` / `SkyrimPrefs.ini` from the preset templates (`data/templates/`), applies display
-settings (resolution from settings or the primary monitor, window mode) and the default-on tweaks from
-`data/ini-tweaks.json`. Existing files get a timestamped backup in `Backups/ini/` before any write.
 
 ## finalize
 

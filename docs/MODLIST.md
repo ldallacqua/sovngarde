@@ -32,6 +32,11 @@
   the fallback.
 - **Manifest format:** TOML files in the modlist repo, published as one signed JSON file (see "Manifest
   format" below).
+- **Game options before the mod list; an NSFW switch picks adult variants.** The Game options stage comes
+  before the mod list, because what the list installs depends on the player's choices. Its adult-content
+  switch (`allowAdultContent`) decides whether the list installs adult mods, basically CBBE versus CBBE
+  NeverNude. Not wired yet: the manifest needs mods that apply only for a choice (planned below), and the
+  starter list has no adult variants.
 
 ## Assessment: is a GitHub-hosted manifest a good idea?
 
@@ -166,7 +171,8 @@ Fields of the published JSON:
 - `mods[]`, in priority order: `id`, `name`, `why`, `source` (`nexus { modId, fileId }`), `install`
   (`plain { data?, gameRoot? }`), `version`, `size`, `blake3?`
 - `plugins[]`: load order of the list's own plugins, all enabled
-- Planned: `source` `url` / `bundled`, `install` `fomod { choices }` / `paths`, `optional` mods, `ini` (tweak
+- Planned: `source` `url` / `bundled`, `install` `fomod { choices }` / `paths`, `optional` mods, mods that
+  apply only for a player choice (for example `when = { nsfw = true }` for CBBE, `false` for NeverNude), `ini` (tweak
   ids plus raw overrides), `files[]` (our own config files, with target path and hash)
 
 A `plain` install copies the archive's data folder into `MO2/mods/<name>/`. Two optional fields:

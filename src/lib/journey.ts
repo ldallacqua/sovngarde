@@ -12,9 +12,9 @@ export type StageId =
   | "depots"
   | "apply"
   | "mo2"
+  | "options"
   | "nexus"
   | "modlist"
-  | "options"
   | "ready";
 
 export interface StageDef {
@@ -34,10 +34,11 @@ export const STAGES: StageDef[] = [
   { id: "depots", steps: ["downgrade"], estimate: "5–15 min" },
   { id: "apply", steps: ["seal"], estimate: "1–2 min" },
   { id: "mo2", steps: ["mod-organizer"], estimate: "1 min" },
+  // Before the mod list: which mods it installs depends on these choices (NSFW, later more).
+  { id: "options", steps: ["ini"], estimate: "5 s" },
   { id: "nexus", steps: [] },
   // SKSE is an MO2 mod like the list's mods, so it installs in the same stage.
   { id: "modlist", steps: ["skse", "modlist"], estimate: "1–3 min" },
-  { id: "options", steps: ["ini"], estimate: "5 s" },
   { id: "ready", steps: ["finalize"] },
 ];
 

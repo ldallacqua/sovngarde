@@ -28,9 +28,9 @@ pub struct Settings {
     /// Graphics preset used as the base for `SkyrimPrefs.ini`.
     pub graphics_preset: GraphicsPreset,
     pub display: DisplaySettings,
-    /// The player is fine with adult (NSFW) mods being suggested. Off by default.
-    /// Sovngarde itself installs nothing adult; this is a preference for the AI
-    /// and for future mod lists.
+    /// The NSFW switch: whether the mod list installs adult mods (for example CBBE
+    /// instead of CBBE NeverNude). The AI follows it too. Off by default. Not wired
+    /// into the installer yet; the starter list has no adult variants.
     pub allow_adult_content: bool,
     /// UI language (`en-US` or `pt-BR`). `None` = follow the system language.
     pub language: Option<String>,

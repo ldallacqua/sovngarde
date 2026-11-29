@@ -8,9 +8,9 @@ export type StepId =
   | "downgrade"
   | "seal"
   | "mod-organizer"
+  | "ini"
   | "skse"
   | "modlist"
-  | "ini"
   | "finalize";
 
 export const STEP_IDS: StepId[] = [
@@ -19,9 +19,9 @@ export const STEP_IDS: StepId[] = [
   "downgrade",
   "seal",
   "mod-organizer",
+  "ini",
   "skse",
   "modlist",
-  "ini",
   "finalize",
 ];
 
