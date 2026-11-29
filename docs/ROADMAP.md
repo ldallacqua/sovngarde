@@ -10,6 +10,8 @@
 
 ## Next
 
+- **Curated modlist (top priority, starts 2026-11-30).** Nolvus-like: Sovngarde installs and updates a signed,
+  GitHub-hosted mod manifest, and Play stays inside Sovngarde. Plan: [MODLIST.md](MODLIST.md).
 - **Snapshots & one-button restore.** Wabbajack-style: record the modlist (MO2 `modlist.txt`, archives by
   Nexus file id + hash, INI diffs) as a manifest; restore = verify Stock Game against the sealed manifest,
   re-fetch missing archives, rebuild `mods/` and the profile. Evaluate driving the Wabbajack engine

@@ -24,6 +24,7 @@ Steam install, and exposes it to AI agents over MCP. Product overview: [README.m
 
 Deeper dives: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/PIPELINE.md](docs/PIPELINE.md),
 [docs/AI_BRIDGE.md](docs/AI_BRIDGE.md), [docs/DESIGN.md](docs/DESIGN.md).
+Next big feature (curated modlist): [docs/MODLIST.md](docs/MODLIST.md).
 
 ## Commands
 
