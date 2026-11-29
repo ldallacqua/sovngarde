@@ -20,11 +20,12 @@ Steam install, and exposes it to AI agents over MCP. Product overview: [README.m
 | `src/lib/` | Frontend state (`store.ts`), IPC client (`backend.ts`), browser mock (`mock.ts`), i18n, journey model. |
 | `src/views/stages/` | One component per journey stage. |
 | `src/components/` | Design-system pieces (`ui.tsx`), background, title bar, per-step log, QR. |
-| `docs/` | Architecture, pipeline, AI bridge, design and roadmap notes. |
+| `docs/` | Architecture, pipeline, AI bridge, design, UI review and roadmap notes. |
 
 Deeper dives: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/PIPELINE.md](docs/PIPELINE.md),
 [docs/AI_BRIDGE.md](docs/AI_BRIDGE.md), [docs/DESIGN.md](docs/DESIGN.md).
 Next big feature (curated modlist): [docs/MODLIST.md](docs/MODLIST.md).
+UI definition of done and open UI findings: [docs/UI_REVIEW.md](docs/UI_REVIEW.md).
 
 ## Commands
 
@@ -66,6 +67,14 @@ On deep Windows paths set `CARGO_TARGET_DIR` to a short folder if linking fails.
   map it to a journey stage in `src/lib/journey.ts`, simulate it in `mock.ts`, document it in `docs/PIPELINE.md`.
 - New INI tweak: add it to `crates/core/data/ini-tweaks.json`; optionally translate it under `tweaks` in `i18n.ts`.
 - New MCP tool: `tool_definitions()` + `call_tool()` in `crates/core/src/mcp.rs`, and list it in `docs/AI_BRIDGE.md`.
+
+## UI changes — review before done
+
+A screen is not done until every state it can be in (waiting, running, done, failed, and each option the
+player can pick) has passed the expert UI/UX review in [docs/UI_REVIEW.md](docs/UI_REVIEW.md): screenshots
+at 1280×800, 1600×900 and 1920×1080 in pt-BR and en-US, reviewed against its checklist, every blocker and
+major finding fixed. The happy path rendering in the mock is not a review. Fix the open findings listed
+there before starting new UI work.
 
 ## Testing without Skyrim
 

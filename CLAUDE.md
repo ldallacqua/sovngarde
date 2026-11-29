@@ -8,6 +8,8 @@ Quick reminders:
 - Never modify the user's Steam install, never delete from the Stock Game (quarantine instead), always back up INIs.
 - UI strings go in `src/lib/i18n.ts` in both English and Portuguese.
 - Run `cargo test --workspace` and `pnpm build` before calling a change done.
+- UI work is not done until every state of every touched screen passes the expert review in
+  [docs/UI_REVIEW.md](docs/UI_REVIEW.md). Its open findings come before new UI work.
 
 To *use* Sovngarde as an MCP server (instead of developing it), see [docs/AI_BRIDGE.md](docs/AI_BRIDGE.md);
 this repo's `.mcp.json` registers the CLI server for local development.
