@@ -11,8 +11,17 @@ pub const USER_AGENT: &str = concat!("Sovngarde/", env!("CARGO_PKG_VERSION"));
 /// Steam app id of The Elder Scrolls V: Skyrim Special Edition.
 pub const SKYRIM_SE_APP_ID: u32 = 489_830;
 
+/// Steam app id of the Skyrim Anniversary Upgrade (DLC of the app above).
+pub const SKYRIM_AE_UPGRADE_APP_ID: u32 = 1_746_860;
+
 /// The game version every Sovngarde workspace targets.
 pub const TARGET_GAME_VERSION: GameVersion = GameVersion::new(1, 5, 97, 0);
+
+/// Sovngarde supports Anniversary Edition only, with all of its Creation Club content
+/// (made loadable on 1.5.97 by Backported Extended ESL Support). See docs/MODLIST.md.
+pub const ANNIVERSARY_REQUIRED: &str = "Sovngarde needs Skyrim Anniversary Edition, and the Anniversary Upgrade content \
+     was not found in the game folder. Get the Anniversary Upgrade on Steam, start the game once so Steam downloads \
+     all of its content, then run this step again.";
 
 /// A Steam depot pinned to a specific manifest.
 #[derive(Debug, Clone, Copy, serde::Serialize)]

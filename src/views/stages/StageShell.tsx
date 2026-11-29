@@ -1,5 +1,7 @@
-// Shared layout for every journey stage: medallion + title reveal, the live
-// status strip (progress / error / success), stage content, and run controls.
+// Shared layout for every journey stage: medallion + title reveal, the stage's
+// live card (progress, current action, log / error / result), stage content,
+// and run controls. Every stage reports its own work here — there is no
+// separate activity panel.
 
 import clsx from "clsx";
 import type { LucideIcon } from "lucide-react";
@@ -8,6 +10,7 @@ import {
   Boxes,
   Braces,
   Castle,
+  ChevronRight,
   CircleAlert,
   CircleCheck,
   CircleStop,
@@ -15,6 +18,7 @@ import {
   CloudDownload,
   FastForward,
   Fingerprint,
+  Hourglass,
   KeyRound,
   Layers,
   MonitorCog,
@@ -22,17 +26,19 @@ import {
   Package,
   Play,
   RotateCcw,
+  ScrollText,
   Sparkles,
 } from "lucide-react";
 import { AnimatePresence, motion, type Variants } from "motion/react";
-import type { ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Badge, Button } from "@/components/ui";
 import { ProgressBar } from "@/components/ProgressBar";
+import { LogTicker, StepLog } from "@/components/StepLog";
 import { percent } from "@/lib/format";
 import { useT } from "@/lib/i18n";
 import { STAGES, remainingSteps, stageState, type StageId, type StageState } from "@/lib/journey";
 import { EASE_OUT_EXPO, stageItem } from "@/lib/motion";
-import { useStore } from "@/lib/store";
+import { useStore, type LogEntry } from "@/lib/store";
 import type { StatusReport } from "@/lib/types";
 
 export const STAGE_ICONS: Record<StageId, LucideIcon> = {
@@ -177,7 +183,7 @@ export function StageShell({
         </div>
       </header>
 
-      {def.steps.length > 0 && <StatusStrip id={id} state={state} status={status} />}
+      {def.steps.length > 0 && <StageLive id={id} state={state} status={status} />}
 
       {children}
 
@@ -214,21 +220,44 @@ function StateBadge({ state }: { state: StageState }) {
   );
 }
 
-/** Live progress while running, the error when failed, the result when done. */
-function StatusStrip({ id, state, status }: { id: StageId; state: StageState; status: StatusReport }) {
+type LiveMode = "running" | "queued" | "failed" | "done";
+
+/** What the stage's step is doing, in place: progress, current action and log
+ *  while it runs; a queue note while earlier steps run; the error or the result
+ *  afterwards — each with the step's full log one click away. */
+function StageLive({ id, state, status }: { id: StageId; state: StageState; status: StatusReport }) {
   const t = useT();
   const def = STAGES.find((s) => s.id === id)!;
-  const progress = useStore((s) => s.progress);
-  const live = useStore((s) => s.liveStatus);
   const step = def.steps[def.steps.length - 1]!;
+  const p = useStore((s) => s.progress[step]);
+  const liveStep = useStore((s) => s.liveStatus[step]);
+  const running = useStore((s) => s.running);
+  const log = useStore((s) => s.log);
+  const entries = useMemo(() => log.filter((e) => e.step === step), [log, step]);
+  const [logOpen, setLogOpen] = useState<boolean | null>(null);
+
   const view = status.steps.find((s) => s.id === step);
-  const p = def.steps.map((s) => progress[s]).find((x) => x && x.fraction !== 1) ?? progress[step];
-  const failedMessage = def.steps.map((s) => status.steps.find((v) => v.id === s)).find((v) => v?.status === "failed")?.message;
-  const doneMessage = live[step] === "skipped" || view?.status === "skipped" ? t("status.skipped") : view?.message;
+  const failedMessage = view?.status === "failed" ? view.message : null;
+  const doneMessage = liveStep === "skipped" || view?.status === "skipped" ? t("status.skipped") : view?.message;
+  const mode: LiveMode | null =
+    state === "running"
+      ? "running"
+      : running && liveStep === "pending"
+        ? "queued"
+        : state === "failed" && failedMessage
+          ? "failed"
+          : state === "done" && doneMessage
+            ? "done"
+            : null;
+  // The log opens by itself when something went wrong; the user's choice wins.
+  const open = logOpen ?? mode === "failed";
+  const toggle = entries.length > 0 && mode !== "queued" && (
+    <LogDisclosure count={entries.length} open={open} onToggle={() => setLogOpen(!open)} />
+  );
 
   return (
     <AnimatePresence mode="wait" initial={false}>
-      {state === "running" && (
+      {mode === "running" && (
         <motion.div
           key="running"
           initial={{ opacity: 0, y: 10, height: 0 }}
@@ -237,41 +266,118 @@ function StatusStrip({ id, state, status }: { id: StageId; state: StageState; st
           transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
           className="overflow-hidden"
         >
-          <div className="glass rounded-2xl p-5">
-            <div className="flex items-baseline justify-between gap-4">
-              <span className="truncate font-mono text-[12.5px] text-snow-300">{p?.message || t("common.loading")}</span>
-              <span className="font-display text-[22px] font-semibold text-gold-200 tabular-nums">{percent(p?.fraction)}</span>
+          <div className="glass relative overflow-hidden rounded-2xl p-5">
+            <div className="pointer-events-none absolute inset-x-8 top-0 h-px animate-breathe bg-gradient-to-r from-transparent via-aurora-teal/80 to-transparent" />
+            <div className="flex items-center gap-3">
+              <span className="relative flex size-2.5 shrink-0 items-center justify-center">
+                <span className="absolute inset-0 animate-ping-soft rounded-full bg-aurora-teal" />
+                <span className="relative size-2 rounded-full bg-aurora-teal shadow-[0_0_10px_#2dd4bf]" />
+              </span>
+              <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-snow-100">{p?.message || t("status.running")}</span>
+              <span className="font-display text-[22px] leading-none font-semibold text-gold-200 tabular-nums">{percent(p?.fraction)}</span>
             </div>
-            <ProgressBar className="mt-3.5" fraction={p?.fraction ?? null} active size="lg" />
+            <ProgressBar className="mt-4" fraction={p?.fraction ?? null} active size="lg" />
+            {entries.length > 0 && !open && (
+              <div className="mt-4 border-t border-white/[0.06] pt-3.5">
+                <LogTicker entries={entries} />
+              </div>
+            )}
+            {toggle && <div className="mt-3">{toggle}</div>}
+            <LogBody open={open} entries={entries} />
           </div>
         </motion.div>
       )}
-      {state === "failed" && failedMessage && (
+      {mode === "queued" && (
         <motion.div
-          key="failed"
-          initial={{ opacity: 0, x: -8 }}
-          animate={{ opacity: 1, x: [0, -6, 6, -3, 3, 0] }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.5 }}
-          className="flex items-start gap-3 rounded-2xl border border-ember-400/25 bg-ember-500/[0.08] p-4"
+          key="queued"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.4, ease: EASE_OUT_EXPO }}
+          className="flex items-center gap-3 rounded-2xl border border-frost-400/15 bg-frost-400/[0.05] px-4 py-3"
         >
-          <CircleAlert className="mt-0.5 size-5 shrink-0 text-ember-300" />
-          <p className="selectable text-[13.5px] leading-relaxed text-ember-200">{failedMessage}</p>
+          <motion.span
+            animate={{ rotate: [0, 0, 180, 180] }}
+            transition={{ duration: 2.4, times: [0, 0.4, 0.6, 1], repeat: Infinity, ease: "easeInOut" }}
+            className="grid place-items-center"
+          >
+            <Hourglass className="size-4 text-frost-300" />
+          </motion.span>
+          <p className="text-[13.5px] text-frost-100">{t("live.queued")}</p>
         </motion.div>
       )}
-      {state === "done" && doneMessage && (
+      {mode === "failed" && (
+        <motion.div key="failed" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex flex-col gap-3">
+          <motion.div
+            initial={{ x: -8 }}
+            animate={{ x: [0, -6, 6, -3, 3, 0] }}
+            transition={{ duration: 0.5 }}
+            className="flex items-start gap-3 rounded-2xl border border-ember-400/25 bg-ember-500/[0.08] p-4"
+          >
+            <CircleAlert className="mt-0.5 size-5 shrink-0 text-ember-300" />
+            <p className="selectable text-[13.5px] leading-relaxed text-ember-200">{failedMessage}</p>
+          </motion.div>
+          {toggle}
+          <LogBody open={open} entries={entries} />
+        </motion.div>
+      )}
+      {mode === "done" && (
         <motion.div
           key="done"
           initial={{ opacity: 0, scale: 0.97 }}
           animate={{ opacity: 1, scale: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.4, ease: EASE_OUT_EXPO }}
-          className="flex items-center gap-3 rounded-2xl border border-gold-400/20 bg-gold-400/[0.06] px-4 py-3"
+          className="flex flex-col gap-3"
         >
-          <motion.span initial={{ scale: 0, rotate: -90 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 400, damping: 14, delay: 0.1 }}>
-            <CircleCheck className="size-5 text-gold-300" />
-          </motion.span>
-          <p className="text-[13.5px] text-gold-100">{doneMessage}</p>
+          <div className="flex items-center gap-3 rounded-2xl border border-gold-400/20 bg-gold-400/[0.06] px-4 py-3">
+            <motion.span initial={{ scale: 0, rotate: -90 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 400, damping: 14, delay: 0.1 }}>
+              <CircleCheck className="size-5 text-gold-300" />
+            </motion.span>
+            <p className="min-w-0 flex-1 text-[13.5px] text-gold-100">{doneMessage}</p>
+          </div>
+          {toggle}
+          <LogBody open={open} entries={entries} />
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+function LogDisclosure({ count, open, onToggle }: { count: number; open: boolean; onToggle: () => void }) {
+  const t = useT();
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      className="group inline-flex items-center gap-1.5 self-start rounded-lg px-1.5 py-1 text-[12px] font-medium text-snow-400 transition-colors hover:text-snow-100"
+    >
+      <motion.span animate={{ rotate: open ? 90 : 0 }} transition={{ type: "spring", stiffness: 420, damping: 26 }} className="grid place-items-center">
+        <ChevronRight className="size-3.5" />
+      </motion.span>
+      <ScrollText className="size-3.5 opacity-70" />
+      {open ? t("live.hideLog") : t("live.showLog", { n: count })}
+    </button>
+  );
+}
+
+function LogBody({ open, entries }: { open: boolean; entries: LogEntry[] }) {
+  const t = useT();
+  return (
+    <AnimatePresence initial={false}>
+      {open && (
+        <motion.div
+          key="log"
+          initial={{ opacity: 0, height: 0 }}
+          animate={{ opacity: 1, height: "auto" }}
+          exit={{ opacity: 0, height: 0 }}
+          transition={{ duration: 0.4, ease: EASE_OUT_EXPO }}
+          className="overflow-hidden"
+        >
+          <div className="pt-2">
+            <StepLog entries={entries} emptyText={t("live.empty")} />
+          </div>
         </motion.div>
       )}
     </AnimatePresence>

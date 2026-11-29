@@ -5,7 +5,7 @@
 <h1 align="center">Sovngarde</h1>
 
 <p align="center"><b>Skyrim, forged your way.</b><br/>
-A fast desktop companion that turns a Steam copy of Skyrim Special Edition into a clean, moddable
+A fast desktop companion that turns a Steam copy of Skyrim Anniversary Edition into a clean, moddable
 <b>1.5.97</b> setup with a portable <b>Mod Organizer 2</b> — and opens a bridge so an AI can help you shape it.</p>
 
 ---
@@ -18,10 +18,10 @@ Sovngarde walks you through a guided journey, and you can watch every action liv
 |---|-------|--------------|
 | 1 | **Welcome** | What Sovngarde is and what it will (and won't) touch. |
 | 2 | **Skyrim SE** | Finds the game through Steam (or a folder you pick). Can open Steam to install it. |
-| 3 | **DLCs & AE** | Checks Dawnguard/Hearthfire/Dragonborn and counts Creation Club content. |
+| 3 | **DLCs & AE** | Checks Dawnguard/Hearthfire/Dragonborn and requires the Anniversary Upgrade: all Creation Club content stays in the game. |
 | 4 | **Sovngarde copy** | Copies the game to `C:\Games\Sovngarde\Stock Game`. **Your Steam install is never modified.** |
 | 5 | **1.5.97 depots** | DepotDownloader compares the copy with the official 1.5.97 depots and downloads only what differs. Sign in by scanning a QR code with the Steam app — shown right inside Sovngarde. |
-| 6 | **Replace & verify** | Confirms `SkyrimSE.exe` is 1.5.97, moves non-1.5.97 files to `Quarantine/` (never deleted), seals a BLAKE3 manifest. |
+| 6 | **Replace & verify** | Confirms `SkyrimSE.exe` is 1.5.97, moves leftover mod files to `Quarantine/` (never deleted; Anniversary content stays), seals a BLAKE3 manifest. |
 | 7 | **Mod Organizer 2** | Downloads portable MO2, points it at the Stock Game, creates the `Default` profile with local INIs and saves. |
 | 8 | **SKSE64** | Installs SKSE 2.0.20 — loader into the Stock Game, scripts as an MO2 mod. |
 | 9 | **Nexus Mods** | Optional: paste your personal API key; stored in Windows Credential Manager, optionally shared with MO2. |

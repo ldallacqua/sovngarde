@@ -10,7 +10,9 @@ export function formatBytes(bytes: number | null | undefined): string {
   return `${value.toFixed(value >= 100 || unit === 0 ? 0 : 1)} ${units[unit]}`;
 }
 
+/** Log timestamps: the core already sends local "HH:MM:SS"; ISO strings are converted. */
 export function formatClock(iso: string): string {
+  if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(iso)) return iso;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });

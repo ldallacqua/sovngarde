@@ -39,7 +39,7 @@ The pipeline reports through a `Reporter` trait (`events.rs`):
 
 | Event | Meaning |
 |-------|---------|
-| `log { step, level, message, timestamp }` | One line for the live activity panel. |
+| `log { step, level, message, timestamp }` | One log line; each journey stage shows the lines of its own step. |
 | `progress { step, fraction \| null, message }` | Progress of the running step (`null` = indeterminate). |
 | `stepStatus { step, status, message }` | `pending → running → done \| skipped \| failed`. |
 | `steamQr { step, rows }` | DepotDownloader's console QR code, row by row. Empty rows = signed in. |

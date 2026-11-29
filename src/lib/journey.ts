@@ -29,7 +29,7 @@ export interface StageDef {
 export const STAGES: StageDef[] = [
   { id: "welcome", steps: [] },
   { id: "skyrim", steps: ["detect"] },
-  { id: "dlc", steps: [], optional: true },
+  { id: "dlc", steps: [] },
   { id: "copy", steps: ["stock-copy"], estimate: "3–10 min" },
   { id: "depots", steps: ["downgrade"], estimate: "5–15 min" },
   { id: "apply", steps: ["seal"], estimate: "1–2 min" },
@@ -71,6 +71,15 @@ export function saveAcknowledged(ids: Set<StageId>) {
   }
 }
 
+/**
+ * Sovngarde supports Anniversary Edition only, with all of its Creation Club
+ * content (docs/MODLIST.md). The core calls it Anniversary when it finds more
+ * than the 4 Creation Club plugins every Special Edition ships with.
+ */
+export function hasAnniversary(status: StatusReport): boolean {
+  return [status.sourceGame, status.stockGame].some((g) => g?.edition === "anniversary-edition");
+}
+
 /** Whether a stage's goal is met, judged from the real state on disk. */
 export function isStageComplete(id: StageId, status: StatusReport, ack: Set<StageId>, live: Partial<Record<StepId, StepStatus>>): boolean {
   const step = (s: StepId) => live[s] ?? status.steps.find((v) => v.id === s)?.status ?? "pending";
@@ -81,7 +90,7 @@ export function isStageComplete(id: StageId, status: StatusReport, ack: Set<Stag
     case "skyrim":
       return status.sourceGame !== null || status.stockGame !== null;
     case "dlc":
-      return ack.has("dlc");
+      return hasAnniversary(status) && ack.has("dlc");
     case "copy":
       return status.stockGame !== null;
     case "depots":

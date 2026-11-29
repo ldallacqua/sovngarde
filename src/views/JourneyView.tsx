@@ -1,13 +1,15 @@
 // The guided journey: a vertical path of stages on the left (with a gold
 // thread that fills as stages complete) and the selected stage on the right,
-// sliding in the direction of travel.
+// sliding in the direction of travel. Each rail item narrates its own step
+// while it runs (current action + its own progress bar).
 
 import clsx from "clsx";
-import { Check, CircleStop, FastForward, TriangleAlert } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
-import type { ComponentType } from "react";
+import { Check, CircleStop, FastForward, Radio, TriangleAlert } from "lucide-react";
+import { AnimatePresence, motion, useSpring, useTransform } from "motion/react";
+import { useEffect, type ComponentType } from "react";
 import { ProgressRing } from "@/components/ProgressBar";
 import { Button } from "@/components/ui";
+import { percent } from "@/lib/format";
 import { useT } from "@/lib/i18n";
 import { STAGES, STEP_TO_STAGE, currentStage, remainingSteps, stageState, type StageId, type StageState } from "@/lib/journey";
 import { EASE_OUT_EXPO, spring, stagePage } from "@/lib/motion";
@@ -77,6 +79,8 @@ function JourneyRail() {
   const runningStep = useStore((s) => s.runningStep);
   const run = useStore((s) => s.run);
   const cancel = useStore((s) => s.cancel);
+  const follow = useStore((s) => s.follow);
+  const followLive = useStore((s) => s.followLive);
   if (!status) return null;
   const states = STAGES.map((def) => stageState(def, status, ack, live));
   const done = states.filter((s) => s === "done").length;
@@ -123,6 +127,23 @@ function JourneyRail() {
         <AnimatePresence mode="wait" initial={false}>
           {running ? (
             <motion.div key="cancel" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}>
+              {/* Picking another stage mid-run pauses following; this brings it back. */}
+              <AnimatePresence initial={false}>
+                {!follow && (
+                  <motion.div
+                    key="follow"
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={{ duration: 0.35, ease: EASE_OUT_EXPO }}
+                    className="overflow-hidden"
+                  >
+                    <Button variant="secondary" className="mb-2 w-full" icon={Radio} onClick={followLive}>
+                      {t("live.follow")}
+                    </Button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
               <Button variant="danger" className="w-full" icon={CircleStop} onClick={() => void cancel()}>
                 {t("common.cancel")}
               </Button>
@@ -167,10 +188,17 @@ function RailItem({
 }) {
   const t = useT();
   const goToStage = useStore((s) => s.goToStage);
+  const step = STAGES[index]!.steps.at(-1);
+  const progress = useStore((s) => (step ? s.progress[step] : undefined));
+  const queued = useStore((s) => s.running && step !== undefined && s.liveStatus[step] === "pending");
   const Icon = STAGE_ICONS[id];
-  const sub =
-    state === "running"
-      ? t("status.running")
+  const running = state === "running";
+  // While its step runs, the item narrates the step's current action.
+  const mode = running ? "running" : queued ? "queued" : state;
+  const sub = running
+    ? progress?.message || t("status.running")
+    : queued
+      ? t("status.queued")
       : state === "done"
         ? t("status.done")
         : state === "failed"
@@ -187,7 +215,8 @@ function RailItem({
       transition={{ delay: 0.15 + index * 0.045, duration: 0.55, ease: EASE_OUT_EXPO }}
     >
       {!last && (
-        <span className="absolute left-[29px] top-[calc(50%+15px)] h-[calc(100%-30px)] w-[2px] overflow-hidden rounded-full bg-white/[0.07]">
+        // From the bottom of this node to the top of the next one, whatever the item heights.
+        <span className="absolute top-[39px] left-[29px] h-[calc(100%-30px)] w-[2px] overflow-hidden rounded-full bg-white/[0.07]">
           <motion.span
             className="absolute inset-0 origin-top bg-gradient-to-b from-gold-300 to-gold-500"
             initial={false}
@@ -199,7 +228,7 @@ function RailItem({
       <button
         type="button"
         onClick={() => goToStage(id)}
-        className="group relative flex w-full items-center gap-3 rounded-xl px-3 py-[9px] text-left"
+        className="group relative flex w-full items-start gap-3 rounded-xl px-3 py-[9px] text-left"
       >
         {active && (
           <motion.span
@@ -210,33 +239,89 @@ function RailItem({
         )}
         <span className="absolute inset-0 rounded-xl bg-white/[0.03] opacity-0 transition-opacity group-hover:opacity-100" />
         <Node state={state} upNext={upNext} index={index} icon={Icon} />
-        <span className="relative min-w-0 flex-1">
-          <span
-            className={clsx(
-              "block truncate text-[13px] font-medium transition-colors",
-              active ? "text-snow-50" : state === "done" ? "text-snow-200" : "text-snow-300",
+        <span className="relative min-h-[30px] min-w-0 flex-1">
+          <span className="flex items-baseline gap-2">
+            <span
+              className={clsx(
+                "min-w-0 flex-1 truncate text-[13px] font-medium transition-colors",
+                active || running ? "text-snow-50" : state === "done" ? "text-snow-200" : "text-snow-300",
+              )}
+            >
+              {t(`stages.${id}.short`)}
+            </span>
+            {running && progress?.fraction != null && (
+              <span className="shrink-0 font-mono text-[10.5px] text-gold-200 tabular-nums">{percent(progress.fraction)}</span>
             )}
-          >
-            {t(`stages.${id}.short`)}
           </span>
           <AnimatePresence mode="wait" initial={false}>
             <motion.span
-              key={sub}
+              key={mode}
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.25 }}
+              title={running ? sub : undefined}
               className={clsx(
                 "block truncate text-[11px]",
-                state === "running" ? "text-aurora-green" : state === "failed" ? "text-ember-300" : state === "done" ? "text-gold-300/80" : "text-snow-500",
+                running
+                  ? "text-aurora-green"
+                  : queued
+                    ? "text-frost-300"
+                    : state === "failed"
+                      ? "text-ember-300"
+                      : state === "done"
+                        ? "text-gold-300/80"
+                        : "text-snow-500",
               )}
             >
               {sub}
             </motion.span>
           </AnimatePresence>
+          <AnimatePresence initial={false}>
+            {running && (
+              <motion.span
+                key="bar"
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: "auto" }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.35, ease: EASE_OUT_EXPO }}
+                className="block overflow-hidden"
+              >
+                <RailBar fraction={progress?.fraction ?? null} />
+              </motion.span>
+            )}
+          </AnimatePresence>
         </span>
       </button>
     </motion.li>
+  );
+}
+
+/** A slim per-stage progress bar (spans only, so it can live inside the button). */
+function RailBar({ fraction }: { fraction: number | null }) {
+  const value = useSpring(fraction ?? 0, { stiffness: 80, damping: 20 });
+  const width = useTransform(value, (v) => `${Math.max(0, Math.min(1, v)) * 100}%`);
+  useEffect(() => {
+    value.set(fraction ?? 0);
+  }, [fraction, value]);
+  return (
+    <span className="relative mt-2 mb-0.5 block h-[3px] overflow-hidden rounded-full bg-white/[0.07]">
+      {fraction == null ? (
+        <motion.span
+          className="absolute inset-y-0 block w-2/5 rounded-full bg-gradient-to-r from-teal-700 via-aurora-teal to-aurora-green"
+          initial={{ x: "-110%" }}
+          animate={{ x: ["-110%", "260%"] }}
+          transition={{ duration: 1.5, repeat: Infinity, ease: [0.65, 0, 0.35, 1] }}
+        />
+      ) : (
+        <motion.span
+          className="relative block h-full rounded-full bg-gradient-to-r from-teal-700 via-aurora-teal to-aurora-green"
+          style={{ width }}
+        >
+          <span className="shimmer-bar absolute inset-0 block rounded-full opacity-70" />
+        </motion.span>
+      )}
+    </span>
   );
 }
 

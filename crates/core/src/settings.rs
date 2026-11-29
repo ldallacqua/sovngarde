@@ -19,9 +19,6 @@ pub struct Settings {
     pub workspace_root: PathBuf,
     /// Use this Skyrim folder instead of auto-detecting the Steam install.
     pub game_path_override: Option<PathBuf>,
-    /// Keep Anniversary/Creation Club content in the stock copy. Off by default because
-    /// newer CC files need "Backported Extended ESL Support" on 1.5.97.
-    pub keep_creation_club: bool,
     /// How DepotDownloader signs in to Steam.
     pub steam_login: SteamLogin,
     /// Only used with [`SteamLogin::Username`]. The password is typed by the user
@@ -46,7 +43,6 @@ impl Default for Settings {
         Self {
             workspace_root: default_workspace_root(),
             game_path_override: None,
-            keep_creation_club: false,
             steam_login: SteamLogin::Qr,
             steam_username: None,
             graphics_preset: GraphicsPreset::High,
@@ -147,10 +143,9 @@ pub fn save(settings: &Settings) -> Result<()> {
 }
 
 /// Keys accepted by [`apply_key`] (CLI `config set`, MCP `update_setting`).
-pub const KEYS: [&str; 11] = [
+pub const KEYS: [&str; 10] = [
     "workspace-root",
     "game-path",
-    "keep-creation-club",
     "steam-login",
     "steam-username",
     "graphics-preset",
@@ -184,7 +179,6 @@ pub fn apply_key(settings: &mut Settings, key: &str, value: &str) -> Result<()> 
     match key {
         "workspace-root" if !value.is_empty() => settings.workspace_root = PathBuf::from(value),
         "game-path" => settings.game_path_override = optional(value).map(PathBuf::from),
-        "keep-creation-club" => settings.keep_creation_club = boolean(value)?,
         "steam-login" => {
             settings.steam_login = match value {
                 "qr" => SteamLogin::Qr,

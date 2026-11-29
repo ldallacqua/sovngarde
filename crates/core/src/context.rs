@@ -79,8 +79,8 @@ pub fn markdown(status: &StatusReport) -> String {
     );
     let _ = writeln!(
         md,
-        "- Creation Club / Anniversary content: {}",
-        if s.keep_creation_club { "kept (needs Backported Extended ESL Support on 1.5.97)" } else { "quarantined" }
+        "- Edition: **Anniversary only** — all Creation Club content stays in the game. On 1.5.97 it needs \
+         Backported Extended ESL Support (the curated modlist installs it; never suggest removing CC plugins)"
     );
     match &s.nexus {
         Some(account) => {

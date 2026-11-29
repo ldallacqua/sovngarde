@@ -35,6 +35,9 @@ const STEP_TITLES: Record<StepId, string> = {
 
 const GB = 1024 ** 3;
 const SOURCE_PATH = "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Skyrim Special Edition";
+/** Same text as `ANNIVERSARY_REQUIRED` in crates/core/src/constants.rs. */
+const ANNIVERSARY_REQUIRED =
+  "Sovngarde needs Skyrim Anniversary Edition, and the Anniversary Upgrade content was not found in the game folder. Get the Anniversary Upgrade on Steam, start the game once so Steam downloads all of its content, then run this step again.";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const now = () => new Date().toLocaleTimeString("en-GB", { hour12: false });
@@ -84,7 +87,6 @@ export function createMockBackend(): Backend {
   let settings: Settings = stored ?? {
     workspaceRoot: "C:\\Games\\Sovngarde",
     gamePathOverride: null,
-    keepCreationClub: false,
     steamLogin: "qr",
     steamUsername: null,
     graphicsPreset: "High",
@@ -94,13 +96,15 @@ export function createMockBackend(): Backend {
     nexus: null,
   };
 
+  // `?edition=special` previews a Special Edition without the Anniversary Upgrade.
+  const special = new URLSearchParams(window.location.search).get("edition") === "special";
   const source: GameInstall = {
     path: SOURCE_PATH,
     version: "1.6.1170.0",
     store: "steam",
-    edition: "anniversary-edition",
-    creationClubPlugins: 74,
-    hasResourcePack: true,
+    edition: special ? "special-edition" : "anniversary-edition",
+    creationClubPlugins: special ? 4 : 74,
+    hasResourcePack: !special,
     isTargetVersion: false,
     sizeBytes: 14.2 * GB,
   };
@@ -197,9 +201,11 @@ export function createMockBackend(): Backend {
       case "detect":
         await sleep(700);
         log(step, "info", `Found Skyrim SE 1.6.1170.0 at ${SOURCE_PATH}`);
-        log(step, "info", "Anniversary Edition content detected (74 CC plugins)");
+        if (special) log(step, "warn", ANNIVERSARY_REQUIRED);
+        else log(step, "info", "Anniversary Edition content detected (74 CC plugins)");
         return { status: "done", message: "Skyrim SE 1.6.1170.0 (Steam) — 14.2 GB" };
       case "stock-copy":
+        if (special) throw new Error(ANNIVERSARY_REQUIRED);
         progress(step, null, "Scanning the game folder");
         await sleep(600);
         log(step, "info", `Copying 1,214 files (14.2 GB) from ${SOURCE_PATH} to ${settings.workspaceRoot}\\Stock Game`);
@@ -208,7 +214,7 @@ export function createMockBackend(): Backend {
           return `${file} — ${(f * 14.2).toFixed(1)} GB / 14.2 GB`;
         });
         state.stock = { ...source, path: `${settings.workspaceRoot}\\Stock Game`, store: "workspace" };
-        log(step, "info", "79 non-1.5.97 or non-vanilla entries will be moved to quarantine during the downgrade");
+        log(step, "info", "3 non-vanilla entries will be moved to quarantine after the downgrade");
         return { status: "done", message: "Stock Game created — 1214 copied, 0 already present" };
       case "downgrade": {
         log(step, "info", "Stock Game is 1.6.1170.0; fetching the 1.5.97.0 depots from Steam");
@@ -239,23 +245,21 @@ export function createMockBackend(): Backend {
           return `Downloading 1.5.97 files — ${files[Math.min(files.length - 1, Math.floor(f * files.length))]}`;
         });
         log(step, "info", "Depot 489831 - Downloaded 1.21 GB (3.98 GB uncompressed)");
-        state.stock = { ...state.stock!, version: "1.5.97.0", isTargetVersion: true, edition: "special-edition" };
+        state.stock = { ...state.stock!, version: "1.5.97.0", isTargetVersion: true };
         return { status: "done", message: "Game files replaced with 1.5.97.0 (was 1.6.1170.0)" };
       }
       case "seal": {
         log(step, "success", "SkyrimSE.exe reports 1.5.97.0");
-        const moved = ["Data\\_ResourcePack.bsa", "Data\\_ResourcePack.esl", "Data\\ccBGSSSE001-Fish.esm", "Data\\ccQDRSSE001-SurvivalMode.esl", "Data\\ccBGSSSE025-AdvDSGS.esm"];
+        const moved = ["d3d11.dll", "enblocal.ini", "Data\\SKSE"];
         for (const m of moved) {
           await sleep(180);
-          log(step, "info", `Quarantined ${m} (not part of 1.5.97)`);
+          log(step, "info", `Quarantined ${m} (not a vanilla file)`);
         }
-        log(step, "info", "…and 74 more Creation Club files");
         state.quarantined = moved;
         await animate(step, 2600, (f) => `Hashing stock files — ${(f * 13.1).toFixed(1)} GB / 13.1 GB`);
         log(step, "success", "Sealed stock manifest (182 files)");
         state.sealed = true;
-        state.stock = { ...state.stock!, creationClubPlugins: 0, hasResourcePack: false };
-        return { status: "done", message: "1.5.97.0 verified and sealed; 79 files quarantined" };
+        return { status: "done", message: "1.5.97.0 verified and sealed; 3 files quarantined" };
       }
       case "mod-organizer":
         log(step, "info", "Downloading https://github.com/ModOrganizer2/modorganizer/releases/download/v2.5.2/Mod.Organizer-2.5.2.7z");

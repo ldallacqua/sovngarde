@@ -9,8 +9,9 @@
 //!    shown in the app ([`LoginSurface::App`]); the user scans it with the Steam
 //!    mobile app. Username login opens a console where the user types the password
 //!    straight into DepotDownloader. Sovngarde never handles Steam credentials.
-//! 4. The `seal` step then moves files that are not part of 1.5.97 (AE content,
-//!    mod leftovers) to `Quarantine/` — never deleted — and hashes the result.
+//! 4. The `seal` step then moves non-vanilla files (mod leftovers, ENB, SKSE from the
+//!    source) to `Quarantine/` — never deleted — and hashes the result. Anniversary
+//!    content stays: it is part of the target game (see docs/MODLIST.md).
 
 use std::path::{Path, PathBuf};
 
@@ -20,6 +21,7 @@ use crate::copy::{self, QuarantineReason};
 use crate::download;
 use crate::error::IoContext;
 use crate::events::StepContext;
+use crate::game;
 use crate::settings::{Settings, SteamLogin};
 use crate::workspace::Layout;
 use crate::{Error, Result};
@@ -316,16 +318,11 @@ fn run_in_console(ctx: &StepContext, layout: &Layout, exe: &Path, args: &[String
     }
 }
 
-/// Move non-1.5.97 files out of the stock copy into `Quarantine/` (mirrors paths).
+/// Move non-vanilla files out of the stock copy into `Quarantine/` (mirrors paths).
 /// `managed` lists root files Sovngarde itself installs (e.g. SKSE) and must keep.
-pub fn quarantine(
-    ctx: &StepContext,
-    layout: &Layout,
-    keep_creation_club: bool,
-    managed: &[&str],
-) -> Result<Vec<(String, QuarantineReason)>> {
+pub fn quarantine(ctx: &StepContext, layout: &Layout, managed: &[&str]) -> Result<Vec<(String, QuarantineReason)>> {
     let stock = layout.stock_game();
-    let findings: Vec<_> = copy::audit(&stock, keep_creation_club)
+    let findings: Vec<_> = copy::audit(&stock)
         .into_iter()
         .filter(|(rel, _)| !managed.iter().any(|m| m.eq_ignore_ascii_case(rel)))
         .collect();
@@ -345,12 +342,41 @@ pub fn quarantine(
             std::fs::rename(&from, &to).at(&from)?;
         }
         let why = match reason {
-            QuarantineReason::AnniversaryContent => "not part of 1.5.97",
             QuarantineReason::NonVanilla => "not a vanilla file",
         };
         ctx.info(format!("Quarantined {rel} ({why})"));
     }
     Ok(findings)
+}
+
+/// Move Anniversary content (`cc*` files, `_ResourcePack.*`) that an earlier version of
+/// Sovngarde quarantined back into the stock copy. Returns the restored relative paths.
+/// Files already present in the stock copy are left alone (the quarantined copy stays).
+pub fn restore_anniversary_content(ctx: &StepContext, layout: &Layout) -> Result<Vec<String>> {
+    let held = layout.quarantine().join("Data");
+    let Ok(entries) = std::fs::read_dir(&held) else { return Ok(vec![]) };
+    let data = layout.stock_game().join("Data");
+    let mut restored = Vec::new();
+    for entry in entries.flatten() {
+        if !entry.file_type().is_ok_and(|t| t.is_file()) {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().to_string();
+        let lower = name.to_lowercase();
+        if !(lower.starts_with("_resourcepack.") || game::is_creation_club_file(&lower)) {
+            continue;
+        }
+        let to = data.join(&name);
+        if to.exists() {
+            continue;
+        }
+        std::fs::rename(entry.path(), &to).at(entry.path())?;
+        restored.push(format!("Data\\{name}"));
+    }
+    if !restored.is_empty() {
+        ctx.info(format!("Restored {} Anniversary files from the quarantine", restored.len()));
+    }
+    Ok(restored)
 }
 
 #[cfg(test)]

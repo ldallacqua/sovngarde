@@ -48,7 +48,6 @@ interface StoreState {
   qrSignedIn: boolean;
   log: LogEntry[];
   follow: boolean;
-  activityOpen: boolean;
   toasts: Toast[];
   screen: [number, number] | null;
 
@@ -62,8 +61,8 @@ interface StoreState {
   saveSettings(patch: Partial<Settings>): Promise<void>;
   setLanguage(language: Language | null): Promise<void>;
   setFollow(follow: boolean): void;
-  setActivityOpen(open: boolean): void;
-  clearLog(): void;
+  /** Resume following the run and jump to the stage that is running. */
+  followLive(): void;
   toast(kind: Toast["kind"], text: string): void;
   dismissToast(id: number): void;
 }
@@ -92,7 +91,6 @@ export const useStore = create<StoreState>((set, get) => ({
   qrSignedIn: false,
   log: [],
   follow: true,
-  activityOpen: true,
   toasts: [],
   screen: null,
 
@@ -144,12 +142,17 @@ export const useStore = create<StoreState>((set, get) => ({
   },
 
   goToStage(stage, fromUser = true) {
-    const current = get().stage;
-    // Picking a stage by hand during a run pauses "follow live" so the view
-    // doesn't jump away from what the user chose to look at.
-    const follow = fromUser && get().running && stage !== current ? false : get().follow;
+    const { stage: current, running, runningStep } = get();
+    // Picking another stage by hand during a run pauses "follow live" so the
+    // view doesn't jump away from what the user chose to look at; picking the
+    // stage that is running resumes it.
+    let follow = get().follow;
+    if (fromUser && running) {
+      if (runningStep && stage === STEP_TO_STAGE[runningStep]) follow = true;
+      else if (stage !== current) follow = false;
+    }
     if (stage === current) {
-      set({ view: "journey" });
+      set({ view: "journey", follow });
       return;
     }
     set({ stage, view: "journey", follow, direction: stageIndex(stage) >= stageIndex(current) ? 1 : -1 });
@@ -175,7 +178,9 @@ export const useStore = create<StoreState>((set, get) => ({
       liveStatus[s] = "pending";
       delete progress[s];
     }
-    set({ running: true, liveStatus, progress, qr: null, qrSignedIn: false, activityOpen: true });
+    // Each stage shows the log of its step's latest run only.
+    const log = get().log.filter((e) => e.step === null || !steps.includes(e.step));
+    set({ running: true, liveStatus, progress, log, follow: true, qr: null, qrSignedIn: false });
     try {
       await backend.startSetup(steps);
     } catch (e) {
@@ -211,12 +216,10 @@ export const useStore = create<StoreState>((set, get) => ({
     set({ follow });
   },
 
-  setActivityOpen(activityOpen) {
-    set({ activityOpen });
-  },
-
-  clearLog() {
-    set({ log: [] });
+  followLive() {
+    const { running, runningStep } = get();
+    set({ follow: true });
+    if (running && runningStep) get().goToStage(STEP_TO_STAGE[runningStep], false);
   },
 
   toast(kind, text) {

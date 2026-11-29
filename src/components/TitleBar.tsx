@@ -112,14 +112,16 @@ function ReadinessPill() {
   const live = useStore((s) => s.liveStatus);
   const running = useStore((s) => s.running);
   const goToStage = useStore((s) => s.goToStage);
+  const followLive = useStore((s) => s.followLive);
   if (!status) return null;
   const done = STAGES.filter((s) => isStageComplete(s.id, status, ack, live)).length;
-  const ready = status.ready;
+  // A re-run of a finished setup is still "in progress" until it ends.
+  const ready = status.ready && !running;
   return (
     <motion.button
       type="button"
       layout
-      onClick={() => goToStage(ready ? "ready" : "welcome")}
+      onClick={() => (running ? followLive() : goToStage(ready ? "ready" : "welcome"))}
       whileHover={{ y: -1 }}
       whileTap={{ scale: 0.97 }}
       className={clsx(

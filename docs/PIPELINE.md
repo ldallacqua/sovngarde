@@ -21,13 +21,18 @@ Results are recorded in `sovngarde.json`.
 
 Reads Steam's `libraryfolders.vdf` and `appmanifest_489830.acf`, inspects the folder (`game.rs`): exe
 version, edition (Anniversary content), Creation Club plugin count, size. Never writes anything.
+Warns when the Anniversary Upgrade content is missing: Sovngarde supports Anniversary Edition only
+(see [MODLIST.md](MODLIST.md)). The edition is Anniversary when there are more Creation Club plugins than the
+4 every Special Edition ships with.
 
 ## stock-copy
 
+Fails without Anniversary content (same rule as above), before copying anything. The DLC stage of the UI
+blocks on the same check and offers the Anniversary Upgrade store page and "launch once from Steam".
 Copies the source into `Stock Game/`, skipping files already present with the same size, so it resumes.
 Checks free space first (game size + ~2 GB headroom). Warns when the workspace is inside `Program Files`
 (UAC virtualization); the desktop UI does not let you start the copy there.
-Records which files are not part of vanilla 1.5.97 for the seal step.
+Logs how many non-vanilla files the seal step will quarantine.
 
 ## downgrade
 
@@ -53,9 +58,10 @@ Skipped when the Stock Game is already 1.5.97.
 ## seal
 
 Requires `SkyrimSE.exe` to report 1.5.97 (and warns if its size is not the expected 34,769,792 bytes).
-Moves anything that is not part of vanilla 1.5.97 to `Quarantine/` with a reason (AE Creation Club content
-unless `keepCreationClub`, leftovers like ENB/ReShade/SKSE from the source). Then hashes every file with
-BLAKE3 into `.sovngarde/stock-manifest.json`. `sovngarde verify` / the UI's "Verify integrity" compare
+Moves non-vanilla files to `Quarantine/` with a reason (leftovers like ENB/ReShade/SKSE, loose-file folders
+and mod plugins from the source). Anniversary content — `cc*` plugins and archives, `_ResourcePack.*` — is part
+of the target game and stays; Anniversary files that older versions of Sovngarde quarantined are moved back
+first. Then hashes every file with BLAKE3 into `.sovngarde/stock-manifest.json`. `sovngarde verify` / the UI's "Verify integrity" compare
 against it. The manifest is the foundation for future restore-to-stock.
 
 ## mod-organizer

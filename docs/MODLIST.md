@@ -45,23 +45,28 @@ changes. It needs five guard rails:
 
 ## Anniversary-only: what changes in the app
 
-Today the app treats Anniversary content as optional: `settings.keep_creation_club` (off by default) decides
-whether `copy::audit` moves `cc*` plugins and archives to quarantine, and `_ResourcePack.*` is always
-quarantined. With the decision above:
+**Done (2026-11-29):**
 
-- Remove the `keep_creation_club` setting, its toggles (DLC stage and Settings), the `keep-creation-club` value
-  of the `update_setting` MCP tool and the line in `context.rs`.
-- `copy::audit` stops quarantining `cc*` files and `_ResourcePack.*`.
-- The DLC stage (step 3) is no longer optional: without Anniversary content (`Edition::AnniversaryEdition`,
-  more than 4 CC plugins) it blocks, with actions to open the store page and to run the game once so Steam
-  downloads the content.
+- The `keep_creation_club` setting is gone, with its toggles (DLC stage and Settings), its `keep-creation-club`
+  key (CLI `config set`, MCP `update_setting`) and its line in `AI_CONTEXT.md`. Old `settings.json` files that
+  still carry `keepCreationClub` load fine; the field is ignored.
+- `copy::audit` no longer quarantines `cc*` files or `_ResourcePack.*`; `QuarantineReason` is `NonVanilla` only.
+  The seal step moves Anniversary files that older versions quarantined back into the Stock Game.
+- `detect` warns and `stock-copy` fails without Anniversary content (`Edition::AnniversaryEdition`: more than
+  the 4 CC plugins every Special Edition has); the message is `ANNIVERSARY_REQUIRED` in `constants.rs`.
+- The DLC stage (step 3) is required: without Anniversary content it blocks, with the Anniversary Upgrade store
+  page (app 1746860), "launch once from Steam" and "check again" (it also re-checks every 4 s).
+  `?edition=special` in the browser preview simulates a Special Edition without the upgrade.
+
+**Still to do:**
+
 - Install BEES from Nexus (Premium download) — the first real use of the downloader below. Check its
   requirements (for example Address Library for SKSE Plugins).
-- Enable every CC plugin in the MO2 profile's `plugins.txt`, in `Skyrim.ccc` order.
+- **Verify on a real install** that MO2 loads every CC plugin listed in `Skyrim.ccc` (it treats them as primary
+  plugins); if it does not, write them into the profile's `plugins.txt` in `Skyrim.ccc` order.
 - **Verify on a real install** which master files the current Anniversary content expects: the 1.5.97 masters
   the depot downgrade writes today, or the 1.6.x masters (some community downgrade guides, such as "Best of Both
   Worlds", keep those and swap only the executable).
-- Update `docs/PIPELINE.md`, `src/lib/i18n.ts` (both languages) and `src/lib/mock.ts`.
 
 ## Constraints to design around
 
@@ -100,11 +105,12 @@ diff between the lockfile and the new manifest: added, removed and changed mods.
 
 ## Suggested order for 2026-11-30
 
-0. **UI first:** replace the activity panel with per-stage live feedback (see the second item under "Next" in
-   [ROADMAP.md](ROADMAP.md)).
+0. ~~**UI first:** replace the activity panel with per-stage live feedback~~ — done 2026-11-29 (see "Live
+   feedback" in [DESIGN.md](DESIGN.md)).
 1. **Open decisions:** make the app repo public or publish releases from a public repo; JSON manifest + JSON
    Schema.
-2. **Anniversary-only** changes above (without BEES until the downloader exists).
+2. ~~**Anniversary-only** changes above (without BEES until the downloader exists)~~ — done 2026-11-29; the
+   "Still to do" items above remain.
 3. **Manifest in core:** `crates/core/src/manifest.rs` with parsing, schema version check, signature
    verification and tests.
 4. **Modlist repo skeleton** with BEES plus 2–4 small mods that exercise the flow (at least one FOMOD).

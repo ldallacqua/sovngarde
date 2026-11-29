@@ -220,7 +220,7 @@ fn open_folder(app: AppHandle, which: String) -> CommandResult<()> {
     app.opener().open_path(path.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
 }
 
-/// Steam client actions for Skyrim SE (install, run once, store page).
+/// Steam client actions for Skyrim SE (install, run once, store pages).
 #[tauri::command]
 fn open_steam(app: AppHandle, action: String) -> CommandResult<()> {
     let id = constants::SKYRIM_SE_APP_ID;
@@ -229,6 +229,7 @@ fn open_steam(app: AppHandle, action: String) -> CommandResult<()> {
         "run" => format!("steam://rungameid/{id}"),
         "validate" => format!("steam://validate/{id}"),
         "store" => format!("https://store.steampowered.com/app/{id}/"),
+        "anniversary-store" => format!("https://store.steampowered.com/app/{}/", constants::SKYRIM_AE_UPGRADE_APP_ID),
         "download-steam" => "https://store.steampowered.com/about/".to_string(),
         other => return Err(format!("Unknown Steam action '{other}'")),
     };

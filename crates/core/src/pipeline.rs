@@ -15,7 +15,7 @@ use crate::copy;
 use crate::downgrade::{self, LoginSurface};
 use crate::download::human_bytes;
 use crate::events::{Reporter, StepContext, StepId, StepStatus};
-use crate::game::{self, GameInstall, GameStore};
+use crate::game::{self, Edition, GameInstall, GameStore};
 use crate::mo2;
 use crate::settings::Settings;
 use crate::skse;
@@ -128,7 +128,7 @@ fn run_step(
         StepId::Detect => step_detect(settings, layout, ctx, state),
         StepId::StockCopy => step_stock_copy(settings, layout, ctx, state),
         StepId::Downgrade => step_downgrade(settings, layout, options, ctx),
-        StepId::Seal => step_seal(settings, layout, ctx, state),
+        StepId::Seal => step_seal(layout, ctx, state),
         StepId::ModOrganizer => step_mod_organizer(layout, ctx, state),
         StepId::Skse => step_skse(layout, ctx, state),
         StepId::Ini => step_ini(settings, layout, options, ctx, state),
@@ -159,8 +159,10 @@ fn step_detect(settings: &Settings, layout: &Layout, ctx: &StepContext, state: &
         Ok(source) => {
             let version = source.version.map(|v| v.to_string()).unwrap_or_else(|| "unknown".into());
             ctx.info(format!("Found Skyrim SE {version} at {}", source.path.display()));
-            if source.creation_club_plugins > 4 {
+            if source.edition == Edition::AnniversaryEdition {
                 ctx.info(format!("Anniversary Edition content detected ({} CC plugins)", source.creation_club_plugins));
+            } else {
+                ctx.warn(ANNIVERSARY_REQUIRED);
             }
             if is_within(&layout.root, &source.path) || is_within(&source.path, &layout.root) {
                 return Err(Error::Precondition(
@@ -199,6 +201,9 @@ fn step_stock_copy(
     if is_within(&layout.root, &source.path) || is_within(&source.path, &layout.root) {
         return Err(Error::Precondition("The workspace folder and the game folder overlap.".into()));
     }
+    if source.edition != Edition::AnniversaryEdition {
+        return Err(Error::Precondition(ANNIVERSARY_REQUIRED.into()));
+    }
     if layout.root.to_string_lossy().to_lowercase().contains("program files") {
         ctx.warn("The workspace is inside Program Files; Windows permissions may interfere. C:\\Games is recommended.");
     }
@@ -232,12 +237,9 @@ fn step_stock_copy(
     ));
     let stats = copy::copy_tree(ctx, &source.path, &stock, &plan)?;
 
-    let findings = copy::audit(&stock, settings.keep_creation_club);
+    let findings = copy::audit(&stock);
     if !findings.is_empty() {
-        ctx.info(format!(
-            "{} non-1.5.97 or non-vanilla entries will be moved to quarantine during the downgrade",
-            findings.len()
-        ));
+        ctx.info(format!("{} non-vanilla entries will be moved to quarantine after the downgrade", findings.len()));
     }
     done(format!("Stock Game created — {} copied, {} already present", stats.copied_files, stats.skipped_files))
 }
@@ -266,7 +268,7 @@ fn step_downgrade(settings: &Settings, layout: &Layout, options: &RunOptions, ct
     done(format!("Game files replaced with {TARGET_GAME_VERSION} (was {current})"))
 }
 
-fn step_seal(settings: &Settings, layout: &Layout, ctx: &StepContext, state: &mut WorkspaceState) -> Result<Outcome> {
+fn step_seal(layout: &Layout, ctx: &StepContext, state: &mut WorkspaceState) -> Result<Outcome> {
     let Some(stock) = stock_install(layout) else {
         return Err(Error::Precondition("No Stock Game yet — run 'Create Stock Game copy' first.".into()));
     };
@@ -285,7 +287,11 @@ fn step_seal(settings: &Settings, layout: &Layout, ctx: &StepContext, state: &mu
         ));
     }
 
-    let moved = downgrade::quarantine(ctx, layout, settings.keep_creation_club, &skse::MANAGED_ROOT_FILES)?;
+    // Workspaces made before Sovngarde went Anniversary-only had this content quarantined.
+    let restored = downgrade::restore_anniversary_content(ctx, layout)?;
+    state.quarantined.retain(|rel| !restored.iter().any(|r| r.eq_ignore_ascii_case(rel)));
+
+    let moved = downgrade::quarantine(ctx, layout, &skse::MANAGED_ROOT_FILES)?;
     for (rel, _) in &moved {
         if !state.quarantined.contains(rel) {
             state.quarantined.push(rel.clone());
@@ -293,7 +299,7 @@ fn step_seal(settings: &Settings, layout: &Layout, ctx: &StepContext, state: &mu
     }
 
     if moved.is_empty() {
-        ctx.info("No AE or non-vanilla files found; nothing to quarantine");
+        ctx.info("No non-vanilla files found; nothing to quarantine");
     }
 
     // Re-seal whenever the downgrade ran after the last seal, files moved, or no manifest exists.
@@ -304,7 +310,7 @@ fn step_seal(settings: &Settings, layout: &Layout, ctx: &StepContext, state: &mu
         }
         (None, Some(_)) => false,
     };
-    if !downgraded_after_seal && moved.is_empty() {
+    if !downgraded_after_seal && moved.is_empty() && restored.is_empty() {
         return skipped(format!("{TARGET_GAME_VERSION} verified; the stock manifest is already sealed"));
     }
     snapshot::seal(ctx, layout, &TARGET_GAME_VERSION.to_string(), &skse::MANAGED_ROOT_FILES)?;

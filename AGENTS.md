@@ -19,7 +19,7 @@ Steam install, and exposes it to AI agents over MCP. Product overview: [README.m
 | `src-tauri/src/lib.rs` | Tauri commands — thin wrappers over core. Keep logic out of here. |
 | `src/lib/` | Frontend state (`store.ts`), IPC client (`backend.ts`), browser mock (`mock.ts`), i18n, journey model. |
 | `src/views/stages/` | One component per journey stage. |
-| `src/components/` | Design-system pieces (`ui.tsx`), background, title bar, activity panel, QR. |
+| `src/components/` | Design-system pieces (`ui.tsx`), background, title bar, per-step log, QR. |
 | `docs/` | Architecture, pipeline, AI bridge, design and roadmap notes. |
 
 Deeper dives: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/PIPELINE.md](docs/PIPELINE.md),
@@ -45,7 +45,7 @@ On deep Windows paths set `CARGO_TARGET_DIR` to a short folder if linking fails.
 
 1. **The Steam install is read-only.** Only `steam.rs`/`game.rs` read it; everything else works on the workspace copy.
 2. **The Stock Game stays vanilla 1.5.97** (plus the SKSE loader). Mods go through MO2. Never write mods into it.
-3. **Nothing is deleted from the Stock Game** — non-1.5.97 files are moved to `Quarantine/` with a reason.
+3. **Nothing is deleted from the Stock Game** — non-vanilla files are moved to `Quarantine/` with a reason.
 4. **Every INI write is backed up first** (`tweaks.rs` handles this — use it, don't write INIs directly).
 5. **No credentials in Sovngarde.** Steam sign-in happens inside DepotDownloader (QR or its own console).
    The Nexus key is typed by the user and stored in Windows Credential Manager, never in files or logs.

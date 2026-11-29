@@ -90,11 +90,13 @@ pub fn copy_tree(ctx: &StepContext, src: &Path, dst: &Path, plan: &CopyPlan) -> 
 }
 
 /// Why a file in the stock copy should be moved to quarantine.
+///
+/// Anniversary Edition content (`cc*` files and `_ResourcePack.*`) is never a reason:
+/// Sovngarde targets Anniversary Edition with all of its content, made loadable on
+/// 1.5.97 by Backported Extended ESL Support (see docs/MODLIST.md).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum QuarantineReason {
-    /// Anniversary Edition / Creation Club content that is not part of 1.5.97.
-    AnniversaryContent,
     /// Looks like a mod, ENB, SKSE, or other leftover from a modded install.
     NonVanilla,
 }
@@ -136,8 +138,9 @@ const DATA_MOD_DIRS: [&str; 16] = [
 ];
 
 /// Return `(relative path, reason)` for every entry that should not be in a stock
-/// 1.5.97 game. Nothing is moved here — see [`crate::downgrade::quarantine`].
-pub fn audit(stock: &Path, keep_creation_club: bool) -> Vec<(String, QuarantineReason)> {
+/// 1.5.97 game with its Anniversary content. Nothing is moved here — see
+/// [`crate::downgrade::quarantine`].
+pub fn audit(stock: &Path) -> Vec<(String, QuarantineReason)> {
     let mut findings = Vec::new();
 
     if let Ok(entries) = std::fs::read_dir(stock) {
@@ -163,13 +166,7 @@ pub fn audit(stock: &Path, keep_creation_club: bool) -> Vec<(String, QuarantineR
                 }
                 continue;
             }
-            if lower.starts_with("_resourcepack.") {
-                findings.push((rel, QuarantineReason::AnniversaryContent));
-            } else if is_creation_club_file(&lower) {
-                if !keep_creation_club {
-                    findings.push((rel, QuarantineReason::AnniversaryContent));
-                }
-            } else {
+            if !(lower.starts_with("_resourcepack.") || is_creation_club_file(&lower)) {
                 let mod_plugin = lower.ends_with(".esp")
                     || ((lower.ends_with(".esm") || lower.ends_with(".esl"))
                         && !VANILLA_MASTERS.iter().any(|m| m.eq_ignore_ascii_case(&name)));
@@ -192,7 +189,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn audit_flags_mods_and_ae_content() {
+    fn audit_flags_mods_and_keeps_ae_content() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         std::fs::create_dir_all(root.join("Data/SKSE")).unwrap();
@@ -204,28 +201,21 @@ mod tests {
             "Data/Skyrim.esm",
             "Data/Skyrim - Textures0.bsa",
             "Data/ccBGSSSE001-Fish.esm",
+            "Data/ccBGSSSE001-Fish.bsa",
             "Data/_ResourcePack.esl",
+            "Data/_ResourcePack.bsa",
             "Data/SomeMod.esp",
             "Data/SomeMod.bsa",
         ] {
             std::fs::write(root.join(f), b"x").unwrap();
         }
-        let found: Vec<String> = audit(root, false).into_iter().map(|(p, _)| p).collect();
-        for expected in [
-            "d3d11.dll",
-            "skse64_loader.exe",
-            "Data\\SKSE",
-            "Data\\ccBGSSSE001-Fish.esm",
-            "Data\\_ResourcePack.esl",
-            "Data\\SomeMod.esp",
-            "Data\\SomeMod.bsa",
-        ] {
+        let found: Vec<String> = audit(root).into_iter().map(|(p, _)| p).collect();
+        for expected in ["d3d11.dll", "skse64_loader.exe", "Data\\SKSE", "Data\\SomeMod.esp", "Data\\SomeMod.bsa"] {
             assert!(found.iter().any(|f| f == expected), "missing {expected} in {found:?}");
         }
         assert!(!found.iter().any(|f| f == "Data\\Skyrim.esm" || f == "SkyrimSE.exe"));
         assert!(!found.iter().any(|f| f.contains("Textures0") || f.contains("Video")));
-
-        let keep: Vec<String> = audit(root, true).into_iter().map(|(p, _)| p).collect();
-        assert!(!keep.iter().any(|f| f.contains("ccBGSSSE001")));
+        // Anniversary content stays: it is part of the target game.
+        assert!(!found.iter().any(|f| f.contains("ccBGSSSE001") || f.contains("_ResourcePack")), "{found:?}");
     }
 }

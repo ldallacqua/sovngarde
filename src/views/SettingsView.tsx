@@ -99,9 +99,6 @@ export function SettingsView() {
             ]}
           />
         </Row>
-        <Row icon={Layers} title={t("settings.creationClub")}>
-          <Switch checked={settings.keepCreationClub} onChange={(v) => void saveSettings({ keepCreationClub: v })} label={t("settings.creationClub")} />
-        </Row>
         <Row icon={ShieldAlert} title={t("settings.adult")}>
           <Switch
             checked={settings.allowAdultContent}

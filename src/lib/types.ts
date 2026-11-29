@@ -63,7 +63,6 @@ export interface NexusAccount {
 export interface Settings {
   workspaceRoot: string;
   gamePathOverride: string | null;
-  keepCreationClub: boolean;
   steamLogin: SteamLogin;
   steamUsername: string | null;
   graphicsPreset: GraphicsPreset;
@@ -185,6 +184,6 @@ export interface BridgeInfo {
 }
 
 export type FolderId = "workspace" | "stock" | "mo2" | "profile" | "downloads" | "quarantine" | "backups" | "source";
-export type SteamAction = "install" | "run" | "validate" | "store" | "download-steam";
+export type SteamAction = "install" | "run" | "validate" | "store" | "anniversary-store" | "download-steam";
 export const PROFILE_INIS = ["Skyrim.ini", "SkyrimPrefs.ini", "SkyrimCustom.ini"] as const;
 export type ProfileIni = (typeof PROFILE_INIS)[number];

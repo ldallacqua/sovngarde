@@ -1,10 +1,10 @@
-// Window layout: living backdrop, title bar, the active view, and the live
-// activity column. A short splash covers the first status load.
+// Window layout: living backdrop, title bar and the active view. Live feedback
+// for a run lives inside each journey stage. A short splash covers the first
+// status load.
 
 import { FlaskConical, RefreshCw, TriangleAlert } from "lucide-react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useEffect, useState, type ComponentType } from "react";
-import { ActivityPanel } from "@/components/ActivityPanel";
 import { Background } from "@/components/Background";
 import { Emblem } from "@/components/Emblem";
 import { TitleBar } from "@/components/TitleBar";
@@ -67,7 +67,6 @@ export function App() {
                   <Views />
                   <MockBadge />
                 </main>
-                <ActivityPanel />
               </div>
             </motion.div>
           ) : (

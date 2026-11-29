@@ -24,8 +24,20 @@ Variable** for paths, logs and code. Utilities: `glass`, `glass-strong`, `glass-
 
 `Button` (primary / frost / secondary / ghost / danger; sm–xl; icon, loading), `Card` / `StageBlock`,
 `Badge` (tones), `Switch`, `Segmented` (shared-layout pill), `Field` + `inputClass`, `SectionLabel`,
-`AnimatedNumber`, `CopyButton`, `Point`, `Stat`. Larger pieces: `Background`, `TitleBar`, `ActivityPanel`,
-`ProgressBar` / `ProgressRing`, `SteamQr`, `Emblem`, `Toasts`.
+`AnimatedNumber`, `CopyButton`, `Point`, `Stat`. Larger pieces: `Background`, `TitleBar`,
+`StepLog` / `LogTicker`, `ProgressBar` / `ProgressRing`, `SteamQr`, `Emblem`, `Toasts`.
+
+## Live feedback
+
+No side panels. A run reports inside the journey, stage by stage (each stage maps to at most one core step):
+
+- **Rail item:** the running stage shows its current action, its percent and a thin bar of its own; stages
+  waiting in the same run say "Queued".
+- **Stage page:** `StageLive` (`src/views/stages/StageShell.tsx`) is the stage's live card: action, percent,
+  progress bar and a short ticker of the latest log lines, with that step's full log behind a toggle (open by
+  default when the step failed).
+- **Following the run:** the journey follows the running stage until the user picks another one; the rail's
+  "Follow live" button (or the title-bar pill) resumes it.
 
 ## Motion (`src/lib/motion.ts`)
 
