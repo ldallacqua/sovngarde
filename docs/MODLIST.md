@@ -100,6 +100,8 @@ diff between the lockfile and the new manifest: added, removed and changed mods.
 
 ## Suggested order for 2026-11-30
 
+0. **UI first:** replace the activity panel with per-stage live feedback (see the second item under "Next" in
+   [ROADMAP.md](ROADMAP.md)).
 1. **Open decisions:** make the app repo public or publish releases from a public repo; JSON manifest + JSON
    Schema.
 2. **Anniversary-only** changes above (without BEES until the downloader exists).
