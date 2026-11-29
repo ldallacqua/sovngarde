@@ -68,8 +68,12 @@ pub const MO2_FALLBACK_VERSION: &str = "2.5.2";
 
 /// SKSE64 build for runtime 1.5.97. This version will never change.
 pub const SKSE_VERSION: &str = "2.0.20";
-pub const SKSE_ARCHIVE: &str = "skse64_2_00_20.7z";
-pub const SKSE_URL: &str = "https://skse.silverlock.org/beta/skse64_2_00_20.7z";
+/// SKSE64 2.0.20 on Nexus Mods: mod 30379, file 233411 (listed under "Old files"). Downloaded
+/// with the player's Premium key, like the mod list.
+pub const SKSE_NEXUS_MOD: u64 = 30379;
+pub const SKSE_NEXUS_FILE: u64 = 233411;
+/// Size of that archive in bytes, as Nexus lists it. Checked after every download.
+pub const SKSE_ARCHIVE_SIZE: u64 = 813_935;
 /// Name of the MO2 mod that holds SKSE: loader + DLLs in `Root/` (Root Builder), scripts beside it.
 pub const SKSE_MOD: &str = "SKSE64";
 /// Where older versions of Sovngarde put SKSE's scripts (the loader went into the Stock Game).

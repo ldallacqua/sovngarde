@@ -25,7 +25,7 @@ Sovngarde walks you through a guided journey, and you can watch every action liv
 | 7 | **Mod Organizer 2** | Downloads portable MO2, points it at the Stock Game, creates the `Default` profile with local INIs and saves, and adds the Root Builder plugin. |
 | 8 | **Game options** | Graphics preset, resolution, window mode, curated INI tweaks and the NSFW switch. Comes before the mod list because what it installs depends on these choices. |
 | 9 | **Nexus Mods** | Paste your personal API key (Premium needed for automatic downloads); stored in Windows Credential Manager, optionally shared with MO2. |
-| 10 | **Mod list** | Installs SKSE 2.0.20 as an MO2 mod (Root Builder puts its loader next to the game only while you play), then downloads the curated list from Nexus Mods, installs each mod into MO2 and writes the list's pinned load order. Today: a small starter list (Address Library, BEES, SkyUI). |
+| 10 | **Mod list** | Downloads SKSE 2.0.20 and the curated list from Nexus Mods. SKSE goes in as an MO2 mod (Root Builder puts its loader next to the game only while you play); then each mod is installed into MO2 and the list's pinned load order is written. Today: a small starter list (Address Library, BEES, SkyUI). |
 | 11 | **Ready** | Final checks, then **Play** (MO2 + SKSE). |
 
 Every step is **idempotent** — run it again and it either does nothing or finishes what was left.
@@ -101,4 +101,5 @@ see [docs/ROADMAP.md](docs/ROADMAP.md).
 ## License
 
 [MIT](LICENSE). Skyrim is a trademark of Bethesda Softworks; Sovngarde is an unofficial fan tool and ships no
-game files. Mod Organizer 2, SKSE64 and DepotDownloader are downloaded from their official sources at runtime.
+game files. Mod Organizer 2, Root Builder and DepotDownloader are downloaded from their official GitHub releases at
+runtime; SKSE64 and the mods in the list come from Nexus Mods with your own account.

@@ -11,7 +11,7 @@ Nine ordered, idempotent steps (`crates/core/src/pipeline.rs`). The UI groups th
 | `seal` | Replace & verify | Stock Game on 1.5.97 | Quarantine + BLAKE3 manifest. |
 | `mod-organizer` | Mod Organizer 2 | Stock Game | Portable MO2 instance + `Default` profile + Root Builder plugin. |
 | `ini` | Game options | MO2 | Profile INIs for the chosen preset/display + tweaks. |
-| `skse` | Mod list | Stock Game on 1.5.97, MO2 + Root Builder | SKSE 2.0.20 as the MO2 mod `SKSE64`. |
+| `skse` | Mod list | Stock Game on 1.5.97, MO2 + Root Builder, Nexus Premium key | SKSE 2.0.20 from Nexus Mods as the MO2 mod `SKSE64`. |
 | `modlist` | Mod list | SKSE, Nexus Premium | The curated list's mods in MO2 + pinned load order. |
 | `finalize` | Ready | — | Readiness checks + `AI_CONTEXT.md`. |
 
@@ -113,7 +113,11 @@ on (the NSFW switch, `allowAdultContent`).
 
 ## skse
 
-Downloads SKSE64 2.0.20 and installs it as the MO2 mod `SKSE64`: the loader and DLLs go in its `Root/`
+Downloads SKSE64 2.0.20 from Nexus Mods (mod 30379, file 233411, under "Old files") with the stored Premium
+key, like the mod list, so it needs the Nexus stage done first. The archive is kept as
+`downloads/Nexus/skse-233411.archive` and checked against its listed size (813,935 bytes); a mismatch
+deletes it and fails the step. It is installed as the MO2 mod `SKSE64` with Nexus metadata (MO2 links it to
+its Nexus page; the notes say to ignore update notices, since newer SKSE builds are for Skyrim 1.6): the loader and DLLs go in its `Root/`
 folder (they must sit next to `SkyrimSE.exe`, which MO2's virtual file system cannot provide; Root Builder
 places them there while the game runs), the Papyrus scripts at the mod's top level. MO2's SKSE executable
 points at `mods/SKSE64/Root/skse64_loader.exe`; Root Builder's redirect runs it from the Stock Game.

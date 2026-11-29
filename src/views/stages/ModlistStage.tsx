@@ -1,7 +1,7 @@
-// Mod list: SKSE64 first (the `skse` step, from its official site), then the
-// curated list compiled into the app (modlist/manifest.json), downloaded from
-// Nexus Mods with the user's Premium account and installed into MO2 with a
-// pinned load order (crates/core/src/modlist.rs).
+// Mod list: SKSE64 first (the `skse` step), then the curated list compiled
+// into the app (modlist/manifest.json). Both are downloaded from Nexus Mods with
+// the user's Premium account and installed into MO2, the list with a pinned load
+// order (crates/core/src/modlist.rs).
 
 import clsx from "clsx";
 import { ArrowRight, Braces, ChevronDown, CircleCheck, Crown, ExternalLink, ListOrdered, LoaderCircle, RefreshCw } from "lucide-react";
@@ -16,7 +16,8 @@ import type { ModView, ModlistStatus } from "@/lib/types";
 import { StageShell, useStage } from "./StageShell";
 
 const PREMIUM_URL = "https://www.nexusmods.com/premium";
-const SKSE_URL = "https://skse.silverlock.org/";
+// SKSE64 2.0.20 is file 233411 of mod 30379, under "Old files" (crates/core/src/constants.rs).
+const SKSE_URL = "https://www.nexusmods.com/skyrimspecialedition/mods/30379?tab=files";
 
 /** Reads the list once, then every second while the step runs (the lockfile is saved after each mod). */
 function useModlistStatus(running: boolean, installedVersion: string | null): ModlistStatus | null {
@@ -61,12 +62,14 @@ export function ModlistStage() {
     name: "SKSE64",
     why: t("modlist.skseWhy"),
     version: status.skseVersion,
-    size: 0,
+    size: 813_935,
     modId: 30379,
-    fileId: 0,
+    fileId: 233411,
     pageUrl: SKSE_URL,
     state: status.skseInstalled ? "installed" : "pending",
   };
+  // SKSE comes from Nexus too, so it counts toward what this stage downloads.
+  const toDownload = (list && !list.upToDate ? list.downloadSize : 0) + (status.skseInstalled ? 0 : skse.size);
 
   return (
     <StageShell
@@ -130,12 +133,10 @@ export function ModlistStage() {
               )}
             </div>
             <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-snow-400">
-              <span>{t("modlist.count", { n: list.mods.length })}</span>
-              <span>{formatBytes(list.totalSize)}</span>
+              <span>{t("modlist.countWithBase", { n: list.mods.length })}</span>
+              <span>{formatBytes(list.totalSize + skse.size)}</span>
               <span>Skyrim SE {list.game.version} · Anniversary</span>
-              {!list.upToDate && list.downloadSize > 0 && (
-                <span className="text-frost-200">{t("modlist.toDownload", { size: formatBytes(list.downloadSize) })}</span>
-              )}
+              {toDownload > 0 && <span className="text-frost-200">{t("modlist.toDownload", { size: formatBytes(toDownload) })}</span>}
             </div>
             <motion.ul className="mt-3 flex flex-col gap-1" variants={listStagger} initial="enter" animate="center">
               <ModRow
@@ -143,7 +144,7 @@ export function ModlistStage() {
                 index={-1}
                 active={activeId === "skse"}
                 base
-                linkLabel={t("modlist.openSite")}
+                linkLabel={t("modlist.openNexus")}
                 onOpen={() => void backend?.openLink(skse.pageUrl)}
               />
               {list.mods.map((mod, i) => (
@@ -258,7 +259,7 @@ function ModRow({
         type="button"
         onClick={onOpen}
         title={linkLabel}
-        aria-label={t(base ? "modlist.openModSite" : "modlist.openModNexus", { name: mod.name })}
+        aria-label={t("modlist.openModNexus", { name: mod.name })}
         className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg text-snow-300 transition-colors hover:bg-white/[0.06] hover:text-snow-50"
       >
         <ExternalLink className="size-4" />

@@ -254,11 +254,10 @@ async fn modlist_status() -> CommandResult<ModlistStatus> {
 /// Open a documentation / account page in the browser (allow-listed hosts only).
 #[tauri::command]
 fn open_link(app: AppHandle, url: String) -> CommandResult<()> {
-    const ALLOWED: [&str; 6] = [
+    const ALLOWED: [&str; 5] = [
         "https://www.nexusmods.com/",
         "https://next.nexusmods.com/",
         "https://github.com/",
-        "https://skse.silverlock.org/",
         "https://store.steampowered.com/",
         "https://help.steampowered.com/",
     ];

@@ -289,6 +289,14 @@ export function createMockBackend(): Backend {
     "SkyrimSE.exe",
   ];
 
+  /** Like the core's nexus_download_key: SKSE and the list download through the API, which needs Premium. */
+  function requireNexusPremium() {
+    if (!settings.nexus) throw new Error("Connect your Nexus Mods account first (the Nexus stage). Automatic downloads need Premium.");
+    if (!settings.nexus.isPremium) {
+      throw new Error("Automatic downloads need a Nexus Mods Premium account. Upgrade on nexusmods.com, then connect your account again in the Nexus stage.");
+    }
+  }
+
   async function runStep(step: StepId): Promise<{ status: StepStatus; message: string }> {
     switch (step) {
       case "detect":
@@ -404,7 +412,11 @@ export function createMockBackend(): Backend {
         state.mo2 = true;
         return { status: "done", message: "Mod Organizer 2 2.5.2 and Root Builder 5.1.1 installed and configured" };
       case "skse":
-        await animate(step, 1200, (f) => `skse64_2_00_20.7z — ${(f * 815).toFixed(0)} KB / 815 KB`);
+        if (state.skse) return { status: "skipped", message: "SKSE64 2.0.20 is already installed" };
+        requireNexusPremium();
+        progress(step, null, "Asking Nexus Mods for SKSE64");
+        await sleep(400);
+        await animate(step, 1200, (f) => `skse-233411.archive — ${(f * 795).toFixed(0)} KB / 795 KB`);
         progress(step, null, "Extracting SKSE64");
         await sleep(500);
         log(step, "info", "Installed SKSE as MO2 mod 'SKSE64': 3 files in Root/ (Root Builder deploys them while the game runs), 124 script files");
@@ -414,10 +426,7 @@ export function createMockBackend(): Backend {
         const list = modlistManifest;
         if (!state.skse) throw new Error("Install SKSE64 first: the list's SKSE plugins need it.");
         if (modlistInstalled()) return { status: "skipped", message: `${list.name} ${list.version} is already installed (${list.mods.length} mods)` };
-        if (!settings.nexus) throw new Error("Connect your Nexus Mods account first (the Nexus stage). Automatic downloads need Premium.");
-        if (!settings.nexus.isPremium) {
-          throw new Error("Automatic downloads need a Nexus Mods Premium account. Upgrade on nexusmods.com, then connect your account again in the Nexus stage.");
-        }
+        requireNexusPremium();
         const pending = list.mods.filter((m) => !state.mods.includes(m.id));
         log(step, "info", `${list.name} ${list.version}: ${list.mods.length} mods, ${formatBytes(pending.reduce((n, m) => n + m.size, 0))} to download`);
         for (const [i, m] of list.mods.entries()) {

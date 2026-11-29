@@ -139,7 +139,7 @@ fn run_step(
         StepId::Downgrade => step_downgrade(settings, layout, options, ctx),
         StepId::Seal => step_seal(layout, ctx, state),
         StepId::ModOrganizer => step_mod_organizer(layout, ctx, state),
-        StepId::Skse => step_skse(layout, ctx, state),
+        StepId::Skse => step_skse(settings, layout, ctx, state),
         StepId::Modlist => step_modlist(settings, layout, ctx),
         StepId::Ini => step_ini(settings, layout, options, ctx, state),
         StepId::Finalize => step_finalize(settings, layout, ctx),
@@ -363,7 +363,19 @@ fn step_mod_organizer(layout: &Layout, ctx: &StepContext, state: &mut WorkspaceS
     }
 }
 
-fn step_skse(layout: &Layout, ctx: &StepContext, state: &mut WorkspaceState) -> Result<Outcome> {
+/// The stored Nexus Mods key, when the account can download through the API (Premium).
+fn nexus_download_key(settings: &Settings) -> Result<String> {
+    if settings.nexus.as_ref().is_some_and(|account| !account.is_premium) {
+        return Err(Error::Precondition(nexus::PREMIUM_REQUIRED.into()));
+    }
+    nexus::stored_key().ok_or_else(|| {
+        Error::Precondition(
+            "Connect your Nexus Mods account first (the Nexus stage). Automatic downloads need Premium.".into(),
+        )
+    })
+}
+
+fn step_skse(settings: &Settings, layout: &Layout, ctx: &StepContext, state: &mut WorkspaceState) -> Result<Outcome> {
     let Some(stock) = stock_install(layout) else {
         return Err(Error::Precondition("No Stock Game yet.".into()));
     };
@@ -381,6 +393,7 @@ fn step_skse(layout: &Layout, ctx: &StepContext, state: &mut WorkspaceState) -> 
         state.skse_version = Some(SKSE_VERSION.into());
         return skipped(format!("SKSE64 {SKSE_VERSION} is already installed"));
     }
+    let key = nexus_download_key(settings)?;
     // Older versions of Sovngarde copied the loader straight into the Stock Game.
     for rel in skse::legacy_root_files(layout) {
         downgrade::move_to_quarantine(layout, rel)?;
@@ -389,7 +402,7 @@ fn step_skse(layout: &Layout, ctx: &StepContext, state: &mut WorkspaceState) -> 
             state.quarantined.push(rel.to_string());
         }
     }
-    skse::install(ctx, layout)?;
+    skse::install(ctx, layout, &key)?;
     state.skse_version = Some(SKSE_VERSION.into());
     done(format!("SKSE64 {SKSE_VERSION} installed"))
 }
@@ -411,14 +424,7 @@ fn step_modlist(settings: &Settings, layout: &Layout, ctx: &StepContext) -> Resu
             manifest.mods.len()
         ));
     }
-    if settings.nexus.as_ref().is_some_and(|account| !account.is_premium) {
-        return Err(Error::Precondition(nexus::PREMIUM_REQUIRED.into()));
-    }
-    let Some(key) = nexus::stored_key() else {
-        return Err(Error::Precondition(
-            "Connect your Nexus Mods account first (the Nexus stage). Automatic downloads need Premium.".into(),
-        ));
-    };
+    let key = nexus_download_key(settings)?;
     ctx.info(format!(
         "{} {}: {} mods, {} to download",
         manifest.name,
