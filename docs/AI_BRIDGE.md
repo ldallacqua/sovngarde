@@ -38,6 +38,9 @@ command and JSON for the installed executable.
 | `run_setup_steps` | Run pipeline steps; returns the buffered log. |
 | `launch_game` | Start Skyrim through MO2 + SKSE. |
 
+Planned: curator tools for Nexus lookups, single-file downloads, lab installs and conflict reports. They serve the
+curation process in [curation/README.md](curation/README.md) ("Tools").
+
 ## Rules the server states to the model
 
 - The Stock Game stays vanilla; change the game through MO2 mods and the profile INIs.

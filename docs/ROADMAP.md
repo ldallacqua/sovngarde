@@ -21,9 +21,11 @@
   (`wabbajack-cli`) instead of reimplementing installers.
 - **Restore to stock**: put quarantined files back or re-validate against the depots.
 - **Depot cache**: keep downloaded 1.5.97 chunks so a second machine/workspace downgrades offline.
-- **AI installs mods**: MCP tools to search Nexus, download (premium API or manual "Slow download"
-  hand-off), install into MO2 and place plugins, always reversible via snapshots.
-- **LOOT** integration for plugin sorting.
+- **Curator tools**: CLI and MCP commands that let an AI curator search Nexus, download one pinned file, install
+  it in the lab profile with recorded FOMOD choices, report conflicts and plugin headers, and compare the lab with
+  the one-click install. The process they serve: [curation/README.md](curation/README.md) ("Tools").
+- **LOOT for curators**: libloot behind `modlist sort` (see "Load order" in [MODLIST.md](MODLIST.md)). Players'
+  machines never run LOOT.
 - **Signed releases** with auto-update (Tauri updater).
 
 ## Later

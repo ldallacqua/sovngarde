@@ -10,6 +10,8 @@ Quick reminders:
 - Run `cargo test --workspace` and `pnpm build` before calling a change done.
 - UI work is not done until every state of every touched screen passes the expert review in
   [docs/UI_REVIEW.md](docs/UI_REVIEW.md). Resolve open blockers and major findings before starting new UI work.
+- Adding, updating or removing a mod in `modlist/` follows [docs/curation/README.md](docs/curation/README.md):
+  research, lab install, conflict review and test come before the manifest.
 
 To *use* Sovngarde as an MCP server (instead of developing it), see [docs/AI_BRIDGE.md](docs/AI_BRIDGE.md);
 this repo's `.mcp.json` registers the CLI server for local development.

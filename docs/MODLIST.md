@@ -3,6 +3,8 @@
 > Status: **in progress.** Captured on 2026-11-29. A starter list (`modlist/`) and the `modlist` step exist and
 > pass their tests, but nothing has been installed on a real game yet.
 > This changes the product direction: Sovngarde becomes a curated modlist installer, not only a setup tool.
+> How a mod gets into the list (research, lab install, conflict review, test, manifest):
+> [curation/README.md](curation/README.md).
 
 ## Vision
 
@@ -199,7 +201,8 @@ it removes mods that left the list, keeps unchanged ones and reinstalls changed 
 **The list pins its load order; Sovngarde writes it exactly and never runs LOOT on the user's PC.**
 
 - The curators sort the list's plugins with LOOT when the list changes, test that order in game, and commit it
-  as `plugins = [...]` in `modlist.toml`.
+  as `plugins = [...]` in `modlist.toml`. How they sort and record exceptions: "Load order" in
+  [curation/CONFLICTS.md](curation/CONFLICTS.md).
 - The `modlist` step writes the profile's `plugins.txt` and `loadorder.txt`: the base masters, then every
   Creation Club plugin in `Skyrim.ccc` that exists in the game, then the list's plugins in order. Plugins the
   user added themselves are kept after them (`modlist::write_load_order`).
@@ -234,7 +237,7 @@ the same "Mod list" stage.
 
 Not verified yet: the real archive layouts (the installer finds the Data root by itself; a mod file can set
 `install.data` when that fails). A FOMOD archive stops the step with a clear error until the FOMOD installer
-exists.
+exists. The list's history is in `modlist/CHANGELOG.md`.
 
 ## Suggested order for 2026-11-30
 
@@ -257,6 +260,10 @@ exists.
    from GitHub and show an **Update** button in the journey.
 8. **Packaging:** Tauri bundle (NSIS) + `tauri-plugin-updater` against GitHub Releases (`latest.json`) and a
    release workflow.
+9. **Curation:** ~~the process: research, lab install, conflict review, testing, manifest~~ — documented
+   2026-11-29 in [curation/README.md](curation/README.md). Still to do: the curator commands listed under "Tools"
+   there (Nexus lookups, single-file download, lab install with FOMOD choices, conflict and plugin reports,
+   lab-versus-install diff, `modlist lint`).
 
 This supersedes the "Snapshots & one-button restore" and "Signed releases" items in [ROADMAP.md](ROADMAP.md):
 restoring is re-installing the pinned manifest.

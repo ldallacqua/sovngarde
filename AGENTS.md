@@ -20,11 +20,14 @@ Steam install, and exposes it to AI agents over MCP. Product overview: [README.m
 | `src/lib/` | Frontend state (`store.ts`), IPC client (`backend.ts`), browser mock (`mock.ts`), i18n, journey model. |
 | `src/views/stages/` | One component per journey stage. |
 | `src/components/` | Design-system pieces (`ui.tsx`), background, title bar, per-step log, QR. |
+| `modlist/` | The curated mod list: `modlist.toml`, one `mods/<id>.toml` per mod, the built `manifest.json`, and its records (changelog, decisions, research, rejected mods). |
 | `docs/` | Architecture, pipeline, AI bridge, design, UI review and roadmap notes. |
+| `docs/curation/` | How a mod gets into the list: research, lab install, conflict review, testing, manifest. |
 
 Deeper dives: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/PIPELINE.md](docs/PIPELINE.md),
 [docs/AI_BRIDGE.md](docs/AI_BRIDGE.md), [docs/DESIGN.md](docs/DESIGN.md).
 Next big feature (curated modlist): [docs/MODLIST.md](docs/MODLIST.md).
+Changing the mod list: [docs/curation/README.md](docs/curation/README.md).
 UI review process and findings: [docs/UI_REVIEW.md](docs/UI_REVIEW.md).
 
 ## Commands
@@ -71,6 +74,17 @@ On deep Windows paths set `CARGO_TARGET_DIR` to a short folder if linking fails.
 - Programs that outlive Sovngarde (MO2, Steam) start through `launch::spawn_detached`, not `Command::spawn`:
   under `pnpm tauri dev` the app runs in cargo's job object, and an MO2 started inside it cannot launch anything
   (error 5). See "Play" in `docs/PIPELINE.md`.
+
+## Curating the mod list
+
+A mod goes into `modlist/` only through the whole process in [docs/curation/README.md](docs/curation/README.md):
+research, the owner's approval, an install in the `Curation` MO2 profile, a conflict review, an in-game test, then
+the manifest entry, a check that the one-click install matches the lab, and a changelog entry with save safety.
+"Install mod X" from the owner starts that process. It doesn't skip it.
+
+- Never curate in the `Default` profile: the `modlist` step rewrites it.
+- Downloads need the owner's yes on the exact files and sizes.
+- Use the owner's Nexus key only through `nexus::stored_key()`. Never print or log it, or a signed download link.
 
 ## UI changes — review before done
 
