@@ -12,7 +12,8 @@
 //!
 //! Mod list support: [`file_info`] reads a file's public facts (no key needed) for
 //! `sovngarde modlist build`; [`download_link`] gets a CDN link, which the API only
-//! gives Premium accounts.
+//! gives Premium accounts. [`graphql`] sends any query to the public API; the curator
+//! tools in [`crate::curate`] use it.
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -115,24 +116,37 @@ pub struct FileInfo {
     pub size: u64,
 }
 
-/// Look a file up through the public GraphQL API (no API key needed).
-pub fn file_info(mod_id: u64, file_id: u64) -> Result<FileInfo> {
-    let query = format!(
-        "query {{ modFiles(modId: {mod_id}, gameId: {GAME_ID}) {{ fileId name version category sizeInBytes }} }}"
-    );
-    let mut response = ureq::post(GRAPHQL_URL)
+/// Send one query to the public GraphQL API (no API key) and return its `data`.
+pub fn graphql(query: &str, variables: serde_json::Value) -> Result<serde_json::Value> {
+    let mut response = match ureq::post(GRAPHQL_URL)
         .header("User-Agent", USER_AGENT)
         .header("Accept", "application/json")
-        .send_json(serde_json::json!({ "query": query }))?;
-    let body: serde_json::Value = response.body_mut().read_json()?;
+        .send_json(serde_json::json!({ "query": query, "variables": variables }))
+    {
+        Ok(r) => r,
+        Err(ureq::Error::StatusCode(429)) => {
+            return Err(Error::Precondition("Nexus Mods rate limit reached. Try again in a minute.".into()));
+        }
+        Err(e) => return Err(e.into()),
+    };
+    let mut body: serde_json::Value = response.body_mut().read_json()?;
     if let Some(errors) = body.get("errors") {
         return Err(Error::Http(format!("Nexus Mods GraphQL error: {errors}")));
     }
+    Ok(body.get_mut("data").map(serde_json::Value::take).unwrap_or_default())
+}
+
+/// Look a file up through the public GraphQL API (no API key needed).
+pub fn file_info(mod_id: u64, file_id: u64) -> Result<FileInfo> {
+    let data = graphql(
+        "query($id: ID!) { modFiles(modId: $id, gameId: 1704) { fileId name version category sizeInBytes } }",
+        serde_json::json!({ "id": mod_id }),
+    )?;
     // Large numbers may come back as strings.
     let number = |v: &serde_json::Value| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse().ok()));
     let text = |v: &serde_json::Value| v.as_str().unwrap_or_default().to_string();
-    let file = body
-        .pointer("/data/modFiles")
+    let file = data
+        .pointer("/modFiles")
         .and_then(|files| files.as_array())
         .and_then(|files| files.iter().find(|f| number(&f["fileId"]) == Some(file_id)))
         .ok_or_else(|| {

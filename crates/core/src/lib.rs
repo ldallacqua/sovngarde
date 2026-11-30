@@ -30,6 +30,7 @@
 //! | [`context`]   | Markdown summary of the setup for AI agents                       |
 //! | [`status`]    | One-call snapshot of everything (used by UI, CLI and MCP)         |
 //! | [`nexus`]     | Nexus Mods API key validation + Windows Credential Manager        |
+//! | [`curate`]    | Curator tools: Nexus search, mod facts, requirements, file previews |
 //! | [`mcp`]       | MCP server (stdio JSON-RPC): the AI bridge                        |
 
 pub mod archive;
@@ -37,6 +38,7 @@ pub mod compat;
 pub mod constants;
 pub mod context;
 pub mod copy;
+pub mod curate;
 pub mod downgrade;
 pub mod download;
 pub mod error;

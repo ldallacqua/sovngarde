@@ -21,7 +21,7 @@ use crate::pipeline::{self, RunOptions};
 use crate::settings;
 use crate::workspace::Layout;
 use crate::{Error, Result};
-use crate::{context, launch, mo2, snapshot, status, tweaks};
+use crate::{context, curate, launch, manifest, mo2, snapshot, status, tweaks};
 
 const SUPPORTED_PROTOCOLS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
@@ -33,7 +33,10 @@ curated tweaks (list_tweaks / set_tweaks) over raw INI edits. Every INI write is
 player's preferences in settings (allowAdultContent, graphicsPreset, display). The 'downgrade' step needs the USER: by \
 default they paste three download_depot commands into the Steam console (no sign-in; the commands are in the step \
 log), or they sign in to Steam for DepotDownloader. Prefer asking them to run it from the Sovngarde desktop app, \
-which shows the commands or the QR code. The 'modlist' step downloads the curated mod list from Nexus Mods and needs the user's Nexus Premium account connected in the desktop app. Never ask the user for passwords or API keys.";
+which shows the commands or the QR code. The 'modlist' step downloads the curated mod list from Nexus Mods and needs the user's Nexus Premium account connected in the desktop app. Never ask the user for passwords or API keys. \
+To research a mod for the curated list, follow docs/curation in the Sovngarde repository and use the curate_* tools \
+(curate_search, curate_info, curate_files, curate_describe, curate_preview). They read Nexus without an API key and \
+download nothing. Their flags are leads, not verdicts.";
 
 pub fn serve(workspace: Option<PathBuf>) -> Result<()> {
     let stdin = std::io::stdin();
@@ -173,7 +176,64 @@ fn tool_definitions() -> Vec<Value> {
             &["steps"],
         ),
         tool("launch_game", "Start Skyrim through MO2 + SKSE (starts Steam if needed).", json!({}), &[]),
+        tool(
+            "curate_search",
+            "Find Skyrim Special Edition mods on Nexus by name (stemmed words). Marks mods the list already has.",
+            json!({
+                "query": { "type": "string", "description": "Words from the mod's name" },
+                "sort": { "type": "string", "enum": curate::SearchSort::NAMES, "description": "Default: endorsements" },
+                "count": { "type": "integer", "minimum": 1, "maximum": 50, "description": "Default: 10" }
+            }),
+            &["query"],
+        ),
+        tool(
+            "curate_info",
+            "A Nexus mod's facts, its requirements followed recursively (with DLC/Creation Club needs), its MAIN \
+             files and what they contain, the newest file from before Skyrim 1.6, and flags about 1.5.97, FOMOD, \
+             SKSE plugins, status and adult content. Flags are leads, not verdicts.",
+            json!({ "mod": mod_schema() }),
+            &["mod"],
+        ),
+        tool(
+            "curate_files",
+            "Every file of a Nexus mod, newest first: id, version, category, size, upload date, description and \
+             flags (archived, uploaded before Skyrim 1.6, mentions of 1.5.97 or AE).",
+            json!({
+                "mod": mod_schema(),
+                "includeRemoved": { "type": "boolean", "description": "Also list removed files. Default: false" }
+            }),
+            &["mod"],
+        ),
+        tool(
+            "curate_describe",
+            "A Nexus mod's description as plain text (raw: the author's BBCode).",
+            json!({ "mod": mod_schema(), "raw": { "type": "boolean" } }),
+            &["mod"],
+        ),
+        tool(
+            "curate_preview",
+            "What one Nexus file contains, from Nexus's index of archive contents, with flags (FOMOD installer, \
+             SKSE plugins, files for the game folder, plugins, BSAs). Nothing is downloaded.",
+            json!({
+                "mod": mod_schema(),
+                "file": { "type": ["integer", "string"], "description": "File id, or a link with file_id=" }
+            }),
+            &["mod", "file"],
+        ),
     ]
+}
+
+fn mod_schema() -> Value {
+    json!({ "type": ["integer", "string"], "description": "Nexus mod id, or a link to a Skyrim Special Edition mod" })
+}
+
+/// An id given as a number or as text (an id or a link).
+fn id_arg(args: &Value, key: &str, parse: fn(&str) -> Result<u64>) -> Result<u64> {
+    match args.get(key) {
+        Some(Value::Number(n)) => n.as_u64().ok_or_else(|| Error::Other(format!("'{key}' must be a positive id"))),
+        Some(Value::String(s)) => parse(s),
+        _ => Err(Error::Other(format!("missing argument '{key}'"))),
+    }
 }
 
 fn text_result(text: String, is_error: bool) -> Value {
@@ -268,6 +328,44 @@ fn run_tool(workspace: &Option<PathBuf>, name: &str, args: &Value) -> Result<Val
             launch::play(&layout)?;
             json!({ "ok": true, "message": "Skyrim is launching through MO2 + SKSE" })
         }
+        "curate_search" => {
+            let sort = match args.get("sort").and_then(Value::as_str) {
+                Some(name) => curate::SearchSort::parse(name)
+                    .ok_or_else(|| Error::Other(format!("unknown sort '{name}'")))?,
+                None => curate::SearchSort::Endorsements,
+            };
+            let count = args.get("count").and_then(Value::as_u64).unwrap_or(10).min(50) as u32;
+            let list = manifest::bundled().ok();
+            serde_json::to_value(curate::search(&curate::Nexus, str_arg(args, "query")?, sort, count, list.as_ref())?)?
+        }
+        "curate_info" => {
+            let list = manifest::bundled().ok();
+            serde_json::to_value(curate::info(
+                &curate::Nexus,
+                id_arg(args, "mod", curate::parse_mod_ref)?,
+                list.as_ref(),
+            )?)?
+        }
+        "curate_files" => {
+            let mut files = curate::files(&curate::Nexus, id_arg(args, "mod", curate::parse_mod_ref)?)?;
+            if !args.get("includeRemoved").and_then(Value::as_bool).unwrap_or(false) {
+                files.retain(|f| f.category != "REMOVED");
+            }
+            serde_json::to_value(files)?
+        }
+        "curate_describe" => {
+            let raw = args.get("raw").and_then(Value::as_bool).unwrap_or(false);
+            let description = curate::describe(&curate::Nexus, id_arg(args, "mod", curate::parse_mod_ref)?, raw)?;
+            Value::String(format!(
+                "{} ({}) {}\n\n{}",
+                description.name, description.mod_id, description.page_url, description.text
+            ))
+        }
+        "curate_preview" => serde_json::to_value(curate::preview(
+            &curate::Nexus,
+            id_arg(args, "mod", curate::parse_mod_ref)?,
+            id_arg(args, "file", curate::parse_file_ref)?,
+        )?)?,
         other => return Err(Error::Other(format!("unknown tool '{other}'"))),
     })
 }

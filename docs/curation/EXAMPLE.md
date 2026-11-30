@@ -6,6 +6,11 @@ The facts in stages 1 and 2 were read from Nexus Mods on 2026-11-29, through its
 file lists and their descriptions. Nothing was downloaded or installed. Items marked "to check" were not verified.
 Stages 3 to 9 show what each step would do; their outcomes depend on the open checks.
 
+To repeat stages 1 and 2 today: `curate search live another life`, `curate info 272`, `curate files 272`,
+`curate info 266` and `curate preview 272 175926` ([README.md](README.md), "Tools"). `curate info 272` flags the
+description's "Skyrim Special Edition 1.7.99 or greater", lists USSEP and its Creation Club needs, and names file
+175926 (4.1.4) as the newest file from before Skyrim 1.6.
+
 ## 1. Discover
 
 The owner named the mod, so there's no candidate search. Still, confirm the page: **Alternate Start - Live Another

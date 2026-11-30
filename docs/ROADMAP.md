@@ -21,9 +21,11 @@
   (`wabbajack-cli`) instead of reimplementing installers.
 - **Restore to stock**: put quarantined files back or re-validate against the depots.
 - **Depot cache**: keep downloaded 1.5.97 chunks so a second machine/workspace downgrades offline.
-- **Curator tools**: CLI and MCP commands that let an AI curator search Nexus, download one pinned file, install
-  it in the lab profile with recorded FOMOD choices, report conflicts and plugin headers, and compare the lab with
-  the one-click install. The process they serve: [curation/README.md](curation/README.md) ("Tools").
+- **Curator tools**: CLI and MCP commands for an AI curator. Done: search Nexus, mod facts with recursive
+  requirements, file lists, descriptions and file previews, with 1.5.97 flags (`sovngarde curate …`). Next:
+  download one pinned file, install it in the lab profile with recorded FOMOD choices, report conflicts and plugin
+  headers, and compare the lab with the one-click install. The process they serve:
+  [curation/README.md](curation/README.md) ("Tools").
 - **LOOT for curators**: libloot behind `modlist sort` (see "Load order" in [MODLIST.md](MODLIST.md)). Players'
   machines never run LOOT.
 - **Signed releases** with auto-update (Tauri updater).

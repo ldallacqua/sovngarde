@@ -1,0 +1,1087 @@
+//! Curator tools: the Nexus facts a curator reads before a mod goes into the list.
+//!
+//! They serve stages 1 and 2 of the curation process (discover and research) in
+//! `docs/curation/`. Everything here reads Nexus's public GraphQL API: no API key and
+//! no download. The flags are leads for the curator, never verdicts. A curator still
+//! reads the mod page and checks the files.
+//!
+//! | Function     | Answers                                                              |
+//! |--------------|----------------------------------------------------------------------|
+//! | [`search`]   | Which mods match a name?                                              |
+//! | [`info`]     | What is this mod, what does it need (recursively), which file to pin? |
+//! | [`files`]    | Every file of a mod, newest first, with 1.5.97 hints                  |
+//! | [`describe`] | The mod's description as plain text                                   |
+//! | [`preview`]  | What one file contains, without downloading it                        |
+
+use std::collections::HashSet;
+
+use chrono::{DateTime, Utc};
+use serde::Serialize;
+use serde_json::{Value, json};
+
+use crate::manifest::Manifest;
+use crate::nexus::{self, GAME_DOMAIN, GAME_ID};
+use crate::{Error, Result};
+
+/// Skyrim 1.6.318, the Anniversary Edition update, came out on 2021-11-11 (00:00 UTC).
+/// A file uploaded before then was built for Skyrim SE 1.5.
+pub const AE_RELEASE_UNIX: i64 = 1_636_588_800;
+/// How many levels of requirements [`info`] follows.
+pub const MAX_REQUIREMENT_DEPTH: u32 = 6;
+/// At most this many mods are looked up while following requirements.
+const MAX_REQUIREMENTS: usize = 100;
+/// `legacyModsByDomain` page size.
+const MODS_PAGE: usize = 50;
+const CONTENTS_PAGE: u64 = 500;
+const MAX_CONTENTS: u64 = 5_000;
+/// [`info`] reads the contents of at most this many main files.
+const MAX_MAIN_PREVIEWS: usize = 3;
+
+/// Sends one GraphQL query and returns its `data`. [`Nexus`] asks the real API; tests
+/// replay recorded answers.
+pub trait Transport {
+    fn data(&self, query: &str, variables: Value) -> Result<Value>;
+}
+
+/// Nexus's public GraphQL API.
+pub struct Nexus;
+
+impl Transport for Nexus {
+    fn data(&self, query: &str, variables: Value) -> Result<Value> {
+        nexus::graphql(query, variables)
+    }
+}
+
+// --- Flags -------------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Level {
+    /// A fact worth knowing.
+    Info,
+    /// Something to check before the mod can go in.
+    Warn,
+}
+
+/// A lead for the curator.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Flag {
+    pub level: Level,
+    pub message: String,
+}
+
+fn info_flag(message: impl Into<String>) -> Flag {
+    Flag { level: Level::Info, message: message.into() }
+}
+
+fn warn_flag(message: impl Into<String>) -> Flag {
+    Flag { level: Level::Warn, message: message.into() }
+}
+
+// --- Ids and links -----------------------------------------------------------------------
+
+pub fn mod_page_url(mod_id: u64) -> String {
+    format!("https://www.nexusmods.com/{GAME_DOMAIN}/mods/{mod_id}")
+}
+
+pub fn file_page_url(mod_id: u64, file_id: u64) -> String {
+    format!("https://www.nexusmods.com/{GAME_DOMAIN}/mods/{mod_id}?tab=files&file_id={file_id}")
+}
+
+/// A mod id, or a Nexus link to a Skyrim Special Edition mod.
+pub fn parse_mod_ref(input: &str) -> Result<u64> {
+    let input = input.trim();
+    if let Ok(id) = input.parse::<u64>() {
+        return Ok(id);
+    }
+    let lower = input.to_ascii_lowercase();
+    if lower.contains("nexusmods.com/") {
+        if !lower.contains(&format!("/{GAME_DOMAIN}/")) {
+            return Err(Error::Precondition(format!(
+                "That link is for another game. Sovngarde's list is for Skyrim Special Edition ({GAME_DOMAIN})."
+            )));
+        }
+        if let Some(rest) = lower.split("/mods/").nth(1) {
+            let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+            if let Ok(id) = digits.parse::<u64>() {
+                return Ok(id);
+            }
+        }
+    }
+    Err(Error::Precondition(format!("'{input}' is not a Nexus mod id or a link to a Skyrim Special Edition mod")))
+}
+
+/// A file id, or a Nexus link with `file_id=` in it.
+pub fn parse_file_ref(input: &str) -> Result<u64> {
+    let input = input.trim();
+    if let Ok(id) = input.parse::<u64>() {
+        return Ok(id);
+    }
+    if let Some(rest) = input.split("file_id=").nth(1) {
+        let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+        if let Ok(id) = digits.parse::<u64>() {
+            return Ok(id);
+        }
+    }
+    Err(Error::Precondition(format!("'{input}' is not a Nexus file id or a link with a file_id")))
+}
+
+// --- Search ------------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SearchSort {
+    Endorsements,
+    Downloads,
+    Relevance,
+    Updated,
+}
+
+impl SearchSort {
+    pub const NAMES: [&'static str; 4] = ["endorsements", "downloads", "relevance", "updated"];
+
+    pub fn parse(name: &str) -> Option<Self> {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "endorsements" => Some(Self::Endorsements),
+            "downloads" => Some(Self::Downloads),
+            "relevance" => Some(Self::Relevance),
+            "updated" => Some(Self::Updated),
+            _ => None,
+        }
+    }
+
+    fn field(self) -> &'static str {
+        match self {
+            Self::Endorsements => "endorsements",
+            Self::Downloads => "downloads",
+            Self::Relevance => "relevance",
+            Self::Updated => "updatedAt",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchHit {
+    pub mod_id: u64,
+    pub name: String,
+    pub summary: String,
+    pub version: String,
+    pub author: String,
+    pub status: String,
+    pub adult: bool,
+    pub endorsements: u64,
+    pub downloads: u64,
+    pub updated_at: String,
+    pub page_url: String,
+    /// The bundled mod list already uses this mod.
+    pub in_list: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchResults {
+    pub query: String,
+    /// Matches on Nexus; `hits` holds the first page.
+    pub total: u64,
+    pub hits: Vec<SearchHit>,
+}
+
+/// Skyrim Special Edition mods whose name matches `text` (stemmed words, so "lives"
+/// finds "Live"). At most 50 hits.
+pub fn search(
+    t: &dyn Transport,
+    text: &str,
+    sort: SearchSort,
+    count: u32,
+    list: Option<&Manifest>,
+) -> Result<SearchResults> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Err(Error::Precondition("Type some words of the mod's name to search for.".into()));
+    }
+    let query = format!(
+        "query($text: String!, $count: Int) {{ mods(filter: {{ op: AND, gameDomainName: [{{ value: \"{GAME_DOMAIN}\" }}], \
+         nameStemmed: [{{ value: $text }}] }}, sort: {{ {}: {{ direction: DESC }} }}, count: $count) {{ totalCount \
+         nodes {{ modId name summary version author status adultContent endorsements downloads updatedAt }} }} }}",
+        sort.field()
+    );
+    let data = t.data(&query, json!({ "text": text, "count": count.clamp(1, 50) }))?;
+    let listed = list_mod_ids(list);
+    let hits = array(&data, "/mods/nodes")
+        .iter()
+        .filter_map(|n| {
+            let mod_id = num(&n["modId"])?;
+            Some(SearchHit {
+                mod_id,
+                name: text_of(&n["name"]),
+                summary: text_of(&n["summary"]),
+                version: text_of(&n["version"]),
+                author: text_of(&n["author"]),
+                status: text_of(&n["status"]),
+                adult: n["adultContent"].as_bool().unwrap_or(false),
+                endorsements: num(&n["endorsements"]).unwrap_or(0),
+                downloads: num(&n["downloads"]).unwrap_or(0),
+                updated_at: text_of(&n["updatedAt"]),
+                page_url: mod_page_url(mod_id),
+                in_list: listed.contains(&mod_id),
+            })
+        })
+        .collect();
+    Ok(SearchResults {
+        query: text.to_string(),
+        total: data.pointer("/mods/totalCount").and_then(num).unwrap_or(0),
+        hits,
+    })
+}
+
+// --- Files -------------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModFile {
+    pub file_id: u64,
+    pub name: String,
+    pub version: String,
+    /// `MAIN`, `UPDATE`, `OPTIONAL`, `OLD_VERSION`, `MISCELLANEOUS`, `ARCHIVED`, `REMOVED`.
+    pub category: String,
+    pub size: u64,
+    pub uploaded: DateTime<Utc>,
+    /// The file the mod page's download button gives.
+    pub primary: bool,
+    /// The file's description, as plain text.
+    pub description: String,
+    /// `zip`, `7z`, `rar`, when Nexus detected it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub archive_type: Option<String>,
+    pub page_url: String,
+    pub flags: Vec<Flag>,
+}
+
+impl ModFile {
+    /// Uploaded before Skyrim 1.6 came out, so built for Skyrim SE 1.5.
+    pub fn before_ae(&self) -> bool {
+        self.uploaded.timestamp() < AE_RELEASE_UNIX
+    }
+
+    fn is_mainline(&self) -> bool {
+        matches!(self.category.as_str(), "MAIN" | "OLD_VERSION" | "ARCHIVED")
+    }
+}
+
+const FILES_QUERY: &str = "query($id: ID!, $game: ID!) { modFiles(modId: $id, gameId: $game) { fileId name version \
+                           category sizeInBytes size date primary description detectedFileExtension } }";
+
+/// Every file of a mod, newest first, removed ones included.
+pub fn files(t: &dyn Transport, mod_id: u64) -> Result<Vec<ModFile>> {
+    let data = t.data(FILES_QUERY, json!({ "id": mod_id, "game": GAME_ID }))?;
+    let mut files: Vec<ModFile> = array(&data, "/modFiles").iter().filter_map(|f| parse_file(mod_id, f)).collect();
+    if files.is_empty() {
+        return Err(Error::Precondition(format!(
+            "Nexus Mods has no files for mod {mod_id}. Check the id: it may be wrong, hidden or deleted."
+        )));
+    }
+    files.sort_by(|a, b| b.uploaded.cmp(&a.uploaded).then(b.file_id.cmp(&a.file_id)));
+    Ok(files)
+}
+
+fn parse_file(mod_id: u64, f: &Value) -> Option<ModFile> {
+    let file_id = num(&f["fileId"])?;
+    // `sizeInBytes` can be missing on old files; `size` is in KB.
+    let size = num(&f["sizeInBytes"]).or_else(|| num(&f["size"]).map(|kb| kb * 1024)).unwrap_or(0);
+    let uploaded = DateTime::from_timestamp(num(&f["date"]).unwrap_or(0) as i64, 0).unwrap_or_default();
+    let mut file = ModFile {
+        file_id,
+        name: text_of(&f["name"]),
+        version: text_of(&f["version"]),
+        category: text_of(&f["category"]),
+        size,
+        uploaded,
+        primary: num(&f["primary"]).unwrap_or(0) != 0 || f["primary"].as_bool().unwrap_or(false),
+        description: plain_text(f["description"].as_str().unwrap_or_default()),
+        archive_type: f["detectedFileExtension"]
+            .as_str()
+            .map(|s| s.trim_start_matches('.').to_ascii_lowercase())
+            .filter(|s| !s.is_empty()),
+        page_url: file_page_url(mod_id, file_id),
+        flags: Vec::new(),
+    };
+    file.flags = file_flags(&file);
+    Some(file)
+}
+
+fn file_flags(file: &ModFile) -> Vec<Flag> {
+    let mut flags = Vec::new();
+    match file.category.as_str() {
+        "REMOVED" => flags.push(warn_flag("Removed: it can't be downloaded any more.")),
+        "ARCHIVED" => flags.push(info_flag(
+            "Archived: still downloadable by id, but hidden on the Files tab. Keep a backup if the list pins it.",
+        )),
+        _ => {}
+    }
+    if file.before_ae() {
+        flags.push(info_flag("Uploaded before Skyrim 1.6 came out (2021-11-11): built for Skyrim SE 1.5."));
+    } else {
+        flags.extend(version_flags(&file.description, "The file description"));
+    }
+    if file.archive_type.as_deref() == Some("rar") {
+        flags.push(warn_flag("RAR archive: Sovngarde installs .7z and .zip only."));
+    }
+    flags
+}
+
+// --- Info --------------------------------------------------------------------------------
+
+/// Something a mod needs, found by following requirements.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Requirement {
+    /// The Nexus mod id; `None` for a requirement outside Nexus.
+    pub mod_id: Option<u64>,
+    pub name: String,
+    /// The note the requiring mod's author wrote.
+    pub notes: String,
+    pub url: String,
+    pub external: bool,
+    /// 1 for a direct requirement, 2 for a requirement of a requirement, …
+    pub depth: u32,
+    /// The mod that lists this requirement.
+    pub needed_by: u64,
+    /// Filled in when the requirement is a Skyrim SE mod that Nexus returned.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    pub adult: bool,
+    /// The bundled mod list already uses this mod.
+    pub in_list: bool,
+}
+
+/// DLC or Creation Club content a mod needs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DlcRequirement {
+    pub name: String,
+    pub notes: String,
+    pub needed_by: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModInfo {
+    pub mod_id: u64,
+    pub name: String,
+    pub summary: String,
+    pub version: String,
+    pub author: String,
+    pub uploader: String,
+    pub category: String,
+    pub status: String,
+    pub adult: bool,
+    pub endorsements: u64,
+    pub downloads: u64,
+    pub created_at: String,
+    pub updated_at: String,
+    pub page_url: String,
+    /// The bundled mod list already uses this mod.
+    pub in_list: bool,
+    /// Requirements, followed recursively, in the order they were found.
+    pub requirements: Vec<Requirement>,
+    pub dlc_requirements: Vec<DlcRequirement>,
+    /// How many Nexus mods list this one as a requirement.
+    pub required_by: u64,
+    /// The current MAIN files. Their flags include what their contents show.
+    pub main_files: Vec<ModFile>,
+    /// The newest main-line file from before Skyrim 1.6, when the main files are newer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub newest_pre_ae_file: Option<ModFile>,
+    pub flags: Vec<Flag>,
+}
+
+const MOD_FIELDS: &str = "modId name summary version author status adultContent category endorsements downloads \
+                          createdAt updatedAt uploader { name } description";
+const REQUIREMENT_FIELDS: &str = "modId name version status adultContent";
+const REQUIREMENTS: &str = "modRequirements { dlcRequirements { gameExpansion { name } notes } nexusRequirements { \
+                            nodes { modId modName notes url externalRequirement gameId } } modsRequiringThisMod { \
+                            totalCount } }";
+
+/// A mod's facts, its requirements (followed recursively), its main files and what they
+/// contain, and flags for the curator. `list` marks mods the list already has.
+pub fn info(t: &dyn Transport, mod_id: u64, list: Option<&Manifest>) -> Result<ModInfo> {
+    let listed = list_mod_ids(list);
+    let root = fetch_mods(t, &[mod_id], &format!("{MOD_FIELDS} {REQUIREMENTS}"))?
+        .into_iter()
+        .next()
+        .ok_or_else(|| {
+            Error::Precondition(format!(
+                "Nexus Mods has no Skyrim Special Edition mod {mod_id}. Check the id: it may be wrong, hidden or \
+                 deleted."
+            ))
+        })?;
+
+    let mut flags = Vec::new();
+    let status = text_of(&root["status"]);
+    if status != "published" {
+        flags.push(warn_flag(format!("The mod's status is '{status}': it may not be downloadable.")));
+    }
+    let adult = root["adultContent"].as_bool().unwrap_or(false);
+    if adult {
+        flags.push(info_flag("Adult content: it goes behind the allowAdultContent setting (CRITERIA.md, point 8)."));
+    }
+    if listed.contains(&mod_id) {
+        flags.push(info_flag("The list already has this mod."));
+    }
+    if text_of(&root["category"]).eq_ignore_ascii_case("vr") {
+        flags.push(warn_flag("Nexus files it under VR: it may be made for Skyrim VR, not Skyrim SE 1.5.97."));
+    }
+    flags.extend(version_flags(&plain_text(root["description"].as_str().unwrap_or_default()), "The description"));
+
+    let (requirements, dlc_requirements, requirement_flags) = follow_requirements(t, mod_id, &root, &listed)?;
+    flags.extend(requirement_flags);
+
+    let all_files = files(t, mod_id)?;
+    let mut main_files: Vec<ModFile> = all_files.iter().filter(|f| f.category == "MAIN").cloned().collect();
+    if main_files.is_empty() {
+        flags.push(warn_flag("The mod has no MAIN file. Read the Files tab to see which file to pin."));
+    }
+    for file in main_files.iter_mut().take(MAX_MAIN_PREVIEWS) {
+        let (entries, total) = contents(t, mod_id, file.file_id)?;
+        let before_ae = file.before_ae();
+        file.flags.extend(contents_flags(&entries, total, before_ae));
+    }
+    let newest_pre_ae_file = if !main_files.is_empty() && main_files.iter().all(|f| !f.before_ae()) {
+        newest_pre_ae(&all_files, &main_files)
+    } else {
+        None
+    };
+
+    Ok(ModInfo {
+        mod_id,
+        name: text_of(&root["name"]),
+        summary: text_of(&root["summary"]),
+        version: text_of(&root["version"]),
+        author: text_of(&root["author"]),
+        uploader: text_of(&root["uploader"]["name"]),
+        category: text_of(&root["category"]),
+        status,
+        adult,
+        endorsements: num(&root["endorsements"]).unwrap_or(0),
+        downloads: num(&root["downloads"]).unwrap_or(0),
+        created_at: text_of(&root["createdAt"]),
+        updated_at: text_of(&root["updatedAt"]),
+        page_url: mod_page_url(mod_id),
+        in_list: listed.contains(&mod_id),
+        requirements,
+        dlc_requirements,
+        required_by: root.pointer("/modRequirements/modsRequiringThisMod/totalCount").and_then(num).unwrap_or(0),
+        main_files,
+        newest_pre_ae_file,
+        flags,
+    })
+}
+
+/// The newest MAIN, OLD_VERSION or ARCHIVED file from before Skyrim 1.6. A file with the
+/// same name as a current main file wins over others.
+fn newest_pre_ae(all: &[ModFile], main: &[ModFile]) -> Option<ModFile> {
+    let main_names: HashSet<String> = main.iter().map(|f| f.name.to_lowercase()).collect();
+    let candidates: Vec<&ModFile> = all.iter().filter(|f| f.before_ae() && f.is_mainline()).collect();
+    let same_name = candidates.iter().find(|f| main_names.contains(&f.name.to_lowercase()));
+    // `all` is sorted newest first.
+    same_name.or(candidates.first()).map(|f| (*f).clone())
+}
+
+type Followed = (Vec<Requirement>, Vec<DlcRequirement>, Vec<Flag>);
+
+/// Breadth-first through the requirement graph, one batched query per level.
+fn follow_requirements(t: &dyn Transport, root_id: u64, root: &Value, listed: &HashSet<u64>) -> Result<Followed> {
+    let mut requirements: Vec<Requirement> = Vec::new();
+    let mut dlc: Vec<DlcRequirement> = Vec::new();
+    let mut flags = Vec::new();
+    let mut seen: HashSet<u64> = HashSet::from([root_id]);
+    let mut seen_dlc: HashSet<String> = HashSet::new();
+    let mut level: Vec<(u64, Value)> = vec![(root_id, root.clone())];
+    let mut depth = 1;
+
+    while !level.is_empty() {
+        let mut next_ids: Vec<u64> = Vec::new();
+        for (owner, node) in &level {
+            for d in array(node, "/modRequirements/dlcRequirements") {
+                let name = text_of(&d["gameExpansion"]["name"]);
+                if !name.is_empty() && seen_dlc.insert(name.to_lowercase()) {
+                    dlc.push(DlcRequirement { name, notes: text_of(&d["notes"]), needed_by: *owner });
+                }
+            }
+            for r in array(node, "/modRequirements/nexusRequirements/nodes") {
+                let name = text_of(&r["modName"]);
+                let external = r["externalRequirement"].as_bool().unwrap_or(false);
+                let game = num(&r["gameId"]).unwrap_or(u64::from(GAME_ID));
+                let id = num(&r["modId"]).filter(|id| *id != 0 && !external);
+                if let Some(id) = id
+                    && game == u64::from(GAME_ID)
+                    && !seen.insert(id)
+                {
+                    continue;
+                }
+                let url = match (text_of(&r["url"]), id) {
+                    (url, _) if !url.is_empty() => url,
+                    (_, Some(id)) if game == u64::from(GAME_ID) => mod_page_url(id),
+                    _ => String::new(),
+                };
+                if external {
+                    flags.push(info_flag(format!("Needs {name} from outside Nexus: {url}")));
+                } else if game != u64::from(GAME_ID) {
+                    flags.push(warn_flag(format!(
+                        "Needs {name}, which is a mod for another game on Nexus (game id {game}). Ask why."
+                    )));
+                }
+                if let Some(id) = id
+                    && game == u64::from(GAME_ID)
+                {
+                    next_ids.push(id);
+                }
+                requirements.push(Requirement {
+                    mod_id: id,
+                    name,
+                    notes: text_of(&r["notes"]),
+                    url,
+                    external,
+                    depth,
+                    needed_by: *owner,
+                    version: None,
+                    status: None,
+                    adult: false,
+                    in_list: id.is_some_and(|id| listed.contains(&id)),
+                });
+            }
+        }
+        if next_ids.is_empty() {
+            break;
+        }
+        if depth >= MAX_REQUIREMENT_DEPTH || seen.len() > MAX_REQUIREMENTS {
+            flags.push(warn_flag(format!(
+                "Stopped following requirements at depth {depth}. Read the rest on the mod pages."
+            )));
+            break;
+        }
+        let nodes = fetch_mods(t, &next_ids, &format!("{REQUIREMENT_FIELDS} {REQUIREMENTS}"))?;
+        level = Vec::new();
+        for id in &next_ids {
+            let node = nodes.iter().find(|n| num(&n["modId"]) == Some(*id));
+            let Some(requirement) = requirements.iter_mut().find(|r| r.mod_id == Some(*id)) else { continue };
+            match node {
+                Some(node) => {
+                    let status = text_of(&node["status"]);
+                    if status != "published" {
+                        flags.push(warn_flag(format!(
+                            "Requirement {} has status '{status}': it may not be downloadable.",
+                            requirement.name
+                        )));
+                    }
+                    requirement.version = Some(text_of(&node["version"]));
+                    requirement.status = Some(status);
+                    requirement.adult = node["adultContent"].as_bool().unwrap_or(false);
+                    level.push((*id, node.clone()));
+                }
+                None => flags.push(warn_flag(format!(
+                    "Requirement {} ({id}) wasn't found on Nexus: hidden, deleted, or for another game.",
+                    requirement.name
+                ))),
+            }
+        }
+        depth += 1;
+    }
+    if !dlc.is_empty() {
+        let names = dlc.iter().map(|d| d.name.as_str()).collect::<Vec<_>>().join(", ");
+        flags.push(info_flag(format!(
+            "Needs DLC or Creation Club content: {names}. Check the Stock Game has it (CRITERIA.md, point 3)."
+        )));
+    }
+    Ok((requirements, dlc, flags))
+}
+
+/// Look mods up by id, in pages. Mods Nexus doesn't return are left out.
+fn fetch_mods(t: &dyn Transport, ids: &[u64], fields: &str) -> Result<Vec<Value>> {
+    let query = format!(
+        "query($ids: [CompositeDomainWithIdInput!]!, $count: Int) {{ legacyModsByDomain(ids: $ids, count: $count) \
+         {{ nodes {{ {fields} }} }} }}"
+    );
+    let mut out = Vec::new();
+    for chunk in ids.chunks(MODS_PAGE) {
+        let ids: Vec<Value> = chunk.iter().map(|id| json!({ "gameDomain": GAME_DOMAIN, "modId": id })).collect();
+        let data = t.data(&query, json!({ "ids": ids, "count": chunk.len() }))?;
+        out.extend(array(&data, "/legacyModsByDomain/nodes").iter().cloned());
+    }
+    Ok(out)
+}
+
+// --- Describe ----------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Description {
+    pub mod_id: u64,
+    pub name: String,
+    pub page_url: String,
+    /// Plain text, or the author's BBCode when asked for it raw.
+    pub text: String,
+}
+
+/// The mod page's description, as plain text (or the raw BBCode).
+pub fn describe(t: &dyn Transport, mod_id: u64, raw: bool) -> Result<Description> {
+    let node = fetch_mods(t, &[mod_id], "modId name description")?
+        .into_iter()
+        .next()
+        .ok_or_else(|| Error::Precondition(format!("Nexus Mods has no Skyrim Special Edition mod {mod_id}.")))?;
+    let source = node["description"].as_str().unwrap_or_default();
+    Ok(Description {
+        mod_id,
+        name: text_of(&node["name"]),
+        page_url: mod_page_url(mod_id),
+        text: if raw { source.to_string() } else { plain_text(source) },
+    })
+}
+
+// --- Preview -----------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Entry {
+    pub path: String,
+    pub size: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Preview {
+    pub mod_id: u64,
+    /// The file, with flags from its contents added.
+    pub file: ModFile,
+    /// Entries in the archive, as Nexus indexed them.
+    pub total: u64,
+    pub entries: Vec<Entry>,
+}
+
+/// What one file holds, from Nexus's index of archive contents. Nothing is downloaded.
+pub fn preview(t: &dyn Transport, mod_id: u64, file_id: u64) -> Result<Preview> {
+    let mut file = files(t, mod_id)?.into_iter().find(|f| f.file_id == file_id).ok_or_else(|| {
+        Error::Precondition(format!("Mod {mod_id} has no file {file_id}. List its files with `curate files {mod_id}`."))
+    })?;
+    let (entries, total) = contents(t, mod_id, file_id)?;
+    let before_ae = file.before_ae();
+    file.flags.extend(contents_flags(&entries, total, before_ae));
+    Ok(Preview { mod_id, file, total, entries })
+}
+
+/// The archive's entries, sorted by path, and how many Nexus says there are.
+fn contents(t: &dyn Transport, mod_id: u64, file_id: u64) -> Result<(Vec<Entry>, u64)> {
+    const QUERY: &str = "query($filter: ModFileContentSearchFilter, $offset: Int, $count: Int) { \
+                         modFileContents(filter: $filter, offset: $offset, count: $count) { totalCount nodes { \
+                         filePath fileSize } } }";
+    let filter = json!({
+        "op": "AND",
+        "gameId": [{ "value": GAME_ID }],
+        "modId": [{ "value": mod_id }],
+        "fileId": [{ "value": file_id }],
+    });
+    let mut entries = Vec::new();
+    let mut total = 0;
+    let mut offset = 0;
+    loop {
+        let data = t.data(QUERY, json!({ "filter": filter, "offset": offset, "count": CONTENTS_PAGE }))?;
+        total = data.pointer("/modFileContents/totalCount").and_then(num).unwrap_or(total);
+        let page = array(&data, "/modFileContents/nodes");
+        entries.extend(page.iter().map(|n| Entry {
+            path: n["filePath"].as_str().unwrap_or_default().replace('\\', "/"),
+            size: num(&n["fileSize"]).unwrap_or(0),
+        }));
+        offset += CONTENTS_PAGE;
+        if page.is_empty() || offset >= total || offset >= MAX_CONTENTS {
+            break;
+        }
+    }
+    entries.sort_by_cached_key(|e| e.path.to_lowercase());
+    Ok((entries, total))
+}
+
+/// Leads from an archive's file list.
+pub fn contents_flags(entries: &[Entry], total: u64, before_ae: bool) -> Vec<Flag> {
+    let mut flags = Vec::new();
+    if entries.is_empty() {
+        flags.push(info_flag("Nexus has no content list for this file. Look inside it after downloading."));
+        return flags;
+    }
+    if (entries.len() as u64) < total {
+        flags.push(info_flag(format!("Only the first {} of {total} entries were read.", entries.len())));
+    }
+    let lower: Vec<String> = entries.iter().map(|e| e.path.to_lowercase()).collect();
+    let file_name = |i: usize| entries[i].path.rsplit('/').next().unwrap_or_default().to_string();
+    let matching = |test: &dyn Fn(&str) -> bool| -> Vec<usize> {
+        lower.iter().enumerate().filter(|(_, p)| test(p.as_str())).map(|(i, _)| i).collect()
+    };
+    // File names, each once, in path order.
+    let names = |found: &[usize], limit: usize| -> String {
+        let mut seen = HashSet::new();
+        let unique: Vec<String> = found.iter().map(|i| file_name(*i)).filter(|n| seen.insert(n.to_lowercase())).collect();
+        let more = unique.len().saturating_sub(limit);
+        let shown = unique.into_iter().take(limit).collect::<Vec<_>>().join(", ");
+        if more > 0 { format!("{shown} and {more} more") } else { shown }
+    };
+
+    if lower.iter().any(|p| p == "fomod/moduleconfig.xml" || p.ends_with("/fomod/moduleconfig.xml")) {
+        flags.push(warn_flag("FOMOD installer: Sovngarde can't run it yet (CRITERIA.md, point 5)."));
+    }
+    let skse_dlls = matching(&|p: &str| p.ends_with(".dll") && p.contains("skse/plugins/"));
+    if !skse_dlls.is_empty() {
+        let names = names(&skse_dlls, 8);
+        flags.push(if before_ae {
+            info_flag(format!(
+                "SKSE plugin ({names}), uploaded before Skyrim 1.6: built for SE 1.5. Check it's for 1.5.97."
+            ))
+        } else {
+            warn_flag(format!(
+                "SKSE plugin ({names}) in a file uploaded after Skyrim 1.6 came out: check it has a 1.5.97 build \
+                 (CRITERIA.md, point 1)."
+            ))
+        });
+    }
+    let root_files =
+        matching(&|p: &str| (p.ends_with(".dll") || p.ends_with(".exe")) && !p.contains("skse/plugins/"));
+    if !root_files.is_empty() {
+        flags.push(info_flag(format!(
+            "Program files outside SKSE/Plugins ({}): files for the game folder go in the mod's Root/ \
+             (`game_root` in the TOML).",
+            names(&root_files, 5)
+        )));
+    }
+    let plugins = matching(&|p: &str| p.ends_with(".esp") || p.ends_with(".esm") || p.ends_with(".esl"));
+    if !plugins.is_empty() {
+        flags.push(info_flag(format!("Plugins: {}.", names(&plugins, 12))));
+    }
+    let bsas = matching(&|p: &str| p.ends_with(".bsa"));
+    if !bsas.is_empty() {
+        flags.push(info_flag(format!("{} BSA archive(s): never extract them.", bsas.len())));
+    }
+    let numbered = lower.iter().filter_map(|p| p.split_once('/').map(|(top, _)| top)).any(|top| {
+        let digits = top.chars().take_while(char::is_ascii_digit).count();
+        (1..=3).contains(&digits) && top[digits..].starts_with([' ', '_', '-', '.'])
+    });
+    if numbered {
+        flags.push(info_flag("Numbered folders (BAIN style): the TOML needs `data` set to the right one."));
+    }
+    flags
+}
+
+// --- Text helpers ------------------------------------------------------------------------
+
+/// What a text says about Skyrim versions: the first words that show it, if any.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+struct Markers {
+    /// Mentions 1.5.97 (or "1.5.x", "pre-AE").
+    se_1597: Option<String>,
+    /// Mentions a newer game: 1.6 or later, AE, "the latest version of the game".
+    newer: Option<String>,
+}
+
+const NEWER_GAME_PHRASES: [&str; 10] = [
+    "anniversary edition",
+    "anniversary upgrade",
+    "requires the latest",
+    "latest release of the game",
+    "latest version of the game",
+    "latest release of skyrim",
+    "latest version of skyrim",
+    "latest game version",
+    "latest runtime",
+    "current version of the game",
+];
+
+fn markers(text: &str) -> Markers {
+    let lower = text.to_lowercase();
+    let mut found = Markers::default();
+    for v in game_versions(&lower) {
+        if v.minor == 5 && (v.patch == Some(97) || v.wildcard) {
+            found.se_1597.get_or_insert_with(|| v.text.clone());
+        }
+        // "1.6.1170" is a game version; "1.7.3" only counts next to words about the game,
+        // because a mod's own version looks the same.
+        let about_game = ["skyrim", "edition", "game", "runtime"].iter().any(|w| v.before.contains(w));
+        let runtime_16 = v.minor == 6 && (v.wildcard || v.patch.is_some_and(|p| p >= 300));
+        if v.minor >= 6 && (runtime_16 || about_game) {
+            found.newer.get_or_insert_with(|| v.text.clone());
+        }
+    }
+    if found.se_1597.is_none() {
+        found.se_1597 = ["pre-ae", "pre ae", "pre-anniversary"].iter().find(|p| lower.contains(*p)).map(|p| p.to_string());
+    }
+    if found.newer.is_none() {
+        found.newer = NEWER_GAME_PHRASES.iter().find(|p| lower.contains(*p)).map(|p| p.to_string());
+    }
+    if found.newer.is_none() && has_word(&lower.replace("pre-ae", "").replace("pre ae", ""), "ae") {
+        found.newer = Some("AE".into());
+    }
+    found
+}
+
+fn version_flags(text: &str, what: &str) -> Vec<Flag> {
+    match markers(text) {
+        Markers { se_1597: Some(_), newer: Some(newer) } => vec![info_flag(format!(
+            "{what} mentions both 1.5.97 and a newer game (\"{newer}\"): read which file is for which."
+        ))],
+        Markers { se_1597: None, newer: Some(newer) } => vec![warn_flag(format!(
+            "{what} mentions a newer game (\"{newer}\") and not 1.5.97: check it works on 1.5.97 (CRITERIA.md, \
+             point 1)."
+        ))],
+        Markers { se_1597: Some(_), newer: None } => vec![info_flag(format!("{what} mentions 1.5.97."))],
+        Markers { se_1597: None, newer: None } => Vec::new(),
+    }
+}
+
+/// A number shaped like a Skyrim version ("1.5.97", "1.6.1170", "1.6.x", "1.6+").
+struct GameVersion {
+    minor: u32,
+    patch: Option<u32>,
+    /// "1.6.x" or a trailing "+".
+    wildcard: bool,
+    text: String,
+    /// Up to 40 bytes of text before it.
+    before: String,
+}
+
+/// Version numbers that start with "1." in a lowercase text. A number glued to a digit,
+/// a dot or a "v" before it ("v1.6.2", "11.6.0") is skipped: that's a mod's version.
+fn game_versions(lower: &str) -> Vec<GameVersion> {
+    let bytes = lower.as_bytes();
+    let digits = |from: usize| bytes.get(from..).map_or(0, |b| b.iter().take_while(|c| c.is_ascii_digit()).count());
+    let mut out = Vec::new();
+    let mut i = 0;
+    while let Some(pos) = lower[i..].find("1.") {
+        let start = i + pos;
+        i = start + 2;
+        if lower[..start].chars().next_back().is_some_and(|c| c.is_ascii_digit() || c == '.' || c == 'v') {
+            continue;
+        }
+        let minor_len = digits(start + 2);
+        if minor_len == 0 || minor_len > 2 {
+            continue;
+        }
+        let minor: u32 = lower[start + 2..start + 2 + minor_len].parse().unwrap_or(0);
+        let mut end = start + 2 + minor_len;
+        let (mut patch, mut wildcard) = (None, false);
+        match bytes.get(end) {
+            Some(b'.') => {
+                let patch_len = digits(end + 1);
+                if (1..=4).contains(&patch_len) {
+                    patch = lower[end + 1..end + 1 + patch_len].parse().ok();
+                    end += 1 + patch_len;
+                } else if bytes.get(end + 1) == Some(&b'x') {
+                    wildcard = true;
+                    end += 2;
+                } else {
+                    continue;
+                }
+            }
+            Some(b'+') => {}
+            _ => continue,
+        }
+        if bytes.get(end) == Some(&b'+') {
+            wildcard = true;
+            end += 1;
+        }
+        if bytes.get(end).is_some_and(u8::is_ascii_digit) {
+            continue;
+        }
+        let mut from = start.saturating_sub(40);
+        while !lower.is_char_boundary(from) {
+            from -= 1;
+        }
+        out.push(GameVersion {
+            minor,
+            patch,
+            wildcard,
+            text: lower[start..end].to_string(),
+            before: lower[from..start].to_string(),
+        });
+        i = end;
+    }
+    out
+}
+
+fn has_word(hay: &str, word: &str) -> bool {
+    hay.split(|c: char| !c.is_alphanumeric()).any(|w| w == word)
+}
+
+/// Nexus BBCode (with its `<br />` line breaks and HTML entities) as plain text. Links
+/// keep their address, images and formatting go, list items become "- " lines.
+pub fn plain_text(source: &str) -> String {
+    let mut s = source.replace("\r\n", "\n");
+    for br in ["<br />", "<br/>", "<br>", "<BR />", "<BR>"] {
+        s = s.replace(br, "\n");
+    }
+    let mut out = String::with_capacity(s.len());
+    // Open [url] tags: where their text starts in `out`, and their address.
+    let mut links: Vec<(usize, Option<String>)> = Vec::new();
+    let mut rest = s.as_str();
+    while let Some(start) = rest.find('[') {
+        out.push_str(&rest[..start]);
+        let tail = &rest[start..];
+        let Some((tag, len)) = parse_tag(tail) else {
+            out.push('[');
+            rest = &tail[1..];
+            continue;
+        };
+        rest = &tail[len..];
+        match (tag.closing, tag.name.as_str()) {
+            (false, "img") => rest = skip_past_close(rest, "img"),
+            (false, "youtube") => {
+                let (id, after) = take_until_close(rest, "youtube");
+                out.push_str(&format!("(video: https://www.youtube.com/watch?v={})", id.trim()));
+                rest = after;
+            }
+            (false, "url" | "email") => links.push((out.len(), tag.arg)),
+            (true, "url" | "email") => {
+                if let Some((from, Some(address))) = links.pop() {
+                    let label = out[from..].trim().to_string();
+                    if label.is_empty() {
+                        out.push_str(&address);
+                    } else if label != address {
+                        out.push_str(&format!(" ({address})"));
+                    }
+                }
+            }
+            (false, "*") => out.push_str("\n- "),
+            (false, "line" | "hr") => out.push_str("\n----\n"),
+            (_, "list" | "center" | "left" | "right" | "quote" | "spoiler" | "heading" | "code" | "table" | "tr") => {
+                out.push('\n')
+            }
+            (false, "td" | "th") => out.push(' '),
+            _ => {}
+        }
+    }
+    out.push_str(rest);
+    tidy_lines(&decode_entities(&out))
+}
+
+struct Tag {
+    name: String,
+    arg: Option<String>,
+    closing: bool,
+}
+
+const TAGS: &[&str] = &[
+    "b", "i", "u", "s", "size", "color", "font", "center", "left", "right", "quote", "code", "spoiler", "list", "*",
+    "heading", "line", "hr", "img", "url", "email", "youtube", "sup", "sub", "strike", "indent", "table", "tr", "td",
+    "th", "ol", "ul", "li", "highlight",
+];
+
+/// A known BBCode tag at the start of `s`, and its length.
+fn parse_tag(s: &str) -> Option<(Tag, usize)> {
+    let end = s.find(']')?;
+    let inner = &s[1..end];
+    if inner.is_empty() || inner.len() > 400 || inner.contains('[') || inner.contains('\n') {
+        return None;
+    }
+    let (closing, body) = match inner.strip_prefix('/') {
+        Some(body) => (true, body),
+        None => (false, inner),
+    };
+    let (name, arg) = match body.split_once('=') {
+        Some((name, arg)) => (name, Some(arg.trim_matches(['"', '\'', ' ']).to_string())),
+        None => (body, None),
+    };
+    let name = name.trim().to_ascii_lowercase();
+    TAGS.contains(&name.as_str()).then_some((Tag { name, arg, closing }, end + 1))
+}
+
+/// The text before `[/name]` (case-insensitive) and what follows the close tag.
+fn take_until_close<'a>(s: &'a str, name: &str) -> (&'a str, &'a str) {
+    let close = format!("[/{name}]");
+    match s.to_ascii_lowercase().find(&close) {
+        Some(i) => (&s[..i], &s[i + close.len()..]),
+        None => (s, ""),
+    }
+}
+
+fn skip_past_close<'a>(s: &'a str, name: &str) -> &'a str {
+    take_until_close(s, name).1
+}
+
+fn decode_entities(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(i) = rest.find('&') {
+        out.push_str(&rest[..i]);
+        let tail = &rest[i..];
+        let decoded = tail.find(';').filter(|end| *end <= 10).and_then(|end| {
+            let entity = &tail[1..end];
+            let c = match entity {
+                "amp" => Some('&'),
+                "lt" => Some('<'),
+                "gt" => Some('>'),
+                "quot" => Some('"'),
+                "apos" => Some('\''),
+                "nbsp" => Some(' '),
+                _ => entity.strip_prefix('#').and_then(|n| {
+                    let code = match n.strip_prefix(['x', 'X']) {
+                        Some(hex) => u32::from_str_radix(hex, 16).ok(),
+                        None => n.parse().ok(),
+                    };
+                    code.and_then(char::from_u32)
+                }),
+            };
+            c.map(|c| (c, end + 1))
+        });
+        match decoded {
+            Some((c, len)) => {
+                out.push(c);
+                rest = &tail[len..];
+            }
+            None => {
+                out.push('&');
+                rest = &tail[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Trim line ends and keep at most one blank line in a row.
+fn tidy_lines(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut blank = 0;
+    for line in s.lines().map(str::trim_end) {
+        if line.trim().is_empty() {
+            blank += 1;
+            if blank > 1 {
+                continue;
+            }
+            out.push('\n');
+        } else {
+            blank = 0;
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    out.trim().to_string()
+}
+
+// --- JSON helpers ------------------------------------------------------------------------
+
+/// Nexus sends large numbers and ids as strings sometimes.
+fn num(v: &Value) -> Option<u64> {
+    v.as_u64().or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))
+}
+
+fn text_of(v: &Value) -> String {
+    decode_entities(v.as_str().unwrap_or_default().trim())
+}
+
+fn array<'a>(v: &'a Value, pointer: &str) -> &'a [Value] {
+    v.pointer(pointer).and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default()
+}
+
+fn list_mod_ids(list: Option<&Manifest>) -> HashSet<u64> {
+    list.map(|m| m.mods.iter().map(|m| m.nexus().mod_id).collect()).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests;

@@ -17,7 +17,8 @@
                            │  pipeline · steam · game    │
                            │  copy · downgrade · seal    │
                            │  mo2 · skse · tweaks · ini  │
-                           │  nexus · context · mcp      │
+                           │  nexus · curate · context   │
+                           │  mcp                        │
                            └──────────────┬──────────────┘
                      reads ▲              │ writes
           Steam install ───┘              ▼
@@ -27,9 +28,9 @@
 ## Crates
 
 - **`sovngarde-core`** — everything that touches disk, network or processes. No UI code. Public entry
-  points: `pipeline::run`, `status::collect`, `tweaks::*`, `mo2::*`, `nexus::*`, `mcp::serve`.
+  points: `pipeline::run`, `status::collect`, `tweaks::*`, `mo2::*`, `nexus::*`, `curate::*`, `mcp::serve`.
 - **`sovngarde-cli`** — `sovngarde` binary. Human commands (`status`, `setup`, `verify`, `tweaks`, `ini`,
-  `mods`, `plugins`, `context`, `settings`, `play`) and `sovngarde mcp`.
+  `modlist`, `curate`, `mods`, `plugins`, `context`, `config`, `play`) and `sovngarde mcp`.
 - **`sovngarde-desktop`** (`src-tauri`) — Tauri 2 app. Each `#[tauri::command]` calls core on a blocking
   thread. The executable also serves MCP when started with the `mcp` argument, so end users only need one exe.
 

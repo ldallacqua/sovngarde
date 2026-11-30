@@ -17,7 +17,8 @@ answer goes to the owner as a takeaway, before anything is installed.
 
 When the owner names a need instead of a mod ("better roads", "a new start"):
 
-1. **Search Nexus** by name and by category, most downloaded first. Note each candidate's mod id.
+1. **Search Nexus** by name: `curate search <words>` (most endorsed first; `--sort downloads` also works). For a
+   category, use the Nexus website. Note each candidate's mod id.
 2. **Check what curated lists install.** Wabbajack publishes each list's report, with the exact files it
    downloads. Lists on 1.5.97, and lists with the same renderer and foundations, matter most. A file a 1.5.97 list
    pins is the strongest evidence that the file works on 1.5.97.
@@ -26,23 +27,34 @@ When the owner names a need instead of a mod ("better roads", "a new start"):
 
 ## Investigating a mod
 
-Read these sources in this order. Note what each one says, and where.
+Start with the `curate` commands ([README.md](README.md), "Tools"). They gather the first sources in seconds:
 
-1. **The Nexus description.** Requirements and game versions, install notes, load order notes, compatibility,
-   incompatibilities, known issues, FAQ. Authors put the review checklist here: the quests, scripts and cells a
-   mod touches become concrete checks later.
-2. **The Requirements section.** Hard requirements, with their notes. Also "Mods requiring this file": many
-   dependents means the mod is a foundation, and changing its version later is costly.
-3. **The Files tab.** Every file, not only the main one. Read each file's description: authors often write "for
-   1.5.97" or "for 1.6.1130+ only" there. Note the file id, version, category, size and date of each candidate
-   file. Old files are often the 1.5.97 builds.
+```powershell
+cargo run -q -p sovngarde-cli -- curate info 272
+cargo run -q -p sovngarde-cli -- curate files 272
+cargo run -q -p sovngarde-cli -- curate describe 272
+cargo run -q -p sovngarde-cli -- curate preview 272 175926
+```
+
+Then read these sources in this order. Note what each one says, and where.
+
+1. **The Nexus description** (`curate describe`). Requirements and game versions, install notes, load order notes,
+   compatibility, incompatibilities, known issues, FAQ. Authors put the review checklist here: the quests, scripts
+   and cells a mod touches become concrete checks later.
+2. **The Requirements section** (`curate info`, which follows requirements of requirements). Hard requirements,
+   with their notes. Also "Mods requiring this file": many dependents means the mod is a foundation, and changing
+   its version later is costly. Nexus's list can be incomplete: compare it with the description.
+3. **The Files tab** (`curate files`). Every file, not only the main one. Read each file's description: authors
+   often write "for 1.5.97" or "for 1.6.1130+ only" there. Note the file id, version, category, size and date of
+   each candidate file. Old files are often the 1.5.97 builds: `curate info` names the newest file from before
+   Skyrim 1.6.
 4. **The changelog** (the Logs tab, or the description). What changed between the file the list would pin and the
    current one.
 5. **The Posts and Bugs tabs.** Recent problems, crash reports, and the author's answers.
 6. **The Permissions tab.** Only if the list might need a changed copy of the author's files.
 7. **The author's other pages.** GitHub releases and source say which game versions an SKSE plugin supports.
-8. **The archive's contents.** The file preview on Nexus lists them without downloading: plugins, BSAs, SKSE
-   plugins, a `fomod` folder, files that go next to `SkyrimSE.exe`.
+8. **The archive's contents** (`curate preview <mod> <file>`, or the file preview on Nexus). They list without
+   downloading: plugins, BSAs, SKSE plugins, a `fomod` folder, files that go next to `SkyrimSE.exe`.
 9. **After installing in the lab:** the plugin headers in SSEEdit (masters, ESL flag, form version) and the SKSE
    logs. These checks belong to [INSTALL.md](INSTALL.md) and [TESTING.md](TESTING.md), but their results go back
    into the note.
@@ -52,7 +64,8 @@ Then check the mod against [CRITERIA.md](CRITERIA.md), one criterion at a time.
 ## Evidence rules
 
 - **Mark where each claim comes from.**
-  - **[R]**: read on the source itself (the mod page, the file list, the author's README).
+  - **[R]**: read on the source itself (the mod page, the file list, the author's README). What the `curate`
+    commands print from Nexus counts. Their flags don't: a flag is a lead until you've read its source.
   - **[S]**: second-hand (a search summary, a forum post, someone else's list). Treat it as a lead, not a fact.
   - **[L]**: checked locally, in the lab (files, SSEEdit, logs, in game).
 - **Date the note.** Nexus pages change.

@@ -37,8 +37,8 @@ as surely as a big one.
 
 When the owner says "install Alternate Start - Live Another Life", this is the whole job:
 
-1. **Find it and read it.** The Nexus description, requirements, files, changelog, and the bugs and posts tabs.
-   ([RESEARCH.md](RESEARCH.md))
+1. **Find it and read it.** Start with `curate search`, `curate info` and `curate files` (see "Tools"). Then the
+   description, changelog, and the bugs and posts tabs. ([RESEARCH.md](RESEARCH.md))
 2. **Check the hard criteria.** A file that works on 1.5.97. Every requirement available for 1.5.97. No SKSE
    plugin without a 1.5.97 build. No clash with the list's foundations. ([CRITERIA.md](CRITERIA.md))
 3. **Tell the owner what you found.** Takeaway first. If a criterion fails or a choice is needed (an older file,
@@ -112,16 +112,49 @@ Curation happens in a test profile. Never in the player's profile.
 
 ## Tools
 
-What exists today, what to use meanwhile, and what is planned. Build the planned commands in `crates/core`
-(a `curate` module), with thin CLI (`sovngarde curate …`) and MCP wrappers, as [../../AGENTS.md](../../AGENTS.md)
-describes.
+What exists today, what to use meanwhile, and what is planned. The commands live in `crates/core/src/curate.rs`,
+with thin CLI (`sovngarde curate …`) and MCP (`curate_*`) wrappers, as [../../AGENTS.md](../../AGENTS.md)
+describes. Add the planned ones the same way.
+
+### The `curate` commands
+
+They read Nexus's public API: no API key, no download. From a checkout, run them with
+`cargo run -q -p sovngarde-cli -- curate …`. Every command takes `--json`. A mod can be given as its id or its
+Nexus link.
+
+| Command | What it shows |
+|---|---|
+| `curate search <words>` | Mods whose name matches, most endorsed first (`--sort downloads`, `relevance` or `updated`; `--count`). Marks mods the list already has. |
+| `curate info <mod>` | The mod's facts; its requirements, followed recursively, with DLC and Creation Club needs; its MAIN files and what they contain; the newest file from before Skyrim 1.6; and flags. |
+| `curate files <mod>` | Every file, newest first: id, category, version, size, date and flags (`--all` adds removed files). |
+| `curate describe <mod>` | The description as plain text (`--raw` gives the author's BBCode). |
+| `curate preview <mod> <file>` | What one file contains, from Nexus's index of archive contents, with flags. |
+
+Over MCP the same tools are `curate_search`, `curate_info`, `curate_files`, `curate_describe` and
+`curate_preview`.
+
+**Flags are leads, not verdicts.** A `warn` flag is something to check before the mod can go in. An `info` flag is a
+fact worth knowing. The flags look for:
+
+- words about the game version in descriptions: 1.5.97, a newer game ("1.6.1170", "1.7.99", "AE", "the latest
+  version of the game"), with the words they found;
+- files uploaded before Skyrim 1.6 came out (2021-11-11), which were built for SE 1.5;
+- SKSE plugins (`.dll` in `SKSE/Plugins`), a FOMOD installer, files for the game folder, plugins, BSAs and numbered
+  BAIN folders, in a file's contents;
+- mods Nexus files under VR; archived, removed and RAR files; requirements outside Nexus, for another game, hidden
+  or missing; adult content.
+
+What the commands print from Nexus (versions, requirements, file lists, descriptions) counts as **[R]** in a note
+([RESEARCH.md](RESEARCH.md), "Evidence rules"). A flag is a lead until you've read its source.
+
+### Every job
 
 | Job | Today | Planned |
 |---|---|---|
-| Search Nexus. Read a mod's summary, requirements, files and description. | The Nexus website, or Nexus's public GraphQL API (no key needed) | `curate search`, `curate info`, `curate files`, `curate describe` |
+| Search Nexus. Read a mod's summary, requirements, files and description. | `curate search`, `curate info`, `curate files`, `curate describe` | Exists |
 | Count the Wabbajack lists that use a mod, and the files they pin | Wabbajack's published list reports | `curate usage` |
-| See what an archive holds without downloading it | The file preview on Nexus (Files tab → preview) | `curate preview` |
-| Which vanilla assets still look vanilla, and how many a candidate would replace | A look in game, and the candidate's file preview | `curate coverage` |
+| See what an archive holds without downloading it | `curate preview` | Exists |
+| Which vanilla assets still look vanilla, and how many a candidate would replace | A look in game, and `curate preview` of the candidate | `curate coverage` |
 | Download one pinned file | MO2: "Mod Manager Download" on the file's page. (Core has `nexus::download_link` for Premium.) | `curate get <mod>:<file>`, size and MD5 checked |
 | Run a FOMOD installer with recorded choices | MO2's installer dialog, with the choices written down | `curate install … --choices`, which needs FOMOD support in core (the manifest needs it too) |
 | Place a mod in the lab profile | MO2's left pane | `curate place` |

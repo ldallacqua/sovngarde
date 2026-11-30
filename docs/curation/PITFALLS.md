@@ -41,6 +41,11 @@ the [curation process](README.md).
 - **LOOT can satisfy a rule by moving the wrong plugin.** Recheck the overlaps after every sort.
 - **LOOT's warnings about Creation Club plugins** may describe a different version of the file. Check them in
   SSEEdit against your own masters.
+- **`curate` flags are word matches.** A mod's own version can look like a game version, and an author can write
+  "1.6" meaning something else. Read the words a flag quotes before you act on it. No flag doesn't mean safe.
+- **Nexus's content index isn't the archive.** `curate preview` can be missing for a file, or list paths in
+  lowercase. Check the downloaded archive in the lab.
+- **Nexus's requirement list can be incomplete.** Authors also write requirements in the description only.
 - **The `md5=` in a Nexus download link is not the file's MD5.** Compare against the MD5 Nexus publishes for the
   file.
 

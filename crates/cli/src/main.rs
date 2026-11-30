@@ -15,7 +15,7 @@ use sovngarde_core::manifest::{self, ResolvedFile};
 use sovngarde_core::pipeline::{self, RunOptions};
 use sovngarde_core::settings::{self, Settings};
 use sovngarde_core::workspace::Layout;
-use sovngarde_core::{context, launch, mo2, modlist, nexus, snapshot, status, tweaks};
+use sovngarde_core::{context, curate, launch, mo2, modlist, nexus, snapshot, status, tweaks};
 
 #[derive(Parser)]
 #[command(name = "sovngarde", version, about = "Skyrim SE 1.5.97 + Mod Organizer 2 setup, for humans and AI agents")]
@@ -62,6 +62,11 @@ enum Command {
     Modlist {
         #[command(subcommand)]
         action: ModlistAction,
+    },
+    /// Research mods on Nexus for the list (docs/curation). No API key, no download.
+    Curate {
+        #[command(subcommand)]
+        action: CurateAction,
     },
     /// List mods in the MO2 profile.
     Mods {
@@ -115,6 +120,64 @@ enum ModlistAction {
         /// Only check that manifest.json matches the TOML files (offline; for CI).
         #[arg(long)]
         check: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum CurateAction {
+    /// Find Skyrim SE mods by name.
+    Search {
+        /// Words from the mod's name.
+        #[arg(required = true, num_args = 1..)]
+        words: Vec<String>,
+        #[arg(long, default_value = "endorsements", value_parser = clap::builder::PossibleValuesParser::new(curate::SearchSort::NAMES))]
+        sort: String,
+        /// How many hits to show (1-50).
+        #[arg(long, default_value_t = 10)]
+        count: u32,
+        #[arg(long)]
+        json: bool,
+    },
+    /// A mod's facts, requirements (followed recursively), main files and flags.
+    Info {
+        /// Mod id or Nexus link.
+        #[arg(value_name = "MOD")]
+        mod_ref: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Every file of a mod, newest first, with hints about Skyrim 1.5.97.
+    Files {
+        /// Mod id or Nexus link.
+        #[arg(value_name = "MOD")]
+        mod_ref: String,
+        /// Also show removed files.
+        #[arg(long)]
+        all: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// The mod page's description, as plain text.
+    Describe {
+        /// Mod id or Nexus link.
+        #[arg(value_name = "MOD")]
+        mod_ref: String,
+        /// Print the author's BBCode as it is.
+        #[arg(long)]
+        raw: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// What one file contains, from Nexus's index. Nothing is downloaded.
+    Preview {
+        /// Mod id or Nexus link.
+        #[arg(value_name = "MOD")]
+        mod_ref: String,
+        /// File id, or a link with file_id=.
+        #[arg(value_name = "FILE")]
+        file_ref: String,
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -222,6 +285,174 @@ fn parse_steps(steps: &[String], from: &Option<String>) -> Result<Vec<StepId>> {
         return Ok(StepId::ALL.to_vec());
     }
     steps.iter().map(|s| StepId::parse(s).with_context(|| format!("unknown step '{s}'"))).collect()
+}
+
+fn print_flags(flags: &[curate::Flag], indent: &str) {
+    for flag in flags {
+        let tag = match flag.level {
+            curate::Level::Warn => "warn",
+            curate::Level::Info => "info",
+        };
+        println!("{indent}{tag}  {}", flag.message);
+    }
+}
+
+fn print_file(file: &curate::ModFile, indent: &str) {
+    println!(
+        "{indent}{:>7}  {:<13} {:<12} {:>9}  {}  {}{}",
+        file.file_id,
+        file.category,
+        truncate(&file.version, 12),
+        human_bytes(file.size),
+        file.uploaded.format("%Y-%m-%d"),
+        file.name,
+        if file.primary { "  (primary)" } else { "" }
+    );
+    print_flags(&file.flags, &format!("{indent}         "));
+}
+
+fn date(iso: &str) -> &str {
+    iso.get(..10).unwrap_or(iso)
+}
+
+fn run_curate(action: CurateAction) -> Result<()> {
+    let nexus = curate::Nexus;
+    let list = manifest::bundled().ok();
+    match action {
+        CurateAction::Search { words, sort, count, json } => {
+            let sort = curate::SearchSort::parse(&sort).context("unknown sort")?;
+            let results = curate::search(&nexus, &words.join(" "), sort, count, list.as_ref())?;
+            if json {
+                return print_json(&results);
+            }
+            println!("{} mods match \"{}\" (showing {}):", results.total, results.query, results.hits.len());
+            for hit in &results.hits {
+                let mut tags = Vec::new();
+                if hit.in_list {
+                    tags.push("in the list".to_string());
+                }
+                if hit.adult {
+                    tags.push("adult".to_string());
+                }
+                if hit.status != "published" {
+                    tags.push(hit.status.clone());
+                }
+                let tags = if tags.is_empty() { String::new() } else { format!("  [{}]", tags.join(", ")) };
+                println!(
+                    "  {:>6}  {}  {}  by {}  ({} endorsements, updated {}){tags}",
+                    hit.mod_id,
+                    hit.name,
+                    hit.version,
+                    hit.author,
+                    hit.endorsements,
+                    date(&hit.updated_at)
+                );
+                println!("          {}", truncate(&hit.summary.replace('\n', " "), 110));
+            }
+        }
+        CurateAction::Info { mod_ref, json } => {
+            let info = curate::info(&nexus, curate::parse_mod_ref(&mod_ref)?, list.as_ref())?;
+            if json {
+                return print_json(&info);
+            }
+            println!("{} ({})  {}  by {}", info.name, info.mod_id, info.version, info.author);
+            println!("{}", info.page_url);
+            println!(
+                "{} · {} · {} endorsements · {} downloads · created {} · updated {}",
+                info.category,
+                info.status,
+                info.endorsements,
+                info.downloads,
+                date(&info.created_at),
+                date(&info.updated_at)
+            );
+            println!("{}", info.summary);
+            println!();
+            if info.requirements.is_empty() && info.dlc_requirements.is_empty() {
+                println!("Requirements: none listed on Nexus.");
+            } else {
+                println!("Requirements:");
+                for r in &info.requirements {
+                    let indent = "  ".repeat(r.depth as usize);
+                    let id = r.mod_id.map(|id| id.to_string()).unwrap_or_else(|| "-".into());
+                    let mut extra = Vec::new();
+                    if let Some(v) = &r.version {
+                        extra.push(v.clone());
+                    }
+                    if r.in_list {
+                        extra.push("in the list".into());
+                    }
+                    if r.external {
+                        extra.push(format!("outside Nexus: {}", r.url));
+                    }
+                    let extra = if extra.is_empty() { String::new() } else { format!("  ({})", extra.join(", ")) };
+                    println!("{indent}{id:>6}  {}{extra}", r.name);
+                    if !r.notes.is_empty() {
+                        println!("{indent}        note: {}", r.notes.replace('\n', " "));
+                    }
+                }
+                for d in &info.dlc_requirements {
+                    println!("  DLC     {} (for mod {})", d.name, d.needed_by);
+                }
+            }
+            println!("Required by {} Nexus mods.", info.required_by);
+            println!();
+            println!("Main files:");
+            for file in &info.main_files {
+                print_file(file, "  ");
+            }
+            if let Some(file) = &info.newest_pre_ae_file {
+                println!("Newest file from before Skyrim 1.6:");
+                print_file(file, "  ");
+            }
+            if !info.flags.is_empty() {
+                println!();
+                println!("Flags:");
+                print_flags(&info.flags, "  ");
+            }
+        }
+        CurateAction::Files { mod_ref, all, json } => {
+            let mod_id = curate::parse_mod_ref(&mod_ref)?;
+            let mut files = curate::files(&nexus, mod_id)?;
+            let removed = files.iter().filter(|f| f.category == "REMOVED").count();
+            if !all {
+                files.retain(|f| f.category != "REMOVED");
+            }
+            if json {
+                return print_json(&files);
+            }
+            println!("Mod {mod_id}: {} files, newest first. {}", files.len(), curate::mod_page_url(mod_id));
+            for file in &files {
+                print_file(file, "");
+            }
+            if !all && removed > 0 {
+                println!("{removed} removed files hidden (--all shows them).");
+            }
+        }
+        CurateAction::Describe { mod_ref, raw, json } => {
+            let description = curate::describe(&nexus, curate::parse_mod_ref(&mod_ref)?, raw)?;
+            if json {
+                return print_json(&description);
+            }
+            println!("{} ({})  {}", description.name, description.mod_id, description.page_url);
+            println!();
+            println!("{}", description.text);
+        }
+        CurateAction::Preview { mod_ref, file_ref, json } => {
+            let preview =
+                curate::preview(&nexus, curate::parse_mod_ref(&mod_ref)?, curate::parse_file_ref(&file_ref)?)?;
+            if json {
+                return print_json(&preview);
+            }
+            print_file(&preview.file, "");
+            println!();
+            println!("{} entries:", preview.total);
+            for entry in &preview.entries {
+                println!("  {:>9}  {}", human_bytes(entry.size), entry.path);
+            }
+        }
+    }
+    Ok(())
 }
 
 fn main() -> Result<()> {
@@ -378,6 +609,7 @@ fn main() -> Result<()> {
                 println!("Wrote {} ({} mods, {})", out.display(), built.mods.len(), human_bytes(built.total_size()));
             }
         },
+        Command::Curate { action } => run_curate(action)?,
         Command::Mods { json } => {
             let mods = mo2::read_modlist(&layout);
             if json {

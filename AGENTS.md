@@ -42,6 +42,7 @@ pnpm review:shots         # capture the browser scenario matrix
 cargo test --workspace    # Rust tests
 cargo clippy --workspace --all-targets -- -D warnings
 cargo run -p sovngarde-cli -- status --json
+cargo run -p sovngarde-cli -- curate info 272   # research a mod on Nexus (no key, no download)
 ```
 
 On deep Windows paths set `CARGO_TARGET_DIR` to a short folder if linking fails.
@@ -82,6 +83,8 @@ research, the owner's approval, an install in the `Curation` MO2 profile, a conf
 the manifest entry, a check that the one-click install matches the lab, and a changelog entry with save safety.
 "Install mod X" from the owner starts that process. It doesn't skip it.
 
+- Research with the `curate` commands (`sovngarde curate search|info|files|describe|preview`, or the `curate_*`
+  MCP tools). Their flags are leads; read the source before you act on one.
 - Never curate in the `Default` profile: the `modlist` step rewrites it.
 - Downloads need the owner's yes on the exact files and sizes.
 - Use the owner's Nexus key only through `nexus::stored_key()`. Never print or log it, or a signed download link.

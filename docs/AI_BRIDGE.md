@@ -37,9 +37,15 @@ command and JSON for the installed executable.
 | `update_setting` | Change a setting (preset, display, adult preference, …). |
 | `run_setup_steps` | Run pipeline steps; returns the buffered log. |
 | `launch_game` | Start Skyrim through MO2 + SKSE. |
+| `curate_search` | Find Skyrim SE mods on Nexus by name; marks mods the list already has. |
+| `curate_info` | A mod's facts, requirements (recursive, with DLC needs), MAIN files and their contents, the newest file from before Skyrim 1.6, and flags. |
+| `curate_files` | Every file of a mod, newest first, with flags (`includeRemoved` adds removed files). |
+| `curate_describe` | A mod's description as plain text (`raw`: the author's BBCode). |
+| `curate_preview` | What one file contains, from Nexus's index; nothing is downloaded. |
 
-Planned: curator tools for Nexus lookups, single-file downloads, lab installs and conflict reports. They serve the
-curation process in [curation/README.md](curation/README.md) ("Tools").
+The `curate_*` tools read Nexus's public API without a key. They serve the curation process in
+[curation/README.md](curation/README.md) ("Tools"), which also lists the planned ones (single-file downloads, lab
+installs, conflict reports).
 
 ## Rules the server states to the model
 
@@ -52,6 +58,8 @@ curation process in [curation/README.md](curation/README.md) ("Tools").
   in to Steam for DepotDownloader — ask them to run it from the desktop app.
 - The `modlist` step needs a Nexus Mods Premium account connected in the desktop app.
 - Never ask the user for passwords or API keys.
+- To research a mod for the curated list, follow `docs/curation` and use the `curate_*` tools; their flags are
+  leads, not verdicts.
 
 ## Context file
 

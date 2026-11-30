@@ -18,8 +18,9 @@ you make it.
 
 - **The main file that works on 1.5.97.** The newest file is not the default; the game version is. When the
   current file needs a newer game, look for the last file built for 1.5.97 or for "SE", usually from before
-  November 2021 (when Anniversary Edition and 1.6 came out). Confirm it in the file's description, the changelog,
-  or a 1.5.97 list that pins it.
+  November 2021 (when Anniversary Edition and 1.6 came out). `curate info` names the newest file from before then,
+  and `curate files` lists them all. Confirm it in the file's description, the changelog, or a 1.5.97 list that
+  pins it.
 - **Update files the author says to install on top.** Each Nexus file is its own mod in the manifest. Put an
   update right after its main file, so it wins.
 - **Optional files** only when the research says the list needs them.
@@ -38,7 +39,8 @@ you make it.
 
 ## 3. Look inside the archive
 
-Before installing, list what's in it:
+Before installing, list what's in it. `curate preview <mod> <file>` shows this before the download, from Nexus's
+index (which may be missing or lowercase for some files). After the download, check the archive itself:
 
 - A `fomod/ModuleConfig.xml`: the mod has an installer with options.
 - Plugins (`.esp`, `.esm`, `.esl`) and BSAs. Never extract BSAs.
