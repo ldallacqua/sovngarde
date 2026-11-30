@@ -147,7 +147,7 @@ pub fn is_steam_running() -> bool {
 /// Start Steam minimized to the tray. Skyrim needs it running to launch.
 pub fn start_steam() -> bool {
     let Some(root) = steam_root() else { return false };
-    std::process::Command::new(root.join("steam.exe")).arg("-silent").spawn().is_ok()
+    crate::launch::spawn_detached(&root.join("steam.exe"), &["-silent"], &root).is_ok()
 }
 
 #[cfg(test)]

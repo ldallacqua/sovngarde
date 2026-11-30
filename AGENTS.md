@@ -68,6 +68,9 @@ On deep Windows paths set `CARGO_TARGET_DIR` to a short folder if linking fails.
   map it to a journey stage in `src/lib/journey.ts`, simulate it in `mock.ts`, document it in `docs/PIPELINE.md`.
 - New INI tweak: add it to `crates/core/data/ini-tweaks.json`; optionally translate it under `tweaks` in `i18n.ts`.
 - New MCP tool: `tool_definitions()` + `call_tool()` in `crates/core/src/mcp.rs`, and list it in `docs/AI_BRIDGE.md`.
+- Programs that outlive Sovngarde (MO2, Steam) start through `launch::spawn_detached`, not `Command::spawn`:
+  under `pnpm tauri dev` the app runs in cargo's job object, and an MO2 started inside it cannot launch anything
+  (error 5). See "Play" in `docs/PIPELINE.md`.
 
 ## UI changes — review before done
 

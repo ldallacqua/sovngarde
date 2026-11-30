@@ -3897,6 +3897,7 @@ dependencies = [
  "toml 1.2.3+spec-1.1.0",
  "ureq",
  "walkdir",
+ "windows",
  "windows-sys 0.61.2",
  "winreg",
  "zip",

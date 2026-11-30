@@ -153,3 +153,17 @@ Skipped when the lockfile matches the list. FOMOD and RAR archives fail with a c
 Checks: Stock Game on 1.5.97, MO2 installed, Root Builder installed, SKSE installed, mod list installed,
 profile ready. Writes
 `AI_CONTEXT.md`.
+
+## Play (not a step)
+
+`launch::play` makes sure Steam runs, then starts MO2 with `moshortcut://:SKSE`: MO2 runs its SKSE executable,
+Root Builder deploys the root files, and the loader starts the game. "Open MO2" starts MO2 alone.
+
+MO2 and Steam start through `launch::spawn_detached`, never as plain children. MO2 starts every program with
+`CREATE_BREAKAWAY_FROM_JOB`, which fails with error 5 (`ERROR_ACCESS_DENIED`, MO2's "Cannot start
+skse64_loader.exe … antivirus" dialog) when MO2 sits in a Windows job object that forbids breakaway. A child
+inherits its parent's job, and `cargo run` (so `pnpm tauri dev`) runs the app in such a job; some launchers do
+too. `spawn_detached` starts the program with `CREATE_BREAKAWAY_FROM_JOB` itself and, where Sovngarde's job
+forbids that, asks Explorer to start it (`IShellDispatch2::ShellExecute`), outside the job. An MO2 already
+running inside such a job (started by an older build) keeps failing until it is closed: a new MO2 hands
+`moshortcut` to the running instance.
