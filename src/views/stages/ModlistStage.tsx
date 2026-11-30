@@ -5,7 +5,7 @@
 
 import clsx from "clsx";
 import { ArrowRight, Braces, ChevronDown, CircleCheck, Crown, ExternalLink, ListOrdered, LoaderCircle, RefreshCw } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, type Variants } from "motion/react";
 import { useEffect, useState } from "react";
 import { Badge, Button, StageBlock } from "@/components/ui";
 import { formatBytes } from "@/lib/format";
@@ -16,6 +16,14 @@ import type { ModView, ModlistStatus } from "@/lib/types";
 import { StageShell, useStage } from "./StageShell";
 
 const PREMIUM_URL = "https://www.nexusmods.com/premium";
+
+// Can appear after the stage has entered (disconnecting Nexus), so it drives its own variants;
+// the StageBlock inside follows them instead of waiting for the stage's finished entrance.
+const blockedCard: Variants = {
+  enter: { opacity: 0, height: 0 },
+  center: { opacity: 1, height: "auto" },
+  exit: { opacity: 0, height: 0 },
+};
 // SKSE64 2.0.20 is file 233411 of mod 30379, under "Old files" (crates/core/src/constants.rs).
 const SKSE_URL = "https://www.nexusmods.com/skyrimspecialedition/mods/30379?tab=files";
 
@@ -91,13 +99,7 @@ export function ModlistStage() {
     >
       <AnimatePresence initial={false}>
         {needsAccount && (
-          <motion.div
-            key="blocked"
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            className="overflow-hidden"
-          >
+          <motion.div key="blocked" variants={blockedCard} initial="enter" animate="center" exit="exit" className="overflow-hidden">
             <StageBlock glow="gold" className="flex items-center gap-4 p-5">
               <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-gold-400/12 text-gold-200">
                 <Crown className="size-5" />

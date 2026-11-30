@@ -32,6 +32,7 @@ were subsequently reviewed in the browser mock. See the [review report](review/2
 | 15 | Game options (and every long stage) | The player disliked a scroll area inside the content below the title and wanted the whole page to scroll. | The whole stage page scrolls, title included; nothing below the title has its own scroll area except the step log (280 px). The actions stick to the bottom of the pane while content continues below them, over a fade that dims that content; at the end of the page they sit right after the last card and the fade goes away. Checked on every scenario at 1280×800 and 1920×1080: no inner scroll areas, no horizontal overflow, actions stuck only while the page has more below. |
 | 16 | Game options | The recommended tweaks showed only after "Apply options" ran, so the player could not choose them with the rest of the options. | The tweaks show right away with the recommended defaults; choices are kept and applied when the step creates the INIs, and a note says so until then. |
 | 11 | Apply (console method, 1280×800) | Found in the same review: in `console-failed` and `console-move-failed` the "3. Automatic replacement" text sits behind the sticky action bar until the card scrolls. | Resolved by 15: the whole page scrolls, so step 3 is reachable, and while the actions are stuck its heading shows through the fade above them as a cue that more follows. |
+| 17 | Nexus Mods (and the mod list's "connect" card) | After connecting the key, the profile card did not appear until the player left the stage and came back; after disconnecting, the key form stayed hidden the same way. A card that mounts after the stage's entrance only inherited the entrance's variants, which had already finished, so it stayed at opacity 0. | Cards that swap in later drive their own variants (`initial="enter" animate="center"`), and the blocks inside follow them. Checked by connecting and disconnecting in the mock app, with and without reduced motion. |
 
 ## Open findings
 
@@ -125,4 +126,8 @@ Language
 Motion and access
 
 - Animations follow `src/lib/motion.ts` and respect reduced motion.
+- A block that can appear after the stage has entered (after a click, a connect, a status change) sits under a
+  wrapper with its own `initial` / `animate` variant labels. A `StageBlock` that only inherits the stage's
+  variants waits for an entrance that already finished and stays invisible. Check such states by triggering
+  them in the running page, not only by loading a scenario.
 - Text contrast meets WCAG AA; every action works from the keyboard and has a visible focus ring.

@@ -3,11 +3,25 @@ import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { Badge, Button, StageBlock, Switch, inputClass } from "@/components/ui";
 import { useT } from "@/lib/i18n";
-import { EASE_OUT_EXPO, bouncy } from "@/lib/motion";
+import type { Variants } from "motion/react";
+import { EASE_OUT_EXPO, bouncy, stageItem } from "@/lib/motion";
 import { useStore } from "@/lib/store";
 import { StageShell, useStage } from "./StageShell";
 
 const API_KEYS_URL = "https://next.nexusmods.com/settings/api-keys";
+
+// These cards swap in after the stage has entered, so they drive their own variants (the
+// StageBlock inside follows them); inheriting the stage's would leave it hidden.
+const connectedCard: Variants = {
+  enter: { opacity: 0, scale: 0.96, filter: "blur(6px)" },
+  center: { opacity: 1, scale: 1, filter: "blur(0px)", transition: { duration: 0.55, ease: EASE_OUT_EXPO } },
+  exit: { opacity: 0, scale: 0.97, transition: { duration: 0.3, ease: EASE_OUT_EXPO } },
+};
+const formCard: Variants = {
+  enter: { opacity: 0, y: 10 },
+  center: { opacity: 1, y: 0, transition: { duration: 0.45, ease: EASE_OUT_EXPO } },
+  exit: { opacity: 0, y: -10, transition: { duration: 0.3, ease: EASE_OUT_EXPO } },
+};
 
 export function NexusStage() {
   const t = useT();
@@ -55,13 +69,7 @@ export function NexusStage() {
     <StageShell id="nexus" hideControls>
       <AnimatePresence mode="wait">
         {account ? (
-          <motion.div
-            key="connected"
-            initial={{ opacity: 0, scale: 0.96, filter: "blur(6px)" }}
-            animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
-            exit={{ opacity: 0, scale: 0.97 }}
-            transition={{ duration: 0.55, ease: EASE_OUT_EXPO }}
-          >
+          <motion.div key="connected" variants={connectedCard} initial="enter" animate="center" exit="exit">
             <StageBlock glow="gold" className="flex items-center gap-5 p-6">
               <motion.div
                 initial={{ scale: 0.4, rotate: -20 }}
@@ -84,7 +92,7 @@ export function NexusStage() {
                       {t("nexus.supporter")}
                     </Badge>
                   ) : (
-                    <Badge tone="muted" icon={UserRound}>
+                    <Badge tone="amber" icon={UserRound}>
                       {t("nexus.free")}
                     </Badge>
                   )}
@@ -102,15 +110,15 @@ export function NexusStage() {
                 {t("nexus.disconnect")}
               </Button>
             </StageBlock>
+            {!account.isPremium && (
+              <p className="mt-3 flex items-start gap-2 px-1 text-[12.5px] leading-relaxed text-amber-200">
+                <Crown className="mt-0.5 size-3.5 shrink-0" />
+                {t("nexus.freeNote")}
+              </p>
+            )}
           </motion.div>
         ) : (
-          <motion.div
-            key="form"
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
-          >
+          <motion.div key="form" variants={formCard} initial="enter" animate="center" exit="exit">
             <StageBlock className="p-6">
               <motion.div
                 className="relative"
@@ -171,7 +179,7 @@ export function NexusStage() {
       </AnimatePresence>
 
       {account && (
-        <motion.div className="flex gap-3" variants={{ enter: { opacity: 0 }, center: { opacity: 1 } }}>
+        <motion.div className="flex gap-3" variants={stageItem} initial="enter" animate="center">
           <Button variant="primary" size="lg" trailingIcon={ArrowRight} onClick={() => goToStage("modlist", false)}>
             {t("common.next")}
           </Button>
