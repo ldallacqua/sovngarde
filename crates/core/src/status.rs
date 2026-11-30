@@ -93,7 +93,7 @@ pub fn collect(settings: &Settings) -> StatusReport {
     let mo2_configured = mo2_installed && layout.mo2_ini().is_file();
     let skse_installed = skse::is_installed(&layout);
     let root_builder_installed = rootbuilder::is_installed(&layout);
-    let profile_ready = mo2::PROFILE_INIS.iter().all(|f| layout.profile().join(f).is_file());
+    let profile_ready = crate::tweaks::profile_ready(&layout);
     let modlist = manifest::bundled().ok().map(|m| modlist::status(&layout, &m));
     let modlist_up_to_date = modlist.as_ref().is_some_and(|m| m.up_to_date);
     let ready = stock_game.as_ref().is_some_and(|s| s.is_target_version)

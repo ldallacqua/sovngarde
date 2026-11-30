@@ -33,7 +33,7 @@ file listed in `Skyrim.ccc` to be present in the source game's `Data`. The DLC s
 Copies the source into `Stock Game/`, skipping files already present with the same size, so it resumes.
 Checks free space first (game size + ~2 GB headroom). Warns when the workspace is inside `Program Files`
 (UAC virtualization); the desktop UI does not let you start the copy there.
-Logs how many non-vanilla files the seal step will quarantine.
+Logs how many files (mod leftovers or Skyrim 1.6 files) the seal step will quarantine.
 
 ## downgrade
 
@@ -81,8 +81,9 @@ Skipped when the Stock Game is already 1.5.97.
 ## seal
 
 Requires `SkyrimSE.exe` to report 1.5.97 (and warns if its size is not the expected 34,769,792 bytes).
-Moves non-vanilla files to `Quarantine/` with a reason (leftovers like ENB/ReShade/SKSE, loose-file folders
-and mod plugins from the source). Anniversary content — `cc*` plugins and archives, `_ResourcePack.*` — is part
+Moves files that don't belong to 1.5.97 to `Quarantine/` with a reason: leftovers like ENB/ReShade/SKSE,
+loose-file folders and mod plugins from the source, and files only Skyrim 1.6 ships, which the 1.5.97 depots
+don't remove (`MarketplaceTextures.bsa`, the art of the 1.6 in-game Creations store; 1.5.97 never loads it). Anniversary content — `cc*` plugins and archives, `_ResourcePack.*` — is part
 of the target game and stays; Anniversary files that older versions of Sovngarde quarantined are moved back
 first. Files that Root Builder deploys (anything in an MO2 mod's `Root/` folder) are neither quarantined nor
 hashed: they are in the game folder while the game runs, or after MO2 closed before it could clear them.
@@ -105,8 +106,13 @@ holds only vanilla files. See `crates/core/src/rootbuilder.rs`.
 ## ini
 
 Writes `Skyrim.ini` / `SkyrimPrefs.ini` from the preset templates (`data/templates/`), applies display
-settings (resolution from settings or the primary monitor, window mode) and the default-on tweaks from
-`data/ini-tweaks.json`. Existing files get a timestamped backup in `Backups/ini/` before any write.
+settings (resolution from settings or the primary monitor, window mode) and, the first time, the default-on
+tweaks from `data/ini-tweaks.json`. Existing files get a timestamped backup in `Backups/ini/` before any write.
+
+Tweaks can be chosen before this step runs (the Game options stage shows them right away; the CLI and MCP
+`list_tweaks` / `set_tweaks` work too). Until the profile INIs exist, choices are kept in
+`.sovngarde/tweak-choices.json`; the first run applies the defaults with those choices on top, then deletes
+the file. From then on tweaks are read from and written to the INIs.
 
 Runs before the mod list: the Game options stage is also where the player makes the choices the list depends
 on (the NSFW switch, `allowAdultContent`).

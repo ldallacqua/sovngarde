@@ -166,106 +166,99 @@ export function StageShell({
   const { def, index, state, status } = useStage(id);
   const Icon = STAGE_ICONS[id];
   const hasControls = !hideControls || actions != null;
-  const [contentRef, scrolls, more] = useScrollsWhenCut(hasControls);
+  const [actionsRef, stuck] = useStuckToBottom(hasControls);
 
+  // The whole stage page scrolls (JourneyView's [data-journey-stage]); nothing below the title
+  // has a scroll area of its own. The actions stick to the bottom while content continues below.
   return (
-    <div className={clsx("mx-auto flex w-full max-w-[880px] flex-col gap-5 px-10 py-7", hasControls && "max-h-full")}>
-      <header className="flex shrink-0 items-start gap-5">
-        <Medallion icon={Icon} state={state} />
-        <div className="min-w-0 flex-1 pt-0.5">
-          <motion.div variants={stageItem} className="flex flex-wrap items-center gap-2.5">
-            <span className="text-[11px] font-semibold tracking-[0.24em] text-gold-300/90 uppercase">
-              {t("common.step", { n: index + 1, total: STAGES.length })}
-            </span>
-            {def.optional && <Badge tone="violet">{t("status.optional")}</Badge>}
-            <StateBadge state={state} />
-            {def.estimate && state !== "done" && (
-              <span className="inline-flex items-center gap-1 text-[11.5px] text-snow-400">
-                <Clock className="size-3.5" />
-                {t("common.estimated", { time: def.estimate })}
+    <div className={clsx("flex w-full flex-col", !hasControls && "pb-7")}>
+      <div className="mx-auto flex w-full max-w-[880px] flex-col gap-5 px-10 pt-7">
+        <header className="flex shrink-0 items-start gap-5">
+          <Medallion icon={Icon} state={state} />
+          <div className="min-w-0 flex-1 pt-0.5">
+            <motion.div variants={stageItem} className="flex flex-wrap items-center gap-2.5">
+              <span className="text-[11px] font-semibold tracking-[0.24em] text-gold-300/90 uppercase">
+                {t("common.step", { n: index + 1, total: STAGES.length })}
               </span>
-            )}
-          </motion.div>
-          <RevealTitle text={t(`stages.${id}.title`)} className="text-frosted mt-2.5 text-[34px] leading-[1.12]" />
-          <motion.p variants={stageItem} className="mt-3 max-w-[640px] text-[14.5px] leading-[1.7] text-snow-300">
-            {lead ?? t(`${id}.lead`)}
-          </motion.p>
-        </div>
-      </header>
+              {def.optional && <Badge tone="violet">{t("status.optional")}</Badge>}
+              <StateBadge state={state} />
+              {def.estimate && state !== "done" && (
+                <span className="inline-flex items-center gap-1 text-[11.5px] text-snow-400">
+                  <Clock className="size-3.5" />
+                  {t("common.estimated", { time: def.estimate })}
+                </span>
+              )}
+            </motion.div>
+            <RevealTitle text={t(`stages.${id}.title`)} className="text-frosted mt-2.5 text-[34px] leading-[1.12]" />
+            <motion.p variants={stageItem} className="mt-3 max-w-[640px] text-[14.5px] leading-[1.7] text-snow-300">
+              {lead ?? t(`${id}.lead`)}
+            </motion.p>
+          </div>
+        </header>
 
-      <div
-        ref={contentRef}
-        className={clsx(
-          "flex min-w-0 flex-col gap-5 [&>*]:shrink-0",
-          hasControls && "min-h-0",
-          scrolls && "overflow-x-hidden overflow-y-auto",
-          // Fade the bottom edge while there is more below, so a cut card never reads as the whole page.
-          more && "[mask-image:linear-gradient(to_bottom,#000_calc(100%-48px),transparent)]",
-        )}
-      >
-        {!hideLive && def.steps.length > 0 && <StageLive id={id} state={state} status={status} />}
-        {children}
+        <div className="flex min-w-0 flex-col gap-5">
+          {!hideLive && def.steps.length > 0 && <StageLive id={id} state={state} status={status} />}
+          {children}
+        </div>
       </div>
 
       {hasControls && (
-        <motion.div variants={stageItem} className="flex shrink-0 flex-wrap items-center gap-3" data-stage-actions>
-          {actions ?? (
-            <>
-              <RunControls id={id} runLabel={runLabel} canRun={canRun} onRun={onRun} />
-              {extraActions}
-            </>
-          )}
+        // Spans the stage pane, so the fade behind it does too; the buttons line up with the column.
+        <motion.div
+          ref={actionsRef}
+          variants={stageItem}
+          className="sticky bottom-0 z-10"
+          data-stage-actions
+          data-stuck={stuck || undefined}
+        >
+          {/* While stuck, content scrolls under the actions: opaque behind them (so no text
+              shows through a ghost button), fading out only above them. */}
+          <div
+            aria-hidden="true"
+            className={clsx(
+              "pointer-events-none absolute inset-x-0 -top-8 bottom-0 -z-10 transition-opacity duration-300",
+              "bg-[linear-gradient(to_top,var(--color-ink-950)_calc(100%-38px),color-mix(in_oklab,var(--color-ink-950)_50%,transparent)_calc(100%-18px),transparent)]",
+              stuck ? "opacity-100" : "opacity-0",
+            )}
+          />
+          <div className="mx-auto flex w-full max-w-[880px] flex-wrap items-center gap-3 px-10 pt-5 pb-7">
+            {actions ?? (
+              <>
+                <RunControls id={id} runLabel={runLabel} canRun={canRun} onRun={onRun} />
+                {extraActions}
+              </>
+            )}
+          </div>
         </motion.div>
       )}
     </div>
   );
 }
 
-/** Whether the stage content is cut off by the space left above the actions, measured on its
- *  layout (offsetTop / offsetHeight) so entrance transforms and other paint-only overflow never
- *  turn it into a scroll area. Only then does it scroll; otherwise it stays a plain block.
- *  `more`: it scrolls and is not scrolled to the end yet. */
-function useScrollsWhenCut(enabled: boolean) {
+/** Whether the sticky actions are stuck to the bottom of the stage page, i.e. the page scrolls
+ *  and is not at its end (the actions are the last thing on it), so content is under them. */
+function useStuckToBottom(enabled: boolean) {
   const ref = useRef<HTMLDivElement>(null);
-  const [scrolls, setScrolls] = useState(false);
-  const [more, setMore] = useState(false);
+  const [stuck, setStuck] = useState(false);
   useLayoutEffect(() => {
-    const el = ref.current;
-    if (!enabled || !el) {
-      setScrolls(false);
-      setMore(false);
+    const scroller = ref.current?.closest<HTMLElement>("[data-journey-stage]");
+    const page = ref.current?.parentElement;
+    if (!enabled || !scroller || !page) {
+      setStuck(false);
       return;
     }
-    const check = () => {
-      const kids = [...el.children] as HTMLElement[];
-      const first = kids[0];
-      const last = kids.at(-1);
-      const needed = first && last ? last.offsetTop + last.offsetHeight - first.offsetTop : 0;
-      const cut = needed > el.clientHeight + 1;
-      setScrolls(cut);
-      setMore(cut && el.scrollTop + el.clientHeight < el.scrollHeight - 2);
-    };
-    el.addEventListener("scroll", check, { passive: true });
+    const check = () => setStuck(scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 1);
+    scroller.addEventListener("scroll", check, { passive: true });
     const sizes = new ResizeObserver(check);
-    const watch = () => {
-      sizes.disconnect();
-      sizes.observe(el);
-      for (const kid of el.children) sizes.observe(kid);
-    };
-    const children = new MutationObserver(() => {
-      watch();
-      check();
-    });
-    children.observe(el, { childList: true });
-    watch();
+    sizes.observe(scroller);
+    sizes.observe(page);
     check();
     return () => {
-      el.removeEventListener("scroll", check);
+      scroller.removeEventListener("scroll", check);
       sizes.disconnect();
-      children.disconnect();
     };
   }, [enabled]);
-  return [ref, scrolls, more] as const;
+  return [ref, stuck] as const;
 }
 
 function StateBadge({ state }: { state: StageState }) {

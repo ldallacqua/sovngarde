@@ -24,7 +24,7 @@
     {
       "id": "always-active",
       "title": "Keep running when alt-tabbed",
-      "description": "The game keeps running in the background, so you can tab out to your AI assistant or a guide without the game freezing.",
+      "description": "The game keeps running in the background, so you can tab out to a guide or AI assistant.",
       "category": "interface",
       "defaultEnabled": true,
       "settings": [

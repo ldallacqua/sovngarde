@@ -61,7 +61,7 @@ export function JourneyView() {
             initial="enter"
             animate="center"
             exit="exit"
-            className="absolute inset-0 overflow-y-auto"
+            className="absolute inset-0 overflow-y-auto [mask-image:linear-gradient(to_bottom,transparent,#000_20px)]"
           >
             <Stage />
           </motion.div>

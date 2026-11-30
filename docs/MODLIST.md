@@ -62,7 +62,8 @@ changes. It needs five guard rails:
 - The `keep_creation_club` setting is gone, with its toggles (DLC stage and Settings), its `keep-creation-club`
   key (CLI `config set`, MCP `update_setting`) and its line in `AI_CONTEXT.md`. Old `settings.json` files that
   still carry `keepCreationClub` load fine; the field is ignored.
-- `copy::audit` no longer quarantines `cc*` files or `_ResourcePack.*`; `QuarantineReason` is `NonVanilla` only.
+- `copy::audit` no longer quarantines `cc*` files or `_ResourcePack.*`. (Later: `QuarantineReason::NewerGame`
+  marks Skyrim 1.6 files such as `MarketplaceTextures.bsa`.)
   The seal step moves Anniversary files that older versions quarantined back into the Stock Game.
 - `detect` warns and `stock-copy` fails without Anniversary content (`Edition::AnniversaryEdition`: more than
   the 4 CC plugins every Special Edition has); the message is `ANNIVERSARY_REQUIRED` in `constants.rs`.

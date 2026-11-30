@@ -26,8 +26,8 @@ command and JSON for the installed executable.
 |------|--------|
 | `get_status` | Full status: source game, Stock Game version, MO2/SKSE, steps, readiness, settings, paths. |
 | `get_ai_context` | Markdown briefing (mods, plugins, tweaks, quarantine) — same as `AI_CONTEXT.md`. |
-| `list_tweaks` | Curated INI tweaks with their state. |
-| `set_tweaks` | Enable/disable tweaks by id. |
+| `list_tweaks` | Curated INI tweaks with their state (before the INIs exist: what the setup will apply). |
+| `set_tweaks` | Enable/disable tweaks by id (before the INIs exist: kept until the setup creates them). |
 | `read_ini` | Full text of `Skyrim.ini`, `SkyrimPrefs.ini` or `SkyrimCustom.ini` in the MO2 profile. |
 | `get_ini_value` | One value from a profile INI. |
 | `set_ini_value` | Set (or remove, with `null`) a raw value. Backed up first. |

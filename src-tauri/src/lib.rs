@@ -150,14 +150,14 @@ fn cancel_setup(state: State<'_, AppState>) {
 
 #[tauri::command]
 async fn list_tweaks() -> CommandResult<Vec<TweakState>> {
-    blocking(|| tweaks::states(&layout())).await
+    blocking(|| tweaks::list(&layout())).await
 }
 
 #[tauri::command]
 async fn set_tweaks(enable: Vec<String>, disable: Vec<String>) -> CommandResult<Vec<TweakState>> {
     blocking(move || {
         let settings = settings::load();
-        tweaks::apply(&Layout::new(&settings.workspace_root), settings.graphics_preset, &enable, &disable)
+        tweaks::set(&Layout::new(&settings.workspace_root), settings.graphics_preset, &enable, &disable)
     })
     .await
 }

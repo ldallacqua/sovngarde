@@ -322,7 +322,8 @@ fn run_in_console(ctx: &StepContext, layout: &Layout, exe: &Path, args: &[String
     }
 }
 
-/// Move non-vanilla files out of the stock copy into `Quarantine/` (mirrors paths).
+/// Move mod leftovers and files of newer game versions out of the stock copy into
+/// `Quarantine/` (mirrors paths).
 /// `managed` lists paths to keep (files Root Builder deploys while the game runs).
 pub fn quarantine(ctx: &StepContext, layout: &Layout, managed: &[&str]) -> Result<Vec<(String, QuarantineReason)>> {
     let stock = layout.stock_game();
@@ -334,6 +335,7 @@ pub fn quarantine(ctx: &StepContext, layout: &Layout, managed: &[&str]) -> Resul
         move_to_quarantine(layout, rel)?;
         let why = match reason {
             QuarantineReason::NonVanilla => "not a vanilla file",
+            QuarantineReason::NewerGame => "a Skyrim 1.6 file that 1.5.97 never uses",
         };
         ctx.info(format!("Quarantined {rel} ({why})"));
     }

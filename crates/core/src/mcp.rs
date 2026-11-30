@@ -213,14 +213,10 @@ fn run_tool(workspace: &Option<PathBuf>, name: &str, args: &Value) -> Result<Val
     Ok(match name {
         "get_status" => serde_json::to_value(status::collect(&settings))?,
         "get_ai_context" => Value::String(context::markdown(&status::collect(&settings))),
-        "list_tweaks" => serde_json::to_value(tweaks::states(&layout)?)?,
+        "list_tweaks" => serde_json::to_value(tweaks::list(&layout)?)?,
         "set_tweaks" => {
-            let states = tweaks::apply(
-                &layout,
-                settings.graphics_preset,
-                &list_arg(args, "enable"),
-                &list_arg(args, "disable"),
-            )?;
+            let states =
+                tweaks::set(&layout, settings.graphics_preset, &list_arg(args, "enable"), &list_arg(args, "disable"))?;
             serde_json::to_value(states)?
         }
         "read_ini" => Value::String(tweaks::read_file(&layout, str_arg(args, "file")?)?),

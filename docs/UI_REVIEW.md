@@ -28,14 +28,16 @@ were subsequently reviewed in the browser mock. See the [review report](review/2
 | # | Stage | What happened | What it does now |
 | --- | --- | --- | --- |
 | 9 | Apply (console method) | Steam downloaded all three depots and Sovngarde moved them into the Stock Game, then the version check failed (a bug in reading the exe version, fixed in core: 1.5.97's exe has 1.0.0.0 as its binary version). The card still said "paste the failed command again", showed every depot as "Waiting" with "0 of 3", and hid the real error. | Core reports a depot whose files were already moved as `moved`. After a failure the card says what failed: a depot Steam refused, moving the files (with the technical details), or the version check (with the version found, and "Choose another method" as the primary action). Moved depots show "In Stock Game" and count as downloaded. Scenarios `console-verify-failed` and `console-move-failed`, reviewed in both languages at all three sizes. |
-| 13 | Apply (and every stage with actions) | In the real app the "Replace and verify" card fit, yet a scrollbar sat beside it and the card's top was clipped by about 14 px. The stage content was always a scroll container, so paint-only overflow (the 14 px entrance slide, any transform) made it scrollable. | The content scrolls only when its layout (offsetTop / offsetHeight, ignoring transforms) is taller than the space above the actions; otherwise it is a plain block. While content is cut and not scrolled to the end, its bottom edge fades out so the cut is obvious. Checked on every scenario at 1280×800 and 1600×900: it scrolls only where content is really cut (options, mod list, failed move at 1280×800), and the actions never leave the screen. |
+| 13 | Apply (and every stage with actions) | In the real app the "Replace and verify" card fit, yet a scrollbar sat beside it and the card's top was clipped by about 14 px. The stage content was always a scroll container, so paint-only overflow (the 14 px entrance slide, any transform) made it scrollable. | Superseded by 15: the content has no scroll area of its own any more. |
+| 15 | Game options (and every long stage) | The player disliked a scroll area inside the content below the title and wanted the whole page to scroll. | The whole stage page scrolls, title included; nothing below the title has its own scroll area except the step log (280 px). The actions stick to the bottom of the pane while content continues below them, over a fade that dims that content; at the end of the page they sit right after the last card and the fade goes away. Checked on every scenario at 1280×800 and 1920×1080: no inner scroll areas, no horizontal overflow, actions stuck only while the page has more below. |
+| 16 | Game options | The recommended tweaks showed only after "Apply options" ran, so the player could not choose them with the rest of the options. | The tweaks show right away with the recommended defaults; choices are kept and applied when the step creates the INIs, and a note says so until then. |
+| 11 | Apply (console method, 1280×800) | Found in the same review: in `console-failed` and `console-move-failed` the "3. Automatic replacement" text sits behind the sticky action bar until the card scrolls. | Resolved by 15: the whole page scrolls, so step 3 is reachable, and while the actions are stuck its heading shows through the fade above them as a cue that more follows. |
 
 ## Open findings
 
 | # | Stage | What happened | What it should do |
 | --- | --- | --- | --- |
 | 10 | All (pt-BR, 1280×800) | Found in the review for 9: the top bar wraps "Configuração em andamento", "Estúdio INI" and "Ponte IA" onto two lines, and the rail truncates the live phase ("Aguardando comandos no cons…"). English fits. | Fit the Portuguese labels on one line at 1280×800 (shorter labels, icon-only tabs below a width, or a smaller status pill). |
-| 11 | Apply (console method, 1280×800) | Found in the same review: in `console-failed` and `console-move-failed` the "3. Automatic replacement" text sits behind the sticky action bar until the card scrolls. | Keep the last line of the card visible above the action bar, or drop step 3 in failure states as `console-verify-failed` does. |
 | 12 | Apply (console method) | After a failed move, a depot that was already moved cannot be resumed: Retry waits for its command again (up to 7 GB downloaded again). The card says so. | Record in the workspace which depots this run moved, so Retry moves only what is left. Steam's log alone cannot tell a depot moved by this run from one moved by an older run. |
 | 14 | Journey rail (1280×800) | Found while checking 13: the stage list in the rail is 11 px taller than its space (24 px while a step runs), so it shows a scrollbar for a few pixels. | Fit the 11 stages at 1280×800 (slightly tighter rows), or hide the scrollbar until the list is really cut. |
 
@@ -93,7 +95,9 @@ Use the same [reviewer brief](review/ui-reviewer.md) on every run.
 
 Layout
 
-- The primary action is visible without scrolling at 1280×800, directly under the content it acts on.
+- The primary action is visible without scrolling at 1280×800: directly under the content it acts on, or stuck
+  to the bottom of the pane while the page scrolls. Only the whole page scrolls; no scroll areas inside the
+  content (the step log is the one exception).
 - No large empty areas. A stage that is waiting says what it waits for and shows it.
 - One primary button per state. Secondary actions look secondary.
 - The same kind of information sits in the same place on every stage (status, progress, actions, log link).

@@ -249,7 +249,10 @@ fn step_stock_copy(settings: &Settings, layout: &Layout, ctx: &StepContext) -> R
 
     let findings = copy::audit(&stock);
     if !findings.is_empty() {
-        ctx.info(format!("{} non-vanilla entries will be moved to quarantine after the downgrade", findings.len()));
+        ctx.info(format!(
+            "{} entries (mod leftovers or Skyrim 1.6 files) will be moved to quarantine after the downgrade",
+            findings.len()
+        ));
     }
     done(format!("Stock Game created — {} copied, {} already present", stats.copied_files, stats.skipped_files))
 }
@@ -329,7 +332,7 @@ fn step_seal(layout: &Layout, ctx: &StepContext, state: &mut WorkspaceState) -> 
     }
 
     if moved.is_empty() {
-        ctx.info("No non-vanilla files found; nothing to quarantine");
+        ctx.info("No mod leftovers or Skyrim 1.6 files found; nothing to quarantine");
     }
 
     // Re-seal whenever the downgrade ran after the last seal, files moved, or no manifest exists.
@@ -464,10 +467,8 @@ fn step_ini(
     ctx.info(format!("Display: {w}x{h}, {:?}", settings.display.mode));
 
     if !state.ini_initialized {
-        let defaults: Vec<String> =
-            tweaks::catalog().iter().filter(|t| t.default_enabled).map(|t| t.id.clone()).collect();
-        tweaks::apply(layout, settings.graphics_preset, &defaults, &[])?;
-        ctx.info(format!("Applied {} recommended tweaks", defaults.len()));
+        let applied = tweaks::apply_initial(layout, settings.graphics_preset)?;
+        ctx.info(format!("Applied {applied} tweaks (the recommended set, with your choices)"));
         state.ini_initialized = true;
     }
     state.applied_tweaks = tweaks::states(layout)?.into_iter().filter(|t| t.enabled).map(|t| t.tweak.id).collect();

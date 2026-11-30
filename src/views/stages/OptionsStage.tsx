@@ -30,8 +30,10 @@ export function OptionsStage() {
   const [h, setH] = useState(String(display.height ?? screen?.[1] ?? 1080));
   const [tweaks, setTweaks] = useState<TweakState[] | null>(null);
 
+  // Before the INIs exist this is the recommended set plus the player's choices, which the
+  // step applies when it creates them; read again once it has.
   useEffect(() => {
-    if (!backend || !status.profileReady) return;
+    if (!backend) return;
     backend.listTweaks().then(setTweaks).catch(() => setTweaks(null));
   }, [backend, status.profileReady]);
 
@@ -150,7 +152,7 @@ export function OptionsStage() {
 
       <StageBlock className="p-6">
         <SectionLabel>{t("options.tweaks")}</SectionLabel>
-        {status.profileReady && featured.length > 0 ? (
+        {featured.length > 0 ? (
           <div className="mt-4 grid grid-cols-2 gap-2.5">
             {featured.map((tw) => {
               const text = tweakText(language, tw.id, tw);
@@ -158,7 +160,7 @@ export function OptionsStage() {
                 <div key={tw.id} className="flex items-center gap-3 rounded-xl border border-white/[0.06] bg-black/20 px-4 py-3">
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[13.5px] font-medium text-snow-100">{text.title}</div>
-                    <div className="truncate text-[11.5px] text-snow-400">{text.description}</div>
+                    <div className="line-clamp-2 text-[11.5px] text-snow-400">{text.description}</div>
                   </div>
                   <Switch checked={tw.enabled} onChange={(v) => void toggleTweak(tw.id, v)} label={text.title} />
                 </div>
@@ -167,6 +169,9 @@ export function OptionsStage() {
           </div>
         ) : (
           <p className="mt-3 text-[13px] text-snow-400">{t("options.tweaksLater")}</p>
+        )}
+        {featured.length > 0 && (
+          <p className="mt-4 text-[12.5px] text-snow-300">{t(status.profileReady ? "options.tweaksLive" : "options.tweaksPending")}</p>
         )}
       </StageBlock>
     </StageShell>

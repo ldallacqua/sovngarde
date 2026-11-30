@@ -99,7 +99,14 @@ pub fn copy_tree(ctx: &StepContext, src: &Path, dst: &Path, plan: &CopyPlan) -> 
 pub enum QuarantineReason {
     /// Looks like a mod, ENB, SKSE, or other leftover from a modded install.
     NonVanilla,
+    /// A game file that only newer versions (1.6) ship; 1.5.97 never uses it.
+    NewerGame,
 }
+
+/// Files in `Data/` that only Skyrim 1.6 ships. The 1.5.97 depots don't remove them, and the
+/// 1.5.97 game never loads them. `MarketplaceTextures.bsa` holds the art of the in-game
+/// Creations store, which needs the 1.6 executable.
+const NEWER_GAME_FILES: [&str; 1] = ["MarketplaceTextures.bsa"];
 
 /// Root-level files that indicate a modded install (proxy DLLs, ENB, SKSE, ...).
 const ROOT_MOD_PATTERNS: [&str; 12] = [
@@ -166,6 +173,10 @@ pub fn audit(stock: &Path) -> Vec<(String, QuarantineReason)> {
                 }
                 continue;
             }
+            if NEWER_GAME_FILES.iter().any(|f| f.eq_ignore_ascii_case(&name)) {
+                findings.push((rel, QuarantineReason::NewerGame));
+                continue;
+            }
             if !(lower.starts_with("_resourcepack.") || is_creation_club_file(&lower)) {
                 let mod_plugin = lower.ends_with(".esp")
                     || ((lower.ends_with(".esm") || lower.ends_with(".esl"))
@@ -206,10 +217,16 @@ mod tests {
             "Data/_ResourcePack.bsa",
             "Data/SomeMod.esp",
             "Data/SomeMod.bsa",
+            "Data/MarketplaceTextures.bsa",
         ] {
             std::fs::write(root.join(f), b"x").unwrap();
         }
-        let found: Vec<String> = audit(root).into_iter().map(|(p, _)| p).collect();
+        let findings = audit(root);
+        assert!(
+            findings.contains(&("Data\\MarketplaceTextures.bsa".into(), QuarantineReason::NewerGame)),
+            "{findings:?}"
+        );
+        let found: Vec<String> = findings.into_iter().map(|(p, _)| p).collect();
         for expected in ["d3d11.dll", "skse64_loader.exe", "Data\\SKSE", "Data\\SomeMod.esp", "Data\\SomeMod.bsa"] {
             assert!(found.iter().any(|f| f == expected), "missing {expected} in {found:?}");
         }

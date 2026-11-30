@@ -4,6 +4,7 @@
 //! adding a tweak is a data change, not a code change. Every write to a profile INI
 //! is preceded by a timestamped backup in `Backups/ini/`.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
@@ -157,6 +158,77 @@ fn doc_for<'a>(docs: &'a mut [(&'static str, IniDocument)], file: &str) -> Resul
     Ok(&mut docs.iter_mut().find(|(f, _)| *f == file).expect("all profile INIs loaded").1)
 }
 
+/// Whether every profile INI exists. The `ini` step creates them.
+pub fn profile_ready(layout: &Layout) -> bool {
+    PROFILE_INIS.iter().all(|f| layout.profile().join(f).is_file())
+}
+
+/// Tweak choices made before the profile INIs exist (tweak id → on/off), kept in the workspace.
+fn choices_file(layout: &Layout) -> PathBuf {
+    layout.internal().join("tweak-choices.json")
+}
+
+fn load_choices(layout: &Layout) -> BTreeMap<String, bool> {
+    std::fs::read_to_string(choices_file(layout))
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default()
+}
+
+/// What the `ini` step turns on and off when it first sets up the INIs: the catalog defaults,
+/// overridden by the choices made before then.
+fn initial_selection(layout: &Layout) -> (Vec<String>, Vec<String>) {
+    let choices = load_choices(layout);
+    let (mut on, mut off) = (Vec::new(), Vec::new());
+    for tweak in catalog() {
+        match choices.get(&tweak.id) {
+            Some(true) => on.push(tweak.id.clone()),
+            Some(false) => off.push(tweak.id.clone()),
+            None if tweak.default_enabled => on.push(tweak.id.clone()),
+            None => {}
+        }
+    }
+    (on, off)
+}
+
+/// First setup of the INIs (the `ini` step): apply the initial selection, then forget the
+/// choices, since the INIs hold them from now on. Returns how many tweaks were turned on.
+pub fn apply_initial(layout: &Layout, preset: GraphicsPreset) -> Result<usize> {
+    let (on, off) = initial_selection(layout);
+    apply(layout, preset, &on, &off)?;
+    let _ = std::fs::remove_file(choices_file(layout));
+    Ok(on.len())
+}
+
+/// Every tweak with its state: read from the profile INIs once they exist; before that, what
+/// the `ini` step will apply (the recommended set with the choices made so far).
+pub fn list(layout: &Layout) -> Result<Vec<TweakState>> {
+    if profile_ready(layout) {
+        return states(layout);
+    }
+    let (on, _) = initial_selection(layout);
+    Ok(catalog().iter().map(|t| TweakState { tweak: t.clone(), enabled: on.contains(&t.id) }).collect())
+}
+
+/// Turn tweaks on or off: in the profile INIs once they exist; before that, as choices the
+/// `ini` step applies when it creates them. Unknown ids are rejected before anything is written.
+pub fn set(layout: &Layout, preset: GraphicsPreset, enable: &[String], disable: &[String]) -> Result<Vec<TweakState>> {
+    if profile_ready(layout) {
+        return apply(layout, preset, enable, disable);
+    }
+    if let Some(id) = enable.iter().chain(disable).find(|id| find(id).is_none()) {
+        return Err(Error::Precondition(format!("Unknown tweak id '{id}'")));
+    }
+    let mut choices = load_choices(layout);
+    choices.extend(enable.iter().map(|id| (id.clone(), true)));
+    choices.extend(disable.iter().map(|id| (id.clone(), false)));
+    let dir = layout.internal();
+    std::fs::create_dir_all(&dir).at(&dir)?;
+    let path = choices_file(layout);
+    std::fs::write(&path, serde_json::to_string_pretty(&choices)?).at(&path)?;
+    list(layout)
+}
+
 /// Current state of every tweak, read from the profile INIs.
 pub fn states(layout: &Layout) -> Result<Vec<TweakState>> {
     let mut docs = load_profile_docs(layout)?;
@@ -297,5 +369,31 @@ mod tests {
 
         assert!(apply(&layout, GraphicsPreset::High, &["nope".into()], &[]).is_err());
         assert!(layout.backups().join("ini").is_dir());
+    }
+
+    #[test]
+    fn choices_made_before_the_inis_exist_apply_when_they_are_created() {
+        let dir = tempfile::tempdir().unwrap();
+        let layout = Layout::new(dir.path());
+        std::fs::create_dir_all(layout.profile()).unwrap();
+        let on = |list: &[TweakState], id: &str| list.iter().find(|t| t.tweak.id == id).unwrap().enabled;
+
+        // Before the INIs exist: the recommended set, then the player's choices, all in memory.
+        let listed = list(&layout).unwrap();
+        assert!(on(&listed, "mouse-acceleration-off") && !on(&listed, "high-quality-shadows"));
+        assert!(set(&layout, GraphicsPreset::High, &["nope".into()], &[]).is_err());
+        let listed =
+            set(&layout, GraphicsPreset::High, &["high-quality-shadows".into()], &["mouse-acceleration-off".into()])
+                .unwrap();
+        assert!(!on(&listed, "mouse-acceleration-off") && on(&listed, "high-quality-shadows"));
+        assert!(!profile_ready(&layout), "nothing is written to the profile yet");
+
+        // The ini step creates the INIs and applies them.
+        ensure_profile_inis(&layout, GraphicsPreset::High).unwrap();
+        apply_initial(&layout, GraphicsPreset::High).unwrap();
+        let states = list(&layout).unwrap();
+        assert!(!on(&states, "mouse-acceleration-off") && on(&states, "high-quality-shadows"));
+        assert!(on(&states, "subtitles"), "untouched tweaks keep their default");
+        assert!(!choices_file(&layout).exists());
     }
 }

@@ -172,7 +172,8 @@ export function createMockBackend(): Backend {
     /** Ids of installed mods from the curated list. */
     mods: [] as string[],
     quarantined: [] as string[],
-    tweaks: (tweakCatalog.tweaks as Tweak[]).map((t) => ({ ...t, enabled: false })) as TweakState[],
+    // Before the INIs exist: the recommended set plus the player's choices (like tweaks::list).
+    tweaks: (tweakCatalog.tweaks as Tweak[]).map((t) => ({ ...t, enabled: t.defaultEnabled })) as TweakState[],
   };
 
   const emit = (e: PipelineEvent) => eventHandlers.forEach((h) => h(e));
@@ -454,10 +455,9 @@ export function createMockBackend(): Backend {
         const w = settings.display.width ?? window.screen.width * window.devicePixelRatio;
         const h = settings.display.height ?? window.screen.height * window.devicePixelRatio;
         log(step, "info", `Display: ${Math.round(w)}x${Math.round(h)}, ${settings.display.mode}`);
-        if (!state.profile) state.tweaks.forEach((t) => (t.enabled = t.defaultEnabled));
         state.profile = true;
         const active = state.tweaks.filter((t) => t.enabled).length;
-        log(step, "info", `Applied ${active} recommended tweaks`);
+        log(step, "info", `Applied ${active} tweaks (the recommended set, with your choices)`);
         return { status: "done", message: `INIs configured — ${active} tweaks active` };
       }
       case "finalize": {
@@ -635,9 +635,8 @@ export function createMockBackend(): Backend {
     cancelSetup: async () => {
       cancelled = true;
     },
-    listTweaks: async () => (state.profile ? state.tweaks : state.tweaks.map((t) => ({ ...t, enabled: false }))),
+    listTweaks: async () => state.tweaks.map((t) => ({ ...t })),
     setTweaks: async (enable, disable) => {
-      if (!state.profile) throw new Error("Install Mod Organizer 2 first (INIs live in its profile).");
       state.tweaks.forEach((t) => {
         if (enable.includes(t.id)) t.enabled = true;
         if (disable.includes(t.id)) t.enabled = false;

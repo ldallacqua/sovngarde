@@ -293,14 +293,14 @@ fn main() -> Result<()> {
         Command::Tweaks { action } => {
             let states = match action {
                 TweaksAction::List { json } => {
-                    let states = tweaks::states(&layout)?;
+                    let states = tweaks::list(&layout)?;
                     if json {
                         return print_json(&states);
                     }
                     states
                 }
-                TweaksAction::Enable { ids } => tweaks::apply(&layout, settings.graphics_preset, &ids, &[])?,
-                TweaksAction::Disable { ids } => tweaks::apply(&layout, settings.graphics_preset, &[], &ids)?,
+                TweaksAction::Enable { ids } => tweaks::set(&layout, settings.graphics_preset, &ids, &[])?,
+                TweaksAction::Disable { ids } => tweaks::set(&layout, settings.graphics_preset, &[], &ids)?,
             };
             for t in states {
                 println!(
