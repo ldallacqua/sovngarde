@@ -6,6 +6,7 @@ import { FlaskConical, RefreshCw, TriangleAlert } from "lucide-react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useEffect, useState, type ComponentType } from "react";
 import { Background } from "@/components/Background";
+import { ClosePrompt, QuitPendingBar } from "@/components/ClosePrompt";
 import { Emblem } from "@/components/Emblem";
 import { TitleBar } from "@/components/TitleBar";
 import { Toasts } from "@/components/Toasts";
@@ -73,6 +74,8 @@ export function App() {
             <Splash key="splash" />
           )}
         </AnimatePresence>
+        {showApp && <QuitPendingBar />}
+        <ClosePrompt />
         <Toasts />
       </div>
     </MotionConfig>

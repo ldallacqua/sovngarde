@@ -10,6 +10,7 @@
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
+use crate::compat;
 use crate::constants::*;
 use crate::copy;
 use crate::downgrade::{self, LoginSurface};
@@ -465,6 +466,11 @@ fn step_ini(
     tweaks::apply_display(layout, &settings.display, resolution)?;
     let (w, h) = (settings.display.width.unwrap_or(resolution.0), settings.display.height.unwrap_or(resolution.1));
     ctx.info(format!("Display: {w}x{h}, {:?}", settings.display.mode));
+    match compat::ensure_high_dpi_override(&layout.stock_game().join(game::GAME_EXE)) {
+        Ok(true) => ctx.info("High-DPI override set on SkyrimSE.exe (scaling performed by the game)"),
+        Ok(false) => {}
+        Err(e) => ctx.warn(format!("Could not set the high-DPI override on SkyrimSE.exe: {e}")),
+    }
 
     if !state.ini_initialized {
         let applied = tweaks::apply_initial(layout, settings.graphics_preset)?;

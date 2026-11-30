@@ -293,5 +293,20 @@
     "id": "all-done",
     "stage": "ready",
     "goal": "Launch Skyrim with the configured mod list."
+  },
+  {
+    "id": "ready-playing",
+    "stage": "ready",
+    "goal": "See that Skyrim is already running and cannot be launched twice."
+  },
+  {
+    "id": "ready-close-playing",
+    "stage": "ready",
+    "goal": "Decide what happens to Sovngarde and Mod Organizer 2 when closing the window mid-game."
+  },
+  {
+    "id": "ready-quit-pending",
+    "stage": "ready",
+    "goal": "Back in Sovngarde after choosing to close it with the game: see that it will close, and keep it open."
   }
 ]

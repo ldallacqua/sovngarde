@@ -1,12 +1,91 @@
-//! Launching the game and tools.
+//! Launching the game and tools, seeing what runs, and closing Mod Organizer 2.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use serde::Serialize;
+
+use crate::compat;
 use crate::constants::MO2_SKSE_EXECUTABLE;
+use crate::game::GAME_EXE;
+use crate::skse;
 use crate::steam;
 use crate::workspace::Layout;
 use crate::{Error, Result};
+
+/// What runs from this workspace.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaySession {
+    /// Mod Organizer 2 from this workspace.
+    pub mo2_running: bool,
+    /// The game from the Stock Game, or SKSE's loader starting it.
+    pub game_running: bool,
+}
+
+/// Look for this workspace's MO2 and game among the running processes (by full path, so
+/// another Skyrim or MO2 on the machine does not count).
+pub fn session(layout: &Layout) -> PlaySession {
+    let mo2 = layout.mo2_exe();
+    let stock = layout.stock_game();
+    let game = [stock.join(GAME_EXE), stock.join(skse::ROOT_FILES[0])];
+    let mut session = PlaySession::default();
+    for (_, path) in win::processes(&[&file_name(&mo2), GAME_EXE, skse::ROOT_FILES[0]]) {
+        session.mo2_running |= same_path(&path, &mo2);
+        session.game_running |= game.iter().any(|exe| same_path(&path, exe));
+    }
+    session
+}
+
+/// Close every MO2 of this workspace the way its close button does, then end any still
+/// running after `timeout`. Returns how many were running. Closing MO2 while the game runs
+/// takes the game's mods away, so callers check [`session`] first.
+pub fn close_mo2(layout: &Layout, timeout: Duration) -> usize {
+    let pids = mo2_processes(layout);
+    if !pids.is_empty() {
+        win::close(&pids, timeout);
+    }
+    pids.len()
+}
+
+/// Wait until this workspace's game has quit: two looks in a row, `poll` apart, that find
+/// neither the game nor SKSE's loader. One look could fall between the loader and the game it
+/// starts, and the pause gives MO2 time to tidy up after the game (Root Builder clears the
+/// root files from the Stock Game when it exits). Returns false if `cancel` was set first.
+pub fn wait_for_game_exit(layout: &Layout, poll: Duration, cancel: &AtomicBool) -> bool {
+    let mut quiet_looks = 0;
+    while quiet_looks < 2 {
+        std::thread::sleep(poll);
+        if cancel.load(Ordering::Relaxed) {
+            return false;
+        }
+        quiet_looks = if session(layout).game_running { 0 } else { quiet_looks + 1 };
+    }
+    !cancel.load(Ordering::Relaxed)
+}
+
+fn mo2_processes(layout: &Layout) -> Vec<u32> {
+    let exe = layout.mo2_exe();
+    win::processes(&[&file_name(&exe)])
+        .into_iter()
+        .filter(|(_, path)| same_path(path, &exe))
+        .map(|(pid, _)| pid)
+        .collect()
+}
+
+fn file_name(path: &Path) -> String {
+    path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+/// Windows paths compare without case, separator style or the `\\?\` prefix.
+fn same_path(a: &Path, b: &Path) -> bool {
+    let normal = |p: &Path| {
+        let text = p.to_string_lossy().replace('/', "\\").to_lowercase();
+        text.strip_prefix(r"\\?\").map(str::to_owned).unwrap_or(text)
+    };
+    normal(a) == normal(b)
+}
 
 /// Make sure Steam is running (Skyrim refuses to start without it).
 pub fn ensure_steam(timeout: Duration) -> bool {
@@ -34,17 +113,26 @@ pub fn play(layout: &Layout) -> Result<()> {
     if !exe.is_file() {
         return Err(Error::Precondition("Mod Organizer 2 is not installed yet.".into()));
     }
+    if session(layout).game_running {
+        return Err(Error::Precondition("Skyrim is already running.".into()));
+    }
     if !ensure_steam(Duration::from_secs(30)) {
         return Err(Error::Precondition("Steam is not running and could not be started.".into()));
     }
+    // Also set by the ini step; repeated here for workspaces set up before it existed.
+    let _ = compat::ensure_high_dpi_override(&layout.stock_game().join(GAME_EXE));
     spawn_detached(&exe, &[&format!("moshortcut://:{MO2_SKSE_EXECUTABLE}")], &layout.mo2())
 }
 
-/// Open the Mod Organizer 2 window.
+/// Open the Mod Organizer 2 window, or bring it to the front when it is already open (a
+/// second MO2 of the same installation only says "already running").
 pub fn open_mo2(layout: &Layout) -> Result<()> {
     let exe = layout.mo2_exe();
     if !exe.is_file() {
         return Err(Error::Precondition("Mod Organizer 2 is not installed yet.".into()));
+    }
+    if win::focus(&mo2_processes(layout)) {
+        return Ok(());
     }
     spawn_detached(&exe, &[], &layout.mo2())
 }
@@ -172,9 +260,194 @@ mod shell {
     }
 }
 
+/// Processes and their windows.
+#[cfg(windows)]
+mod win {
+    use std::path::PathBuf;
+    use std::time::{Duration, Instant};
+
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, HWND, INVALID_HANDLE_VALUE, LPARAM, WAIT_TIMEOUT};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
+    };
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+        QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GW_OWNER, GetWindow, GetWindowThreadProcessId, IsIconic, IsWindowVisible, PostMessageW,
+        SW_RESTORE, SetForegroundWindow, ShowWindow, WM_CLOSE,
+    };
+
+    /// Running processes with one of `names` as their executable, with their full paths.
+    pub fn processes(names: &[&str]) -> Vec<(u32, PathBuf)> {
+        let mut found = Vec::new();
+        // SAFETY: the snapshot handle is checked and closed; the entry is sized as the API requires.
+        unsafe {
+            let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+            if snapshot == INVALID_HANDLE_VALUE {
+                return found;
+            }
+            let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+            entry.dwSize = size_of::<PROCESSENTRY32W>() as u32;
+            let mut more = Process32FirstW(snapshot, &mut entry) != 0;
+            while more {
+                let len = entry.szExeFile.iter().position(|&c| c == 0).unwrap_or(entry.szExeFile.len());
+                let name = String::from_utf16_lossy(&entry.szExeFile[..len]);
+                if names.iter().any(|wanted| wanted.eq_ignore_ascii_case(&name))
+                    && let Some(path) = image_path(entry.th32ProcessID)
+                {
+                    found.push((entry.th32ProcessID, path));
+                }
+                more = Process32NextW(snapshot, &mut entry) != 0;
+            }
+            CloseHandle(snapshot);
+        }
+        found
+    }
+
+    fn image_path(pid: u32) -> Option<PathBuf> {
+        // SAFETY: the process handle is checked and closed; the buffer length is passed in.
+        unsafe {
+            let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if process.is_null() {
+                return None;
+            }
+            let mut buffer = [0u16; 1024];
+            let mut len = buffer.len() as u32;
+            let ok = QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, buffer.as_mut_ptr(), &mut len) != 0;
+            CloseHandle(process);
+            ok.then(|| PathBuf::from(String::from_utf16_lossy(&buffer[..len as usize])))
+        }
+    }
+
+    /// Visible top-level windows of the given processes (dialogs owned by them excluded).
+    fn main_windows(pids: &[u32]) -> Vec<HWND> {
+        struct Search<'a> {
+            pids: &'a [u32],
+            found: Vec<HWND>,
+        }
+        unsafe extern "system" fn visit(hwnd: HWND, lparam: LPARAM) -> i32 {
+            // SAFETY: `lparam` is the `Search` passed to EnumWindows below, alive for the call.
+            unsafe {
+                let search = &mut *(lparam as *mut Search);
+                let mut pid = 0;
+                GetWindowThreadProcessId(hwnd, &mut pid);
+                if search.pids.contains(&pid) && IsWindowVisible(hwnd) != 0 && GetWindow(hwnd, GW_OWNER).is_null() {
+                    search.found.push(hwnd);
+                }
+            }
+            1
+        }
+        let mut search = Search { pids, found: Vec::new() };
+        // SAFETY: the callback only reads window properties and writes into `search`.
+        unsafe { EnumWindows(Some(visit), &mut search as *mut Search as LPARAM) };
+        search.found
+    }
+
+    /// Bring the first window of these processes to the front. False when they have none.
+    pub fn focus(pids: &[u32]) -> bool {
+        let Some(&hwnd) = main_windows(pids).first() else { return false };
+        // SAFETY: plain window calls on a handle that EnumWindows just returned.
+        unsafe {
+            if IsIconic(hwnd) != 0 {
+                ShowWindow(hwnd, SW_RESTORE);
+            }
+            SetForegroundWindow(hwnd);
+        }
+        true
+    }
+
+    /// Ask the processes' windows to close, then end the processes still running after `timeout`.
+    pub fn close(pids: &[u32], timeout: Duration) {
+        // SAFETY: handles are checked, waited on and closed; messages go to windows EnumWindows found.
+        unsafe {
+            let handles: Vec<HANDLE> = pids
+                .iter()
+                .map(|&pid| OpenProcess(PROCESS_SYNCHRONIZE | PROCESS_TERMINATE, 0, pid))
+                .filter(|handle| !handle.is_null())
+                .collect();
+            for hwnd in main_windows(pids) {
+                PostMessageW(hwnd, WM_CLOSE, 0, 0);
+            }
+            let deadline = Instant::now() + timeout;
+            for handle in handles {
+                let left = deadline.saturating_duration_since(Instant::now()).as_millis() as u32;
+                if WaitForSingleObject(handle, left) == WAIT_TIMEOUT {
+                    TerminateProcess(handle, 1);
+                }
+                CloseHandle(handle);
+            }
+        }
+    }
+}
+
+#[cfg(not(windows))]
+mod win {
+    use std::path::PathBuf;
+    use std::time::Duration;
+
+    pub fn processes(_names: &[&str]) -> Vec<(u32, PathBuf)> {
+        Vec::new()
+    }
+
+    pub fn focus(_pids: &[u32]) -> bool {
+        false
+    }
+
+    pub fn close(_pids: &[u32], _timeout: Duration) {}
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn paths_compare_like_windows_does() {
+        assert!(same_path(
+            Path::new(r"C:\Games\Sovngarde\MO2\ModOrganizer.exe"),
+            Path::new("c:/games/sovngarde/mo2/modorganizer.exe")
+        ));
+        assert!(same_path(Path::new(r"\\?\C:\Games\SkyrimSE.exe"), Path::new(r"C:\Games\SkyrimSE.exe")));
+        assert!(!same_path(Path::new(r"C:\Games\SkyrimSE.exe"), Path::new(r"D:\Games\SkyrimSE.exe")));
+    }
+
+    #[test]
+    fn nothing_runs_from_an_empty_workspace() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(session(&Layout::new(dir.path())), PlaySession::default());
+        assert_eq!(close_mo2(&Layout::new(dir.path()), Duration::from_millis(10)), 0);
+        let started = Instant::now();
+        assert!(wait_for_game_exit(&Layout::new(dir.path()), Duration::from_millis(10), &AtomicBool::new(false)));
+        assert!(!wait_for_game_exit(&Layout::new(dir.path()), Duration::from_millis(10), &AtomicBool::new(true)));
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn running_processes_are_found_by_full_path() {
+        let exe = std::env::current_exe().unwrap();
+        let found = win::processes(&[&file_name(&exe)]);
+        assert!(found.iter().any(|(pid, path)| *pid == std::process::id() && same_path(path, &exe)), "{found:?}");
+    }
+
+    /// A process without windows ignores the close request and is ended after the timeout.
+    #[cfg(windows)]
+    #[test]
+    fn processes_that_do_not_close_are_ended() {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let mut child = std::process::Command::new("cmd.exe")
+            .args(["/c", "ping -n 30 127.0.0.1 >nul"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .unwrap();
+        let started = Instant::now();
+        win::close(&[child.id()], Duration::from_millis(300));
+        let status = child.wait().unwrap();
+        assert!(!status.success());
+        assert!(started.elapsed() < Duration::from_secs(10));
+    }
 
     #[test]
     fn arguments_with_spaces_are_quoted() {

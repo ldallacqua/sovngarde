@@ -1,13 +1,18 @@
 import clsx from "clsx";
-import { BrainCircuit, Check, FastForward, Play, Rocket, ShieldCheck, X } from "lucide-react";
+import { AppWindow, BrainCircuit, Check, FastForward, Play, Rocket, ShieldCheck, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, SectionLabel, StageBlock } from "@/components/ui";
 import { useT } from "@/lib/i18n";
 import { currentStage } from "@/lib/journey";
 import { EASE_OUT_EXPO, bouncy } from "@/lib/motion";
 import { useStore } from "@/lib/store";
 import { StageShell, useStage } from "./StageShell";
+
+/** Give up waiting for the game to appear after this long (MO2's first launch builds Root Builder's backup). */
+const LAUNCH_TIMEOUT_MS = 90_000;
+
+type PlayState = "idle" | "launching" | "playing";
 
 export function ReadyStage() {
   const t = useT();
@@ -19,7 +24,21 @@ export function ReadyStage() {
   const running = useStore((s) => s.running);
   const toast = useStore((s) => s.toast);
   const [launching, setLaunching] = useState(false);
+  const session = useStore((s) => s.session);
+  const pollSession = useStore((s) => s.pollSession);
   const ready = state === "done";
+  const playing = session?.gameRunning === true;
+  const playState: PlayState = playing ? "playing" : launching ? "launching" : "idle";
+
+  // Launching ends once the game shows up, or after a generous timeout.
+  useEffect(() => {
+    if (playing) setLaunching(false);
+  }, [playing]);
+  useEffect(() => {
+    if (!launching) return;
+    const timer = setTimeout(() => setLaunching(false), LAUNCH_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [launching]);
 
   const items = [
     { key: "stock", ok: status.stockGame?.isTargetVersion === true },
@@ -31,14 +50,14 @@ export function ReadyStage() {
   ];
 
   const play = async () => {
-    if (!backend) return;
+    if (!backend || playState !== "idle") return;
     setLaunching(true);
     try {
       await backend.playGame();
+      void pollSession();
     } catch (e) {
+      setLaunching(false);
       toast("error", e instanceof Error ? e.message : String(e));
-    } finally {
-      setTimeout(() => setLaunching(false), 2500);
     }
   };
 
@@ -57,11 +76,27 @@ export function ReadyStage() {
             className="relative flex flex-col items-center gap-5 overflow-hidden rounded-3xl border border-gold-400/20 bg-[radial-gradient(120%_90%_at_50%_0%,rgb(233_196_106/0.16),transparent_60%)] px-8 py-10"
           >
             <Embers />
-            <PlayButton launching={launching} onClick={() => void play()} label={launching ? t("ready.launching") : t("ready.play")} />
-            <p className="relative text-[12.5px] text-snow-400">{t("ready.steam")}</p>
+            <PlayButton
+              state={playState}
+              onClick={() => void play()}
+              label={t(playState === "playing" ? "ready.playing" : playState === "launching" ? "ready.launching" : "ready.play")}
+            />
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.p
+                key={playing ? "playing" : "steam"}
+                aria-live="polite"
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.25 }}
+                className="relative max-w-[440px] text-center text-[12.5px] text-snow-300"
+              >
+                {t(playing ? "ready.playingHint" : "ready.steam")}
+              </motion.p>
+            </AnimatePresence>
             <div className="relative flex gap-3">
-              <Button variant="secondary" icon={Rocket} onClick={() => void backend?.openMo2()}>
-                {t("ready.openMo2")}
+              <Button variant="secondary" icon={session?.mo2Running ? AppWindow : Rocket} onClick={() => void backend?.openMo2()}>
+                {t(session?.mo2Running ? "ready.showMo2" : "ready.openMo2")}
               </Button>
               <Button variant="secondary" icon={BrainCircuit} onClick={() => setView("bridge")}>
                 {t("ready.bridge")}
@@ -124,29 +159,93 @@ export function ReadyStage() {
   );
 }
 
-function PlayButton({ onClick, label, launching }: { onClick: () => void; label: string; launching: boolean }) {
+/** The big gold button. While the game runs it turns into a calm, dark "running" plate. */
+function PlayButton({ onClick, label, state }: { onClick: () => void; label: string; state: PlayState }) {
+  const idle = state === "idle";
+  const playing = state === "playing";
   return (
     <motion.button
       type="button"
       onClick={onClick}
-      disabled={launching}
+      disabled={!idle}
+      aria-busy={state === "launching"}
       initial={{ scale: 0.8, opacity: 0 }}
       animate={{ scale: 1, opacity: 1 }}
-      whileHover={{ scale: 1.04 }}
-      whileTap={{ scale: 0.96 }}
+      whileHover={idle ? { scale: 1.04 } : undefined}
+      whileTap={idle ? { scale: 0.96 } : undefined}
       transition={bouncy}
-      className="group relative isolate rounded-[26px] p-[2px]"
+      className={clsx(
+        "group relative isolate rounded-[26px] p-[2px]",
+        playing && "cursor-not-allowed",
+        state === "launching" && "cursor-progress",
+      )}
     >
-      <span className="absolute inset-0 -z-10 overflow-hidden rounded-[26px]">
-        <span className="absolute inset-[-60%] animate-spin-med bg-[conic-gradient(from_0deg,var(--color-gold-100),var(--color-gold-600),var(--color-frost-300),var(--color-gold-500),var(--color-gold-100))]" />
+      <span className="absolute inset-0 -z-10 overflow-hidden rounded-[26px] bg-white/[0.14]">
+        <span
+          className={clsx(
+            "absolute inset-[-60%] animate-spin-med bg-[conic-gradient(from_0deg,var(--color-gold-100),var(--color-gold-600),var(--color-frost-300),var(--color-gold-500),var(--color-gold-100))] transition-opacity duration-700",
+            playing && "opacity-0",
+          )}
+        />
       </span>
-      <span className="absolute -inset-6 -z-20 animate-breathe rounded-[40px] bg-gold-400/35 blur-3xl" />
-      <span className="relative flex h-[76px] items-center gap-4 overflow-hidden rounded-[24px] bg-[linear-gradient(180deg,var(--color-gold-200),var(--color-gold-400)_50%,var(--color-gold-600))] px-12 text-ink-950 shadow-[inset_0_2px_0_rgb(255_255_255/0.6),inset_0_-3px_0_rgb(0_0_0/0.2)]">
-        <span className="pointer-events-none absolute inset-y-0 left-0 w-1/3 animate-sheen bg-gradient-to-r from-transparent via-white/70 to-transparent" />
-        <motion.span animate={launching ? { x: [0, 6, 0] } : {}} transition={{ repeat: Infinity, duration: 0.6 }}>
-          <Play className="size-8 fill-ink-950" strokeWidth={1.5} />
-        </motion.span>
-        <span className="font-display text-[26px] font-bold tracking-[0.08em]">{label}</span>
+      <span
+        className={clsx(
+          "absolute -inset-6 -z-20 animate-breathe rounded-[40px] blur-3xl transition-colors duration-700",
+          playing ? "bg-gold-400/12" : "bg-gold-400/35",
+        )}
+      />
+      <span className="relative flex h-[76px] items-center gap-4 overflow-hidden rounded-[24px] px-12">
+        <span
+          aria-hidden
+          className={clsx(
+            "absolute inset-0 bg-[linear-gradient(180deg,var(--color-gold-200),var(--color-gold-400)_50%,var(--color-gold-600))] shadow-[inset_0_2px_0_rgb(255_255_255/0.6),inset_0_-3px_0_rgb(0_0_0/0.2)] transition-opacity duration-700",
+            playing && "opacity-0",
+          )}
+        />
+        <span
+          aria-hidden
+          className={clsx(
+            "absolute inset-0 bg-[linear-gradient(180deg,var(--color-ink-700),var(--color-ink-850))] shadow-[inset_0_1px_0_rgb(255_255_255/0.08)] transition-opacity duration-700",
+            playing ? "opacity-100" : "opacity-0",
+          )}
+        />
+        {idle && (
+          <span className="pointer-events-none absolute inset-y-0 left-0 w-1/3 animate-sheen bg-gradient-to-r from-transparent via-white/70 to-transparent" />
+        )}
+        <AnimatePresence mode="popLayout" initial={false}>
+          {playing ? (
+            <motion.span
+              key="live"
+              initial={{ opacity: 0, scale: 0.4 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.4 }}
+              transition={bouncy}
+              className="relative grid size-8 place-items-center"
+            >
+              <span className="absolute size-5 animate-ping-soft rounded-full bg-moss-400/60" />
+              <span className="relative size-3.5 rounded-full bg-moss-400 shadow-[0_0_12px_rgb(74_222_128/0.8)]" />
+            </motion.span>
+          ) : (
+            <motion.span
+              key="play"
+              initial={{ opacity: 0, scale: 0.4 }}
+              animate={state === "launching" ? { opacity: 1, scale: 1, x: [0, 6, 0] } : { opacity: 1, scale: 1, x: 0 }}
+              exit={{ opacity: 0, scale: 0.4 }}
+              transition={state === "launching" ? { x: { repeat: Infinity, duration: 0.6 } } : bouncy}
+              className="relative"
+            >
+              <Play className="size-8 fill-ink-950 text-ink-950" strokeWidth={1.5} />
+            </motion.span>
+          )}
+        </AnimatePresence>
+        <span
+          className={clsx(
+            "relative font-display text-[26px] font-bold tracking-[0.08em] transition-colors duration-700",
+            playing ? "text-gold-200" : "text-ink-950",
+          )}
+        >
+          {label}
+        </span>
       </span>
     </motion.button>
   );

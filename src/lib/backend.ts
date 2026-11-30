@@ -11,6 +11,7 @@ import type {
   ModEntry,
   NexusAccount,
   PipelineEvent,
+  PlaySession,
   PluginEntry,
   RunFinished,
   Settings,
@@ -38,6 +39,10 @@ export interface Backend {
   verifyStock(): Promise<VerifyReport>;
   playGame(): Promise<void>;
   openMo2(): Promise<void>;
+  playSession(): Promise<PlaySession>;
+  /** Minimize the window now; exit and close MO2 once the game has quit. */
+  quitAfterGame(): Promise<void>;
+  cancelQuitAfterGame(): Promise<void>;
   openFolder(which: FolderId): Promise<void>;
   openSteam(action: SteamAction): Promise<void>;
   steamConsoleStatus(): Promise<ConsoleStatus>;
@@ -50,6 +55,8 @@ export interface Backend {
   pickFolder(title: string): Promise<string | null>;
   onEvent(handler: (event: PipelineEvent) => void): Promise<() => void>;
   onRunFinished(handler: (event: RunFinished) => void): Promise<() => void>;
+  /** The window was closed while the game runs through MO2: ask before closing MO2. */
+  onCloseRequested(handler: () => void): Promise<() => void>;
   window: {
     minimize(): Promise<void>;
     toggleMaximize(): Promise<void>;
@@ -82,6 +89,9 @@ async function createTauriBackend(): Promise<Backend> {
     verifyStock: () => invoke("verify_stock"),
     playGame: () => invoke("play_game"),
     openMo2: () => invoke("open_mo2"),
+    playSession: () => invoke("play_session"),
+    quitAfterGame: () => invoke("quit_after_game"),
+    cancelQuitAfterGame: () => invoke("cancel_quit_after_game"),
     openFolder: (which) => invoke("open_folder", { which }),
     openSteam: (action) => invoke("open_steam", { action }),
     steamConsoleStatus: () => invoke("steam_console_status"),
@@ -97,6 +107,7 @@ async function createTauriBackend(): Promise<Backend> {
     },
     onEvent: (handler) => listen<PipelineEvent>("sovngarde://event", (e) => handler(e.payload)),
     onRunFinished: (handler) => listen<RunFinished>("sovngarde://run-finished", (e) => handler(e.payload)),
+    onCloseRequested: (handler) => listen("sovngarde://close-requested", () => handler()),
     window: {
       minimize: () => win.minimize(),
       toggleMaximize: () => win.toggleMaximize(),

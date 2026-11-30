@@ -25,13 +25,15 @@
 //! | [`tweaks`]    | Curated INI tweak catalog (`data/ini-tweaks.json`)                |
 //! | [`pipeline`]  | Ordered setup steps and the runner                                |
 //! | [`events`]    | Progress / log events emitted to any frontend                     |
-//! | [`launch`]    | Launching the game through MO2                                    |
+//! | [`launch`]    | Launching the game through MO2, the running game, closing MO2     |
+//! | [`compat`]    | Windows compatibility settings (high-DPI override) for the game   |
 //! | [`context`]   | Markdown summary of the setup for AI agents                       |
 //! | [`status`]    | One-call snapshot of everything (used by UI, CLI and MCP)         |
 //! | [`nexus`]     | Nexus Mods API key validation + Windows Credential Manager        |
 //! | [`mcp`]       | MCP server (stdio JSON-RPC): the AI bridge                        |
 
 pub mod archive;
+pub mod compat;
 pub mod constants;
 pub mod context;
 pub mod copy;

@@ -113,10 +113,13 @@ function ReadinessPill() {
   const running = useStore((s) => s.running);
   const goToStage = useStore((s) => s.goToStage);
   const followLive = useStore((s) => s.followLive);
+  const gameRunning = useStore((s) => s.session?.gameRunning === true);
   if (!status) return null;
   const done = STAGES.filter((s) => isStageComplete(s.id, status, ack, live)).length;
   // A re-run of a finished setup is still "in progress" until it ends.
   const ready = isStageComplete("ready", status, ack, live) && !running;
+  const playing = ready && gameRunning;
+  const label = playing ? "playing" : ready ? "ready" : "notReady";
   return (
     <motion.button
       type="button"
@@ -126,18 +129,29 @@ function ReadinessPill() {
       whileTap={{ scale: 0.97 }}
       className={clsx(
         "flex h-8 items-center gap-2 rounded-full border px-3 text-[12px] font-medium transition-colors duration-500",
-        ready ? "border-gold-400/35 bg-gold-400/10 text-gold-100" : "border-white/10 bg-white/[0.04] text-snow-200",
+        playing
+          ? "border-moss-400/30 bg-moss-400/10 text-moss-300"
+          : ready
+            ? "border-gold-400/35 bg-gold-400/10 text-gold-100"
+            : "border-white/10 bg-white/[0.04] text-snow-200",
       )}
     >
       <span className="relative flex size-2">
         {(ready || running) && (
-          <span className={clsx("absolute inset-0 animate-ping-soft rounded-full", ready ? "bg-gold-300" : "bg-aurora-teal")} />
+          <span
+            className={clsx("absolute inset-0 animate-ping-soft rounded-full", playing ? "bg-moss-400" : ready ? "bg-gold-300" : "bg-aurora-teal")}
+          />
         )}
-        <span className={clsx("relative size-2 rounded-full", ready ? "bg-gold-300" : running ? "bg-aurora-teal" : "bg-snow-400")} />
+        <span
+          className={clsx(
+            "relative size-2 rounded-full",
+            playing ? "bg-moss-400" : ready ? "bg-gold-300" : running ? "bg-aurora-teal" : "bg-snow-400",
+          )}
+        />
       </span>
       <AnimatePresence mode="wait" initial={false}>
-        <motion.span key={ready ? "r" : "n"} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}>
-          {ready ? t("status.ready") : t("status.notReady")}
+        <motion.span key={label} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}>
+          {t(`status.${label}`)}
         </motion.span>
       </AnimatePresence>
       {!ready && (

@@ -2,12 +2,15 @@
 //!
 //! A thin layer over `sovngarde-core`: every `#[tauri::command]` here maps to one
 //! core call. Pipeline events stream to the webview on `sovngarde://event`, and
-//! `sovngarde://run-finished` fires when a run ends. The frontend's typed client
+//! `sovngarde://run-finished` fires when a run ends, and `sovngarde://close-requested`
+//! when the window is closed while the game runs (the webview asks what to do). Closing
+//! Sovngarde closes this workspace's Mod Organizer 2. The frontend's typed client
 //! for these commands lives in `src/lib/backend.ts` — keep both in sync.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use serde::Serialize;
 use sovngarde_core::downgrade::LoginSurface;
@@ -23,11 +26,17 @@ use sovngarde_core::steam_console::{self, ConsoleStatus};
 use sovngarde_core::tweaks::{self, TweakState};
 use sovngarde_core::workspace::Layout;
 use sovngarde_core::{constants, context, launch, manifest, mo2, steam};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 use tauri_plugin_opener::OpenerExt;
 
 const EVENT_CHANNEL: &str = "sovngarde://event";
 const RUN_FINISHED_CHANNEL: &str = "sovngarde://run-finished";
+const CLOSE_REQUESTED_CHANNEL: &str = "sovngarde://close-requested";
+
+/// How long MO2 gets to close by itself before it is ended.
+const MO2_CLOSE_TIMEOUT: Duration = Duration::from_secs(15);
+/// How often a hidden Sovngarde looks whether the game has quit.
+const GAME_EXIT_POLL: Duration = Duration::from_secs(2);
 
 type CommandResult<T> = Result<T, String>;
 
@@ -35,6 +44,10 @@ type CommandResult<T> = Result<T, String>;
 struct AppState {
     /// Cancellation flag of the run in progress, if any.
     run: Mutex<Option<Arc<AtomicBool>>>,
+    /// Set once MO2 is closed and the app is exiting, so the window may close.
+    quitting: AtomicBool,
+    /// Cancellation flag of a pending "close when I quit the game", if any.
+    quit_after_game: Mutex<Option<Arc<AtomicBool>>>,
 }
 
 /// Forwards pipeline events to the webview.
@@ -201,6 +214,78 @@ async fn open_mo2() -> CommandResult<()> {
     blocking(|| launch::open_mo2(&layout())).await
 }
 
+/// Whether this workspace's MO2 and game are running.
+#[tauri::command]
+async fn play_session() -> CommandResult<launch::PlaySession> {
+    blocking(|| Ok(launch::session(&layout()))).await
+}
+
+/// Minimize the window now and exit, closing MO2, once the game has quit. The answer to the
+/// close prompt shown while the game runs (closing MO2 under the game takes its mods away).
+/// The window stays on the taskbar, so the player can come back and cancel.
+#[tauri::command]
+fn quit_after_game(app: AppHandle, state: State<'_, AppState>) -> CommandResult<()> {
+    let cancel = {
+        let mut pending = state.quit_after_game.lock().map_err(|e| e.to_string())?;
+        if pending.is_some() {
+            None
+        } else {
+            let cancel = Arc::new(AtomicBool::new(false));
+            *pending = Some(cancel.clone());
+            Some(cancel)
+        }
+    };
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.minimize();
+    }
+    let Some(cancel) = cancel else { return Ok(()) };
+    std::thread::spawn(move || {
+        let layout = layout();
+        if launch::wait_for_game_exit(&layout, GAME_EXIT_POLL, &cancel) {
+            quit(&app, &layout);
+        }
+    });
+    Ok(())
+}
+
+/// Keep Sovngarde open after all (cancels `quit_after_game`).
+#[tauri::command]
+fn cancel_quit_after_game(state: State<'_, AppState>) {
+    if let Ok(mut pending) = state.quit_after_game.lock()
+        && let Some(cancel) = pending.take()
+    {
+        cancel.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Close this workspace's MO2, then exit.
+fn quit(app: &AppHandle, layout: &Layout) {
+    launch::close_mo2(layout, MO2_CLOSE_TIMEOUT);
+    app.state::<AppState>().quitting.store(true, Ordering::SeqCst);
+    app.exit(0);
+}
+
+/// The window's close button: close MO2 too, unless the game is running through it, in
+/// which case the webview asks first (`quit_after_game`, or stay open).
+fn on_close_requested(window: &tauri::Window, api: &tauri::CloseRequestApi) {
+    let app = window.app_handle().clone();
+    if app.state::<AppState>().quitting.load(Ordering::SeqCst) {
+        return;
+    }
+    api.prevent_close();
+    let window = window.clone();
+    std::thread::spawn(move || {
+        let layout = layout();
+        let session = launch::session(&layout);
+        if session.game_running && session.mo2_running {
+            let _ = app.emit(CLOSE_REQUESTED_CHANNEL, ());
+        } else {
+            let _ = window.hide();
+            quit(&app, &layout);
+        }
+    });
+}
+
 /// Open one of the workspace folders in Explorer. Only known folders are allowed.
 #[tauri::command]
 fn open_folder(app: AppHandle, which: String) -> CommandResult<()> {
@@ -316,6 +401,11 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(AppState::default())
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                on_close_requested(window, api);
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             get_status,
             save_settings,
@@ -331,6 +421,9 @@ pub fn run() {
             verify_stock,
             play_game,
             open_mo2,
+            play_session,
+            quit_after_game,
+            cancel_quit_after_game,
             open_folder,
             open_steam,
             steam_console_status,

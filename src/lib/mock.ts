@@ -87,11 +87,14 @@ export interface MockPreview {
   runningStep: StepId | null;
   progress: { fraction: number | null; message: string; progressPhase?: ProgressPhase } | null;
   qrRows: string[] | null;
+  /** "Close when I quit the game" was chosen. */
+  quitPending: boolean;
 }
 
 export function createMockBackend(): Backend {
   const eventHandlers = new Set<(e: PipelineEvent) => void>();
   const finishHandlers = new Set<(e: RunFinished) => void>();
+  const closeHandlers = new Set<() => void>();
   const params = new URLSearchParams(window.location.search);
   const scenario = reviewScenarios.find(({ id }) => id === params.get("scenario"));
   const scenarioId = scenario?.id;
@@ -99,6 +102,13 @@ export function createMockBackend(): Backend {
   const language: Language | null = requestedLanguage === "pt-BR" || requestedLanguage === "en-US" ? requestedLanguage : null;
   let cancelled = false;
   let running = false;
+  // Scenarios with the game already running through MO2 (and one with the close prompt open).
+  const playingScenario = scenarioId === "ready-playing" || scenarioId === "ready-close-playing" || scenarioId === "ready-quit-pending";
+  // The mock game: MO2 opens on Play, the game shows up a few seconds later and quits after a while.
+  let mo2Open = playingScenario;
+  let gameFrom = playingScenario ? 0 : Infinity;
+  let gameUntil = playingScenario ? Infinity : 0;
+  const gameRunning = () => Date.now() >= gameFrom && Date.now() < gameUntil;
 
   const stored = (() => {
     try {
@@ -512,7 +522,7 @@ export function createMockBackend(): Backend {
     const stageIndex = STAGES.findIndex((entry) => entry.id === stage);
     const earlier = STAGES.slice(0, stageIndex);
     const ownSteps = STAGES[stageIndex]!.steps;
-    const done = id.endsWith("-done");
+    const done = id.endsWith("-done") || playingScenario;
     const failed = id.endsWith("-failed") && id !== "ready-stale-failure";
     const working = id.endsWith("-running") || id.startsWith("console-");
     const consoleFlow = id.startsWith("console-");
@@ -604,6 +614,7 @@ export function createMockBackend(): Backend {
           : consoleFlow ? "console-waiting" : undefined,
       } : null,
       qrRows: id === "depots-qr-running" ? fakeQrRows(42) : null,
+      quitPending: id === "ready-quit-pending",
     };
   }
 
@@ -662,9 +673,18 @@ export function createMockBackend(): Backend {
       return { checked: 182, missing: [], modified: [], ok: true };
     },
     playGame: async () => {
+      if (gameRunning()) throw new Error("Skyrim is already running.");
       await sleep(400);
+      mo2Open = true;
+      gameFrom = Date.now() + 3500;
+      gameUntil = gameFrom + 45_000;
     },
-    openMo2: async () => {},
+    openMo2: async () => {
+      mo2Open = true;
+    },
+    playSession: async () => ({ mo2Running: mo2Open, gameRunning: gameRunning() }),
+    quitAfterGame: async () => {},
+    cancelQuitAfterGame: async () => {},
     openFolder: async () => {},
     openSteam: async () => {},
     modlistStatus: async () => modlistStatus(),
@@ -715,10 +735,18 @@ export function createMockBackend(): Backend {
       finishHandlers.add(handler);
       return () => finishHandlers.delete(handler);
     },
+    onCloseRequested: async (handler) => {
+      closeHandlers.add(handler);
+      if (scenarioId === "ready-close-playing") setTimeout(handler, 300);
+      return () => closeHandlers.delete(handler);
+    },
     window: {
       minimize: async () => {},
       toggleMaximize: async () => {},
-      close: async () => {},
+      // The browser tab cannot close itself; the prompt shows as it would in the app.
+      close: async () => {
+        if (gameRunning() && mo2Open) closeHandlers.forEach((h) => h());
+      },
     },
   };
 }

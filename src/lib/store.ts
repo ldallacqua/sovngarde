@@ -7,7 +7,7 @@ import { getBackend } from "./backend";
 import { detectLanguage, translator } from "./i18n";
 import type { StageId } from "./journey";
 import { STAGES, currentStage, hasAnniversary, isStageComplete, loadAcknowledged, saveAcknowledged, stageForStep } from "./journey";
-import type { ProgressPhase, Language, LogLevel, PipelineEvent, Settings, StatusReport, StepId, StepStatus } from "./types";
+import type { PlaySession, ProgressPhase, Language, LogLevel, PipelineEvent, Settings, StatusReport, StepId, StepStatus } from "./types";
 
 export type View = "journey" | "studio" | "mods" | "bridge" | "settings";
 
@@ -51,6 +51,12 @@ interface StoreState {
   follow: boolean;
   toasts: Toast[];
   screen: [number, number] | null;
+  /** The window was closed while the game runs: ask whether to close Sovngarde after it. */
+  closePrompt: boolean;
+  /** Sovngarde closes (with MO2) once the game quits. */
+  quitPending: boolean;
+  /** This workspace's MO2 and game, looked up every few seconds once the setup is ready. */
+  session: PlaySession | null;
 
   init(): Promise<void>;
   refresh(quiet?: boolean): Promise<void>;
@@ -66,6 +72,10 @@ interface StoreState {
   followLive(): void;
   toast(kind: Toast["kind"], text: string): void;
   dismissToast(id: number): void;
+  setClosePrompt(open: boolean): void;
+  quitAfterGame(): Promise<void>;
+  cancelQuit(): Promise<void>;
+  pollSession(): Promise<void>;
 }
 
 let logId = 0;
@@ -77,6 +87,8 @@ let statusRequest = 0;
 let settingsWrites = Promise.resolve();
 let savingSettings = false;
 const MAX_LOG = 3000;
+/** How often the running MO2 and game are looked up once the setup is ready. */
+const SESSION_POLL_MS = 2000;
 
 const stageIndex = (id: StageId) => STAGES.findIndex((s) => s.id === id);
 
@@ -99,12 +111,16 @@ export const useStore = create<StoreState>((set, get) => ({
   follow: true,
   toasts: [],
   screen: null,
+  closePrompt: false,
+  quitPending: false,
+  session: null,
 
   async init() {
     try {
       const backend = await getBackend();
       set({ backend });
       await backend.onEvent((event) => handleEvent(event));
+      await backend.onCloseRequested(() => set({ closePrompt: true }));
       await backend.onRunFinished((finished) => {
         const { toast, runningStep, language } = get();
         set({ running: false, runningStep: null });
@@ -134,7 +150,10 @@ export const useStore = create<StoreState>((set, get) => ({
         ...(runningStep && { liveStatus: { [runningStep]: "running" } }),
         ...(runningStep && preview?.progress && { progress: { [runningStep]: preview.progress } }),
         ...(preview?.qrRows && { qr: { step: "downgrade", rows: preview.qrRows } }),
+        quitPending: preview?.quitPending ?? false,
       });
+      void get().pollSession();
+      setInterval(() => void get().pollSession(), SESSION_POLL_MS);
     } catch (e) {
       set({ bootError: e instanceof Error ? e.message : String(e) });
     }
@@ -277,6 +296,34 @@ export const useStore = create<StoreState>((set, get) => ({
 
   dismissToast(id) {
     set({ toasts: get().toasts.filter((t) => t.id !== id) });
+  },
+
+  setClosePrompt(open) {
+    set({ closePrompt: open });
+  },
+
+  async quitAfterGame() {
+    const backend = get().backend;
+    if (!backend) return;
+    await backend.quitAfterGame();
+    set({ closePrompt: false, quitPending: true });
+  },
+
+  async cancelQuit() {
+    await get().backend?.cancelQuitAfterGame();
+    set({ quitPending: false });
+  },
+
+  async pollSession() {
+    const { backend, status } = get();
+    if (!backend || !status?.ready) return;
+    try {
+      const session = await backend.playSession();
+      const previous = get().session;
+      if (previous?.gameRunning !== session.gameRunning || previous?.mo2Running !== session.mo2Running) set({ session });
+    } catch {
+      /* keep the last answer */
+    }
   },
 }));
 

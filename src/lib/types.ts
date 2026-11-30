@@ -228,6 +228,13 @@ export interface VerifyReport {
   ok: boolean;
 }
 
+/** What runs from this workspace (`launch::PlaySession`). */
+export interface PlaySession {
+  mo2Running: boolean;
+  /** The Stock Game's SkyrimSE.exe, or SKSE's loader starting it. */
+  gameRunning: boolean;
+}
+
 export interface BridgeInfo {
   executable: string;
   claudeCommand: string;

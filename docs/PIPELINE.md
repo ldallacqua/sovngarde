@@ -117,6 +117,12 @@ the file. From then on tweaks are read from and written to the INIs.
 Runs before the mod list: the Game options stage is also where the player makes the choices the list depends
 on (the NSFW switch, `allowAdultContent`).
 
+It also sets the Stock Game's `SkyrimSE.exe` to "Override high DPI scaling behavior: Application"
+(`compat::ensure_high_dpi_override`), so a display scaled above 100% does not stretch or blur the game. That
+is the per-user value `~ HIGHDPIAWARE` under `HKCU\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers`,
+named after the exe's path, the same value the exe's Properties > Compatibility dialog writes. Other
+compatibility layers in that value are kept. Play sets it again, for installs made before this existed.
+
 ## skse
 
 Downloads SKSE64 2.0.20 from Nexus Mods (mod 30379, file 233411, under "Old files") with the stored Premium
@@ -167,3 +173,15 @@ too. `spawn_detached` starts the program with `CREATE_BREAKAWAY_FROM_JOB` itself
 forbids that, asks Explorer to start it (`IShellDispatch2::ShellExecute`), outside the job. An MO2 already
 running inside such a job (started by an older build) keeps failing until it is closed: a new MO2 hands
 `moshortcut` to the running instance.
+
+`launch::session` reports whether this workspace's MO2 and game run (processes matched by full path, so
+another Skyrim or MO2 on the machine does not count; the game is the Stock Game's `SkyrimSE.exe` or
+`skse64_loader.exe`). The Ready stage polls it every 2 s: while the game runs the Play button is locked, and
+`play` refuses to start a second copy. "Open MO2" brings an MO2 that is already open to the front instead of
+starting another.
+
+Closing Sovngarde closes this workspace's MO2 (`launch::close_mo2`: `WM_CLOSE` to its windows, ended after
+15 s). While the game runs through MO2 that would take the game's mods away, so the window's close asks first
+(`sovngarde://close-requested`): stay open, or "close when I quit the game", which minimizes the window and
+exits, closing MO2, once `launch::wait_for_game_exit` sees the game gone. Back in the window, a bar says so and
+can cancel it (`cancel_quit_after_game`).
