@@ -457,3 +457,133 @@ fn describe_gives_plain_text_or_the_raw_bbcode() {
     assert_eq!(plain.name, "Some Mod");
     assert_eq!(describe(&t, 5, true).unwrap().text, "[b]Bold[/b]<br />Line");
 }
+
+// --- Get ---------------------------------------------------------------------------------
+
+/// A downloader that writes `bytes` and answers MD5 searches with `md5_hits`.
+struct FakeDownloader {
+    bytes: Vec<u8>,
+    md5_hits: Vec<(u64, u64)>,
+    downloads: RefCell<u32>,
+}
+
+impl Downloader for FakeDownloader {
+    fn download(&self, _ctx: &StepContext, _mod_id: u64, _file_id: u64, dest: &Path, _size: u64) -> Result<()> {
+        *self.downloads.borrow_mut() += 1;
+        std::fs::write(dest, &self.bytes).unwrap();
+        Ok(())
+    }
+
+    fn files_with_md5(&self, md5: &str) -> Result<Vec<(u64, u64)>> {
+        assert_eq!(md5.len(), 32);
+        Ok(self.md5_hits.clone())
+    }
+}
+
+fn downloader(bytes: &[u8], md5_hits: Vec<(u64, u64)>) -> FakeDownloader {
+    FakeDownloader { bytes: bytes.to_vec(), md5_hits, downloads: RefCell::new(0) }
+}
+
+const ARCHIVE: &[u8] = b"hello";
+const ARCHIVE_MD5: &str = "5d41402abc4b2a76b9719d911017c592";
+const ARCHIVE_NAME: &str = "Some Mod-7-2-0-1700000000.7z";
+
+/// A workspace with MO2, and mod 7 with a main file (70) of 5 bytes and a removed one (71).
+fn get_world() -> (tempfile::TempDir, Layout, World) {
+    let dir = tempfile::tempdir().unwrap();
+    let layout = Layout::new(dir.path());
+    std::fs::create_dir_all(layout.mo2()).unwrap();
+    std::fs::write(layout.mo2_exe(), b"").unwrap();
+    let mut main = file(70, "Main, with a comma", "2.0", "MAIN", 1_700_000_000);
+    main["sizeInBytes"] = json!("5");
+    main["uri"] = json!(ARCHIVE_NAME);
+    let world = World {
+        mods: vec![mod_node(7, "Some Mod", vec![])],
+        files: HashMap::from([(7, json!([main, file(71, "Old", "1.0", "REMOVED", 1_600_000_000)]))]),
+        ..World::default()
+    };
+    (dir, layout, world)
+}
+
+fn ctx() -> StepContext {
+    StepContext::detached(crate::events::StepId::Modlist)
+}
+
+#[test]
+fn get_downloads_into_mo2_checks_the_md5_and_writes_the_meta() {
+    let (_dir, layout, world) = get_world();
+    let t = fake(|q, v| world.answer(q, v));
+    let plan = plan_get(&t, &layout, 7, 70).unwrap();
+    assert_eq!(plan.destination, layout.mo2().join("downloads").join(ARCHIVE_NAME));
+    assert_eq!(plan.mod_name, "Some Mod");
+    assert!(!plan.downloaded);
+
+    let d = downloader(ARCHIVE, vec![(7, 70)]);
+    let got = get(&ctx(), &t, &d, &layout, 7, 70, 5).unwrap();
+    assert_eq!(got.md5, ARCHIVE_MD5);
+    assert_eq!(got.blake3, blake3::hash(ARCHIVE).to_hex().to_string());
+    assert!(got.verified);
+    assert!(has_flag(&got.flags, Level::Info, "the one on Nexus"));
+    let meta = std::fs::read_to_string(layout.mo2().join("downloads").join(format!("{ARCHIVE_NAME}.meta"))).unwrap();
+    assert!(meta.contains("modID=7\r\nfileID=70\r\n"), "{meta}");
+    assert!(meta.contains("name=\"Main, with a comma\""), "{meta}");
+    assert!(meta.contains("modName=\"Some Mod\""), "{meta}");
+
+    // A second run checks the archive that is already there.
+    let again = get(&ctx(), &t, &d, &layout, 7, 70, 5).unwrap();
+    assert!(again.plan.downloaded);
+    assert!(again.verified);
+    assert_eq!(*d.downloads.borrow(), 1);
+}
+
+#[test]
+fn get_needs_the_size_the_owner_said_yes_to() {
+    let (_dir, layout, world) = get_world();
+    let t = fake(|q, v| world.answer(q, v));
+    let d = downloader(ARCHIVE, vec![(7, 70)]);
+    let err = get(&ctx(), &t, &d, &layout, 7, 70, 4).unwrap_err().to_string();
+    assert!(err.contains("not the 4 bytes"), "{err}");
+    assert_eq!(*d.downloads.borrow(), 0);
+    assert!(!layout.mo2().join("downloads").join(ARCHIVE_NAME).exists());
+}
+
+#[test]
+fn get_flags_archives_nexus_doesnt_know_and_drops_short_ones() {
+    let (_dir, layout, world) = get_world();
+    let t = fake(|q, v| world.answer(q, v));
+    let got = get(&ctx(), &t, &downloader(ARCHIVE, vec![]), &layout, 7, 70, 5).unwrap();
+    assert!(!got.verified);
+    assert!(has_flag(&got.flags, Level::Warn, "may be damaged"));
+    let other = get(&ctx(), &t, &downloader(ARCHIVE, vec![(7, 69)]), &layout, 7, 70, 5).unwrap();
+    assert!(has_flag(&other.flags, Level::Warn, "mod 7 file 69, not for file 70"));
+
+    std::fs::remove_file(&got.plan.destination).unwrap();
+    let err = get(&ctx(), &t, &downloader(b"hell", vec![]), &layout, 7, 70, 5).unwrap_err().to_string();
+    assert!(err.contains("downloaded 4 bytes"), "{err}");
+    assert!(!got.plan.destination.exists());
+}
+
+#[test]
+fn get_refuses_removed_files_and_a_workspace_without_mo2() {
+    let (_dir, layout, world) = get_world();
+    let t = fake(|q, v| world.answer(q, v));
+    let err = plan_get(&t, &layout, 7, 71).unwrap_err().to_string();
+    assert!(err.contains("removed file 71"), "{err}");
+    assert!(plan_get(&t, &layout, 7, 72).unwrap_err().to_string().contains("has no file 72"));
+    let empty = tempfile::tempdir().unwrap();
+    let err = plan_get(&t, &Layout::new(empty.path()), 7, 70).unwrap_err().to_string();
+    assert!(err.contains("isn't set up"), "{err}");
+}
+
+#[test]
+fn archive_names_are_safe_windows_file_names() {
+    let mut f = parse_file(1, &file(2, "X", "1", "MAIN", 0)).unwrap();
+    f.file_name = r"..\evil/Mod: Part 1?.7z".into();
+    assert_eq!(archive_name(1, &f), "Mod_ Part 1_.7z");
+    f.file_name = "...".into();
+    f.archive_type = Some("7z".into());
+    assert_eq!(archive_name(1, &f), "1-2.7z");
+    f.file_name = String::new();
+    f.archive_type = None;
+    assert_eq!(archive_name(1, &f), "1-2.archive");
+}

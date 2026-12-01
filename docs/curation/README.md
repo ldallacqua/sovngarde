@@ -118,7 +118,7 @@ describes. Add the planned ones the same way.
 
 ### The `curate` commands
 
-They read Nexus's public API: no API key, no download. From a checkout, run them with
+All but `get` read Nexus's public API: no API key, no download. From a checkout, run them with
 `cargo run -q -p sovngarde-cli -- curate …`. Every command takes `--json`. A mod can be given as its id or its
 Nexus link.
 
@@ -129,9 +129,11 @@ Nexus link.
 | `curate files <mod>` | Every file, newest first: id, category, version, size, date and flags (`--all` adds removed files). |
 | `curate describe <mod>` | The description as plain text (`--raw` gives the author's BBCode). |
 | `curate preview <mod> <file>` | What one file contains, from Nexus's index of archive contents, with flags. |
+| `curate get <mod> <file>` | Without `--yes`: the file, its size in bytes and where it would go. Nothing is downloaded. With `--yes`: downloads it into MO2's downloads folder, checks the size and the MD5 against Nexus, and prints the MD5 and BLAKE3. Needs the owner's yes and their Nexus Premium account. |
 
-Over MCP the same tools are `curate_search`, `curate_info`, `curate_files`, `curate_describe` and
-`curate_preview`.
+Over MCP the same tools are `curate_search`, `curate_info`, `curate_files`, `curate_describe`,
+`curate_preview` and `curate_get` (its `confirmSize` takes the place of `--yes`: the size in bytes the owner said yes
+to).
 
 **Flags are leads, not verdicts.** A `warn` flag is something to check before the mod can go in. An `info` flag is a
 fact worth knowing. The flags look for:
@@ -155,7 +157,7 @@ What the commands print from Nexus (versions, requirements, file lists, descript
 | Count the Wabbajack lists that use a mod, and the files they pin | Wabbajack's published list reports | `curate usage` |
 | See what an archive holds without downloading it | `curate preview` | Exists |
 | Which vanilla assets still look vanilla, and how many a candidate would replace | A look in game, and `curate preview` of the candidate | `curate coverage` |
-| Download one pinned file | MO2: "Mod Manager Download" on the file's page. (Core has `nexus::download_link` for Premium.) | `curate get <mod>:<file>`, size and MD5 checked |
+| Download one pinned file | `curate get <mod> <file>` (Premium), or MO2's "Mod Manager Download" on the file's page | Exists |
 | Run a FOMOD installer with recorded choices | MO2's installer dialog, with the choices written down | `curate install … --choices`, which needs FOMOD support in core (the manifest needs it too) |
 | Place a mod in the lab profile | MO2's left pane | `curate place` |
 | Asset conflicts | MO2: the conflict flags in the left pane, and the mod's Conflicts tab | `curate conflicts`, loose files and BSAs |

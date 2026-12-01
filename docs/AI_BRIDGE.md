@@ -42,10 +42,11 @@ command and JSON for the installed executable.
 | `curate_files` | Every file of a mod, newest first, with flags (`includeRemoved` adds removed files). |
 | `curate_describe` | A mod's description as plain text (`raw`: the author's BBCode). |
 | `curate_preview` | What one file contains, from Nexus's index; nothing is downloaded. |
+| `curate_get` | Without `confirmSize`: the file, its size and where it would go. With `confirmSize` (the size in bytes the owner said yes to): downloads it into MO2's downloads folder and checks its size and MD5 against Nexus. Needs Nexus Premium. |
 
-The `curate_*` tools read Nexus's public API without a key. They serve the curation process in
-[curation/README.md](curation/README.md) ("Tools"), which also lists the planned ones (single-file downloads, lab
-installs, conflict reports).
+The other `curate_*` tools read Nexus's public API without a key. They serve the curation process in
+[curation/README.md](curation/README.md) ("Tools"), which also lists the planned ones (lab installs with FOMOD
+choices, conflict reports).
 
 ## Rules the server states to the model
 
@@ -59,7 +60,7 @@ installs, conflict reports).
 - The `modlist` step needs a Nexus Mods Premium account connected in the desktop app.
 - Never ask the user for passwords or API keys.
 - To research a mod for the curated list, follow `docs/curation` and use the `curate_*` tools; their flags are
-  leads, not verdicts.
+  leads, not verdicts. `curate_get` downloads only after the owner's yes on the exact file and size.
 
 ## Context file
 

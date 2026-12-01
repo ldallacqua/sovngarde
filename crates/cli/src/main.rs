@@ -63,7 +63,7 @@ enum Command {
         #[command(subcommand)]
         action: ModlistAction,
     },
-    /// Research mods on Nexus for the list (docs/curation). No API key, no download.
+    /// Research mods on Nexus for the list (docs/curation). Only `get` downloads, and only with --yes.
     Curate {
         #[command(subcommand)]
         action: CurateAction,
@@ -176,6 +176,21 @@ enum CurateAction {
         /// File id, or a link with file_id=.
         #[arg(value_name = "FILE")]
         file_ref: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Download one file into MO2's downloads for the lab, checked against Nexus's MD5.
+    /// Without --yes it only shows the file, its size and where it would go.
+    Get {
+        /// Mod id or Nexus link.
+        #[arg(value_name = "MOD")]
+        mod_ref: String,
+        /// File id, or a link with file_id=.
+        #[arg(value_name = "FILE")]
+        file_ref: String,
+        /// Download it: the owner said yes to this file and size. Needs Nexus Premium.
+        #[arg(long)]
+        yes: bool,
         #[arg(long)]
         json: bool,
     },
@@ -315,7 +330,15 @@ fn date(iso: &str) -> &str {
     iso.get(..10).unwrap_or(iso)
 }
 
-fn run_curate(action: CurateAction) -> Result<()> {
+fn print_get_plan(plan: &curate::GetPlan) {
+    println!("{} ({})", plan.mod_name, plan.mod_id);
+    print_file(&plan.file, "");
+    println!();
+    println!("  {} bytes", plan.file.size);
+    println!("  to   {}{}", plan.destination.display(), if plan.downloaded { "  (already there)" } else { "" });
+}
+
+fn run_curate(action: CurateAction, layout: &Layout) -> Result<()> {
     let nexus = curate::Nexus;
     let list = manifest::bundled().ok();
     match action {
@@ -450,6 +473,31 @@ fn run_curate(action: CurateAction) -> Result<()> {
             for entry in &preview.entries {
                 println!("  {:>9}  {}", human_bytes(entry.size), entry.path);
             }
+        }
+        CurateAction::Get { mod_ref, file_ref, yes, json } => {
+            let (mod_id, file_id) = (curate::parse_mod_ref(&mod_ref)?, curate::parse_file_ref(&file_ref)?);
+            let plan = curate::plan_get(&nexus, layout, mod_id, file_id)?;
+            if !yes {
+                if json {
+                    return print_json(&plan);
+                }
+                print_get_plan(&plan);
+                println!();
+                println!("Nothing downloaded. Downloads need the owner's yes on this file and size: run again with --yes.");
+                return Ok(());
+            }
+            let downloader = curate::PremiumDownloader::from_stored_key()?;
+            let ctx = StepContext::new(StepId::Modlist, Arc::new(TerminalReporter), Arc::new(AtomicBool::new(false)));
+            let got = curate::get(&ctx, &nexus, &downloader, layout, mod_id, file_id, plan.file.size)?;
+            if json {
+                return print_json(&got);
+            }
+            print_get_plan(&got.plan);
+            println!("  md5     {}{}", got.md5, if got.verified { "  (Nexus lists it for this file)" } else { "" });
+            println!("  blake3  {}", got.blake3);
+            print_flags(&got.flags, "  ");
+            println!();
+            println!("Install it from MO2's Downloads tab, in the Curation profile (docs/curation/INSTALL.md).");
         }
     }
     Ok(())
@@ -609,7 +657,7 @@ fn main() -> Result<()> {
                 println!("Wrote {} ({} mods, {})", out.display(), built.mods.len(), human_bytes(built.total_size()));
             }
         },
-        Command::Curate { action } => run_curate(action)?,
+        Command::Curate { action } => run_curate(action, &layout)?,
         Command::Mods { json } => {
             let mods = mo2::read_modlist(&layout);
             if json {

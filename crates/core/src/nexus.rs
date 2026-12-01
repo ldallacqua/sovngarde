@@ -13,7 +13,7 @@
 //! Mod list support: [`file_info`] reads a file's public facts (no key needed) for
 //! `sovngarde modlist build`; [`download_link`] gets a CDN link, which the API only
 //! gives Premium accounts. [`graphql`] sends any query to the public API; the curator
-//! tools in [`crate::curate`] use it.
+//! tools in [`crate::curate`] use it, and [`md5_search`] to check a download.
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -189,6 +189,38 @@ pub fn download_link(key: &str, mod_id: u64, file_id: u64) -> Result<String> {
     };
     let links: Vec<Link> = response.body_mut().read_json()?;
     links.into_iter().next().map(|l| l.uri).ok_or_else(|| Error::Http("Nexus Mods returned no download link".into()))
+}
+
+/// The files Nexus lists for an archive's MD5, as (mod id, file id) pairs. Empty when Nexus
+/// knows no file with this MD5. Needs an API key (any account).
+pub fn md5_search(key: &str, md5: &str) -> Result<Vec<(u64, u64)>> {
+    if md5.len() != 32 || !md5.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(Error::Other(format!("'{md5}' is not an MD5")));
+    }
+    let url = format!("{API_BASE}/games/{GAME_DOMAIN}/mods/md5_search/{md5}.json");
+    let mut response = match api_get(key, &url) {
+        Ok(r) => r,
+        Err(ureq::Error::StatusCode(404)) => return Ok(Vec::new()),
+        Err(ureq::Error::StatusCode(401)) => {
+            return Err(Error::Precondition(
+                "Nexus Mods rejected the stored API key. Connect your account again in the Nexus stage.".into(),
+            ));
+        }
+        Err(ureq::Error::StatusCode(429)) => {
+            return Err(Error::Precondition("Nexus Mods rate limit reached. Try again in a minute.".into()));
+        }
+        Err(e) => return Err(e.into()),
+    };
+    let hits: serde_json::Value = response.body_mut().read_json()?;
+    let number = |v: &serde_json::Value| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse().ok()));
+    Ok(hits
+        .as_array()
+        .map(|hits| {
+            hits.iter()
+                .filter_map(|h| Some((number(&h["mod"]["mod_id"])?, number(&h["file_details"]["file_id"])?)))
+                .collect()
+        })
+        .unwrap_or_default())
 }
 
 /// Validate and store the key. Returns the account to save in settings.

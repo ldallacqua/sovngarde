@@ -1,9 +1,9 @@
 //! Curator tools: the Nexus facts a curator reads before a mod goes into the list.
 //!
-//! They serve stages 1 and 2 of the curation process (discover and research) in
-//! `docs/curation/`. Everything here reads Nexus's public GraphQL API: no API key and
-//! no download. The flags are leads for the curator, never verdicts. A curator still
-//! reads the mod page and checks the files.
+//! They serve the curation process in `docs/curation/`: discovery and research (stages 1
+//! and 2), then the download for the lab install. Everything but [`get`] reads Nexus's
+//! public GraphQL API: no API key and no download. The flags are leads for the curator,
+//! never verdicts. A curator still reads the mod page and checks the files.
 //!
 //! | Function     | Answers                                                              |
 //! |--------------|----------------------------------------------------------------------|
@@ -12,15 +12,23 @@
 //! | [`files`]    | Every file of a mod, newest first, with 1.5.97 hints                  |
 //! | [`describe`] | The mod's description as plain text                                   |
 //! | [`preview`]  | What one file contains, without downloading it                        |
+//! | [`plan_get`] | What [`get`] would download, and where                                |
+//! | [`get`]      | Download one file into MO2's downloads, checked against Nexus's MD5   |
 
 use std::collections::HashSet;
+use std::io::Read;
+use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::download;
+use crate::error::IoContext;
+use crate::events::StepContext;
 use crate::manifest::Manifest;
 use crate::nexus::{self, GAME_DOMAIN, GAME_ID};
+use crate::workspace::Layout;
 use crate::{Error, Result};
 
 /// Skyrim 1.6.318, the Anniversary Edition update, came out on 2021-11-11 (00:00 UTC).
@@ -253,6 +261,8 @@ pub struct ModFile {
     /// `zip`, `7z`, `rar`, when Nexus detected it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub archive_type: Option<String>,
+    /// The archive's name on Nexus, e.g. `SkyUI_5_2_SE-12604-5-2SE.7z`.
+    pub file_name: String,
     pub page_url: String,
     pub flags: Vec<Flag>,
 }
@@ -269,7 +279,7 @@ impl ModFile {
 }
 
 const FILES_QUERY: &str = "query($id: ID!, $game: ID!) { modFiles(modId: $id, gameId: $game) { fileId name version \
-                           category sizeInBytes size date primary description detectedFileExtension } }";
+                           category sizeInBytes size date primary description detectedFileExtension uri } }";
 
 /// Every file of a mod, newest first, removed ones included.
 pub fn files(t: &dyn Transport, mod_id: u64) -> Result<Vec<ModFile>> {
@@ -302,6 +312,7 @@ fn parse_file(mod_id: u64, f: &Value) -> Option<ModFile> {
             .as_str()
             .map(|s| s.trim_start_matches('.').to_ascii_lowercase())
             .filter(|s| !s.is_empty()),
+        file_name: f["uri"].as_str().unwrap_or_default().trim().to_string(),
         page_url: file_page_url(mod_id, file_id),
         flags: Vec::new(),
     };
@@ -662,9 +673,7 @@ pub struct Preview {
 
 /// What one file holds, from Nexus's index of archive contents. Nothing is downloaded.
 pub fn preview(t: &dyn Transport, mod_id: u64, file_id: u64) -> Result<Preview> {
-    let mut file = files(t, mod_id)?.into_iter().find(|f| f.file_id == file_id).ok_or_else(|| {
-        Error::Precondition(format!("Mod {mod_id} has no file {file_id}. List its files with `curate files {mod_id}`."))
-    })?;
+    let mut file = find_file(t, mod_id, file_id)?;
     let (entries, total) = contents(t, mod_id, file_id)?;
     let before_ae = file.before_ae();
     file.flags.extend(contents_flags(&entries, total, before_ae));
@@ -768,6 +777,227 @@ pub fn contents_flags(entries: &[Entry], total: u64, before_ae: bool) -> Vec<Fla
         flags.push(info_flag("Numbered folders (BAIN style): the TOML needs `data` set to the right one."));
     }
     flags
+}
+
+fn find_file(t: &dyn Transport, mod_id: u64, file_id: u64) -> Result<ModFile> {
+    files(t, mod_id)?.into_iter().find(|f| f.file_id == file_id).ok_or_else(|| {
+        Error::Precondition(format!("Mod {mod_id} has no file {file_id}. List its files with `curate files {mod_id}`."))
+    })
+}
+
+// --- Get ---------------------------------------------------------------------------------
+
+/// Downloads with the owner's Nexus account. [`PremiumDownloader`] uses the real API; tests
+/// write made-up archives.
+pub trait Downloader {
+    /// Download one Nexus file to `dest`.
+    fn download(&self, ctx: &StepContext, mod_id: u64, file_id: u64, dest: &Path, size: u64) -> Result<()>;
+    /// The (mod id, file id) pairs Nexus lists for this MD5.
+    fn files_with_md5(&self, md5: &str) -> Result<Vec<(u64, u64)>>;
+}
+
+/// The owner's stored Nexus key. Nexus gives download links to Premium accounts only.
+pub struct PremiumDownloader {
+    key: String,
+}
+
+impl PremiumDownloader {
+    pub fn from_stored_key() -> Result<Self> {
+        nexus::stored_key().map(|key| Self { key }).ok_or_else(|| {
+            Error::Precondition(
+                "No Nexus Mods account is connected. Connect one in the desktop app's Nexus stage: downloads need a \
+                 Premium account."
+                    .into(),
+            )
+        })
+    }
+}
+
+impl Downloader for PremiumDownloader {
+    fn download(&self, ctx: &StepContext, mod_id: u64, file_id: u64, dest: &Path, size: u64) -> Result<()> {
+        let url = nexus::download_link(&self.key, mod_id, file_id)?;
+        download::download_file(ctx, &url, dest, Some(size))
+    }
+
+    fn files_with_md5(&self, md5: &str) -> Result<Vec<(u64, u64)>> {
+        nexus::md5_search(&self.key, md5)
+    }
+}
+
+/// What [`get`] would download. Show it to the owner first: downloads need their yes on the
+/// exact file and size.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GetPlan {
+    pub mod_id: u64,
+    pub mod_name: String,
+    pub file: ModFile,
+    /// In MO2's downloads folder, so the curator installs it from MO2's Downloads tab.
+    pub destination: PathBuf,
+    /// The archive is already there with the right size: [`get`] only checks it.
+    pub downloaded: bool,
+}
+
+/// A downloaded and checked archive.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Download {
+    #[serde(flatten)]
+    pub plan: GetPlan,
+    pub md5: String,
+    /// The archive's BLAKE3, for the manifest's `blake3`.
+    pub blake3: String,
+    /// Nexus lists this MD5 for this file.
+    pub verified: bool,
+    /// What the checks found. The file's own flags are in `file.flags`.
+    pub flags: Vec<Flag>,
+}
+
+/// What [`get`] would download for this file, and where. Downloads nothing and needs no key.
+pub fn plan_get(t: &dyn Transport, layout: &Layout, mod_id: u64, file_id: u64) -> Result<GetPlan> {
+    if !layout.mo2_exe().is_file() {
+        return Err(Error::Precondition(format!(
+            "Mod Organizer 2 isn't set up in {} yet. Run Sovngarde's setup first: the lab is its Curation profile.",
+            layout.root.display()
+        )));
+    }
+    let file = find_file(t, mod_id, file_id)?;
+    if file.category == "REMOVED" {
+        return Err(Error::Precondition(format!(
+            "Nexus removed file {file_id} of mod {mod_id}: it can't be downloaded. Pick another one with \
+             `curate files {mod_id}`."
+        )));
+    }
+    if file.size == 0 {
+        return Err(Error::Precondition(format!(
+            "Nexus doesn't list the size of file {file_id}, so a download couldn't be checked. Download it in MO2 \
+             and check it by hand."
+        )));
+    }
+    let mod_name = fetch_mods(t, &[mod_id], "modId name")?.first().map(|m| text_of(&m["name"])).unwrap_or_default();
+    let destination = layout.mo2().join("downloads").join(archive_name(mod_id, &file));
+    let downloaded = std::fs::metadata(&destination).is_ok_and(|m| m.len() == file.size);
+    Ok(GetPlan { mod_id, mod_name, file, destination, downloaded })
+}
+
+/// Download one file into MO2's downloads folder and check it against the size and the MD5
+/// that Nexus lists. `confirmed_size` is the size the owner said yes to: when Nexus now lists
+/// another, nothing is downloaded. An archive already there is checked, not downloaded again.
+/// Writes MO2's `.meta` next to a new archive, so MO2 installs it with the Nexus ids.
+pub fn get(
+    ctx: &StepContext,
+    t: &dyn Transport,
+    d: &dyn Downloader,
+    layout: &Layout,
+    mod_id: u64,
+    file_id: u64,
+    confirmed_size: u64,
+) -> Result<Download> {
+    let plan = plan_get(t, layout, mod_id, file_id)?;
+    let size = plan.file.size;
+    if confirmed_size != size {
+        return Err(Error::Precondition(format!(
+            "Nexus lists file {file_id} at {size} bytes, not the {confirmed_size} bytes the owner said yes to. Show \
+             them the file again."
+        )));
+    }
+    let dest = &plan.destination;
+    let name = dest.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    if plan.downloaded {
+        ctx.info(format!("{name} is already in MO2's downloads. Checking it."));
+    } else {
+        if let Some(parent) = dest.parent() {
+            std::fs::create_dir_all(parent).at(parent)?;
+        }
+        d.download(ctx, mod_id, file_id, dest, size)?;
+    }
+    let got = std::fs::metadata(dest).at(dest)?.len();
+    if got != size {
+        let _ = std::fs::remove_file(dest);
+        return Err(Error::Other(format!("{name}: downloaded {got} bytes, but Nexus lists {size}. Try again.")));
+    }
+
+    ctx.progress(None, format!("Checking {name}"));
+    let (md5, blake3) = hash_archive(dest)?;
+    let known = d.files_with_md5(&md5)?;
+    let verified = known.contains(&(mod_id, file_id));
+    let flag = if verified {
+        info_flag(format!("Nexus lists this MD5 for file {file_id}: the archive is the one on Nexus."))
+    } else if known.is_empty() {
+        warn_flag("Nexus has no file with this MD5: the archive may be damaged. Delete it and run `curate get` again.")
+    } else {
+        let others: Vec<String> = known.iter().map(|(m, f)| format!("mod {m} file {f}")).collect();
+        warn_flag(format!(
+            "Nexus lists this MD5 for {}, not for file {file_id}. Check it's the file you meant.",
+            others.join(", ")
+        ))
+    };
+    write_download_meta(&plan)?;
+    ctx.success(format!("{name} is in MO2's downloads ({})", download::human_bytes(size)));
+    Ok(Download { plan, md5, blake3, verified, flags: vec![flag] })
+}
+
+/// A safe Windows file name for the archive: Nexus's name without folders or reserved
+/// characters, or `<mod>-<file>.<type>` when Nexus gives none.
+fn archive_name(mod_id: u64, file: &ModFile) -> String {
+    let base = file.file_name.rsplit(['/', '\\']).next().unwrap_or_default();
+    let clean: String =
+        base.chars().map(|c| if c.is_control() || "<>:\"|?*".contains(c) { '_' } else { c }).collect();
+    let clean = clean.trim().trim_end_matches(['.', ' ']);
+    if clean.is_empty() || clean.chars().all(|c| c == '.') {
+        let kind: String = file.archive_type.as_deref().unwrap_or("archive").chars().filter(char::is_ascii_alphanumeric).collect();
+        format!("{mod_id}-{}.{}", file.file_id, if kind.is_empty() { "archive" } else { &kind })
+    } else {
+        clean.to_string()
+    }
+}
+
+/// MD5 (for Nexus) and BLAKE3 (for the manifest) in one read.
+fn hash_archive(path: &Path) -> Result<(String, String)> {
+    use md5::{Digest, Md5};
+    let mut md5 = Md5::new();
+    let mut blake3 = blake3::Hasher::new();
+    let mut file = std::fs::File::open(path).at(path)?;
+    let mut buffer = vec![0u8; 1 << 20];
+    loop {
+        let n = file.read(&mut buffer).at(path)?;
+        if n == 0 {
+            break;
+        }
+        md5.update(&buffer[..n]);
+        blake3.update(&buffer[..n]);
+    }
+    let md5: String = md5.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    Ok((md5, blake3.finalize().to_hex().to_string()))
+}
+
+/// MO2's `<archive>.meta`: its Downloads tab then shows the mod, and an install keeps the Nexus
+/// ids. An existing one belongs to MO2 and is kept.
+fn write_download_meta(plan: &GetPlan) -> Result<()> {
+    let mut path = plan.destination.clone().into_os_string();
+    path.push(".meta");
+    let path = PathBuf::from(path);
+    if path.exists() {
+        return Ok(());
+    }
+    let file = &plan.file;
+    let meta = format!(
+        "[General]\r\ngameName=SkyrimSE\r\nmodID={}\r\nfileID={}\r\nurl=\r\nname={}\r\ndescription=\r\nmodName={}\r\n\
+         version={}\r\nnewestVersion=\r\nrepository=Nexus\r\ninstalled=false\r\nuninstalled=false\r\npaused=false\r\n\
+         removed=false\r\n",
+        plan.mod_id,
+        file.file_id,
+        ini_string(&file.name),
+        ini_string(&plan.mod_name),
+        ini_string(&file.version),
+    );
+    std::fs::write(&path, meta).at(&path)
+}
+
+/// A quoted INI value, as MO2 (Qt) reads it: without quotes, a comma makes a list.
+fn ini_string(s: &str) -> String {
+    let clean: String = s.chars().filter(|c| !c.is_control()).collect();
+    format!("\"{}\"", clean.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
 // --- Text helpers ------------------------------------------------------------------------

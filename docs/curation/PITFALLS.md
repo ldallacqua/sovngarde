@@ -46,6 +46,8 @@ the [curation process](README.md).
 - **Nexus's content index isn't the archive.** `curate preview` can be missing for a file, or list paths in
   lowercase. Check the downloaded archive in the lab.
 - **Nexus's requirement list can be incomplete.** Authors also write requirements in the description only.
+- **MO2 keeps its own `.meta` next to each download.** `curate get` writes one only when there is none, so MO2's
+  "installed" marks survive a second run.
 - **The `md5=` in a Nexus download link is not the file's MD5.** Compare against the MD5 Nexus publishes for the
   file.
 

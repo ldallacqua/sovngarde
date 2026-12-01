@@ -30,12 +30,20 @@ you make it.
 
 ## 2. Download
 
-- Show the owner the batch and get a yes (if the takeaway didn't already list it).
-- **Today:** the owner downloads each file in MO2 (the "Mod Manager Download" button on the file's page sends it
-  to MO2's downloads). That needs MO2 to handle Nexus's `nxm://` links: MO2 → Settings → Nexus → associate with
-  "Download with manager" links. **Planned:** `curate get <mod>:<file>` through Sovngarde's Premium downloader.
-- **Check each archive:** its size matches the Files tab. Nexus also publishes each file's MD5: compare it. The
-  `md5=` value inside a download link is not the file's hash.
+- Show the owner the batch and get a yes (if the takeaway didn't already list it). `curate get <mod> <file>`
+  without `--yes` prints each file's name, version and size in bytes, and where it will go. It downloads nothing.
+- **With Sovngarde:** after the yes, `curate get <mod> <file> --yes` (MCP: `curate_get` with `confirmSize`)
+  downloads the file through the owner's Nexus Premium account into MO2's downloads folder, with MO2's `.meta`
+  file. It checks the size, then asks Nexus which file has the archive's MD5. Over MCP, it refuses when Nexus now
+  lists a size other than the one the owner said yes to. Write down the MD5 and BLAKE3 it prints: the BLAKE3 is
+  the manifest's `blake3`.
+- **Without Premium:** the owner downloads each file in MO2 (the "Mod Manager Download" button on the file's page
+  sends it to MO2's downloads). That needs MO2 to handle Nexus's `nxm://` links: MO2 → Settings → Nexus →
+  associate with "Download with manager" links.
+- **Check each archive:** its size matches the Files tab, and Nexus lists its MD5 for that file. `curate get` does
+  both and flags a mismatch. The `md5=` value inside a download link is not the file's hash.
+- **Install from MO2's Downloads tab,** in the `Curation` profile. The archive stays there: it's the lab's record
+  of what was tested.
 
 ## 3. Look inside the archive
 

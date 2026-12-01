@@ -35,7 +35,8 @@ default they paste three download_depot commands into the Steam console (no sign
 log), or they sign in to Steam for DepotDownloader. Prefer asking them to run it from the Sovngarde desktop app, \
 which shows the commands or the QR code. The 'modlist' step downloads the curated mod list from Nexus Mods and needs the user's Nexus Premium account connected in the desktop app. Never ask the user for passwords or API keys. \
 To research a mod for the curated list, follow docs/curation in the Sovngarde repository and use the curate_* tools \
-(curate_search, curate_info, curate_files, curate_describe, curate_preview). They read Nexus without an API key and \
+(curate_search, curate_info, curate_files, curate_describe, curate_preview; curate_get downloads one file for the \
+lab, only after the owner's yes on its exact size). The others read Nexus without an API key and \
 download nothing. Their flags are leads, not verdicts.";
 
 pub fn serve(workspace: Option<PathBuf>) -> Result<()> {
@@ -220,6 +221,22 @@ fn tool_definitions() -> Vec<Value> {
             }),
             &["mod", "file"],
         ),
+        tool(
+            "curate_get",
+            "Download one Nexus file into MO2's downloads folder for the lab install, then check its size and its \
+             MD5 against Nexus. Without confirmSize it downloads nothing and returns the file, its size in bytes and \
+             where it would go: show these to the owner and ask. Only after their yes, call again with confirmSize \
+             set to that size. Needs the owner's Nexus Premium account connected in the desktop app.",
+            json!({
+                "mod": mod_schema(),
+                "file": { "type": ["integer", "string"], "description": "File id, or a link with file_id=" },
+                "confirmSize": {
+                    "type": "integer",
+                    "description": "The size in bytes the owner said yes to. Leave it out to see the plan."
+                }
+            }),
+            &["mod", "file"],
+        ),
     ]
 }
 
@@ -366,6 +383,35 @@ fn run_tool(workspace: &Option<PathBuf>, name: &str, args: &Value) -> Result<Val
             id_arg(args, "mod", curate::parse_mod_ref)?,
             id_arg(args, "file", curate::parse_file_ref)?,
         )?)?,
+        "curate_get" => {
+            let mod_id = id_arg(args, "mod", curate::parse_mod_ref)?;
+            let file_id = id_arg(args, "file", curate::parse_file_ref)?;
+            match args.get("confirmSize").and_then(Value::as_u64) {
+                None => {
+                    let plan = curate::plan_get(&curate::Nexus, &layout, mod_id, file_id)?;
+                    let note = format!(
+                        "Nothing was downloaded. Show the owner the file name, version and size ({} bytes). Only \
+                         after their yes, call curate_get again with confirmSize = {}.",
+                        plan.file.size, plan.file.size
+                    );
+                    json!({ "plan": plan, "note": note })
+                }
+                Some(size) => {
+                    let downloader = curate::PremiumDownloader::from_stored_key()?;
+                    // Progress events would flood the result; the outcome is in the return value.
+                    let ctx = StepContext::detached(StepId::Modlist);
+                    serde_json::to_value(curate::get(
+                        &ctx,
+                        &curate::Nexus,
+                        &downloader,
+                        &layout,
+                        mod_id,
+                        file_id,
+                        size,
+                    )?)?
+                }
+            }
+        }
         other => return Err(Error::Other(format!("unknown tool '{other}'"))),
     })
 }

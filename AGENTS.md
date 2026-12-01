@@ -85,6 +85,8 @@ the manifest entry, a check that the one-click install matches the lab, and a ch
 
 - Research with the `curate` commands (`sovngarde curate search|info|files|describe|preview`, or the `curate_*`
   MCP tools). Their flags are leads; read the source before you act on one.
+- Download lab files with `curate get <mod> <file>`: show the owner what it prints first, and add `--yes` (MCP:
+  `confirmSize`) only after their yes on that file and size.
 - Never curate in the `Default` profile: the `modlist` step rewrites it.
 - Downloads need the owner's yes on the exact files and sizes.
 - Use the owner's Nexus key only through `nexus::stored_key()`. Never print or log it, or a signed download link.
