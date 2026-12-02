@@ -23,6 +23,8 @@
 //! | [`modlist`]   | Mod list installer: Nexus downloads, MO2 mods, pinned load order  |
 //! | [`ini`]       | Format-preserving INI editor                                      |
 //! | [`tweaks`]    | Curated INI tweak catalog (`data/ini-tweaks.json`)                |
+//! | [`hardware`]  | The primary monitor's mode and the graphics card                  |
+//! | [`graphics`]  | Resolution, frame rate, upscaler and frame generation, written at Play |
 //! | [`pipeline`]  | Ordered setup steps and the runner                                |
 //! | [`events`]    | Progress / log events emitted to any frontend                     |
 //! | [`launch`]    | Launching the game through MO2, the running game, closing MO2     |
@@ -48,6 +50,8 @@ pub mod download;
 pub mod error;
 pub mod events;
 pub mod game;
+pub mod graphics;
+pub mod hardware;
 pub mod ini;
 pub mod lab;
 pub mod launch;

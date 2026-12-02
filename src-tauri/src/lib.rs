@@ -24,7 +24,7 @@ use sovngarde_core::status::{self, StatusReport};
 use sovngarde_core::steam_console::{self, ConsoleStatus};
 use sovngarde_core::tweaks::{self, TweakState};
 use sovngarde_core::workspace::Layout;
-use sovngarde_core::{builds, constants, context, launch, manifest, steam};
+use sovngarde_core::{builds, constants, context, graphics, launch, manifest, steam};
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 use tauri_plugin_opener::OpenerExt;
 
@@ -331,6 +331,19 @@ async fn steam_console_status() -> CommandResult<ConsoleStatus> {
     blocking(|| Ok(steam_console::status(steam::steam_root().as_deref()))).await
 }
 
+/// This PC's monitor and graphics card, the graphics plan Play writes, and what each profile has.
+#[tauri::command]
+async fn graphics_info(settings: Settings) -> CommandResult<graphics::GraphicsInfo> {
+    // The settings the screen shows, which may not be saved yet.
+    blocking(move || Ok(graphics::info(&layout(), &settings))).await
+}
+
+/// Windows' advanced display settings, where the monitor's refresh rate is set.
+#[tauri::command]
+fn open_display_settings(app: AppHandle) -> CommandResult<()> {
+    app.opener().open_url("ms-settings:display-advanced", None::<&str>).map_err(|e| e.to_string())
+}
+
 /// The curated list compiled into the app and what is installed of it.
 #[tauri::command]
 async fn modlist_status() -> CommandResult<ModlistStatus> {
@@ -429,6 +442,8 @@ pub fn run() {
             open_steam,
             steam_console_status,
             modlist_status,
+            graphics_info,
+            open_display_settings,
             open_link,
             screen_resolution,
             bridge_info,

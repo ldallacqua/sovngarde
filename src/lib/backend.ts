@@ -9,6 +9,7 @@ import type {
   ModlistStatus,
   Builds,
   FolderId,
+  GraphicsInfo,
   NexusAccount,
   PipelineEvent,
   PlaySession,
@@ -50,6 +51,10 @@ export interface Backend {
   modlistStatus(): Promise<ModlistStatus>;
   openLink(url: string): Promise<void>;
   screenResolution(): Promise<[number, number] | null>;
+  /** This PC, what the game will run with these settings, and which profiles have the graphics mods. */
+  graphicsInfo(settings: Settings): Promise<GraphicsInfo>;
+  /** Windows' advanced display settings, where the monitor's refresh rate is set. */
+  openDisplaySettings(): Promise<void>;
   bridgeInfo(): Promise<BridgeInfo>;
   nexusConnect(apiKey: string, shareWithMo2: boolean): Promise<NexusAccount>;
   nexusDisconnect(): Promise<void>;
@@ -99,6 +104,8 @@ async function createTauriBackend(): Promise<Backend> {
     modlistStatus: () => invoke("modlist_status"),
     openLink: (url) => invoke("open_link", { url }),
     screenResolution: () => invoke("screen_resolution"),
+    graphicsInfo: (settings) => invoke("graphics_info", { settings }),
+    openDisplaySettings: () => invoke("open_display_settings"),
     bridgeInfo: () => invoke("bridge_info"),
     nexusConnect: (apiKey, shareWithMo2) => invoke("nexus_connect", { apiKey, shareWithMo2 }),
     nexusDisconnect: () => invoke("nexus_disconnect"),

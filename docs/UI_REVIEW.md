@@ -37,13 +37,14 @@ were subsequently reviewed in the browser mock. See the [review report](review/2
 | 19 | Window | Closing Sovngarde left Mod Organizer 2 open. | Closing the window closes this workspace's MO2. While the game runs through MO2 a dialog asks first: keep Sovngarde open, or close when the game quits (the window minimizes; back in it, a bar can cancel). Scenarios `ready-close-playing` and `ready-quit-pending`. |
 | 21 | Journey, Mods | Once set up, the journey rail kept a third of the window for stages that were all done. The Mods view showed only the installed list, so the owner opened MO2 to see what the release candidate tests. | With every stage done, the rail header has a "Hide the journey" button: the rail folds into a 64 px strip with a completed ring and a "Show the journey" button. The choice is remembered, and the rail comes back by itself while a stage needs work. Focus moves to the other toggle; reduced motion makes it instant. The Mods view reads both profiles (`builds::overview`): with a candidate, a card for each build, then the mods and plugins with List and RC marks; trial rows are frost with an "On trial" badge, and mods the candidate turns off say "Not in the RC". Scenarios `rail-hidden`, `mods-list` and `mods-candidate`; [review](review/2026-12-02.md#journey-rail-and-mods-builds). |
 | 22 | Mods | The Mods view was one long list: with a few hundred mods it would be hard to read, and the owner opened GitHub by hand to see the manifest. | Mods are grouped by the list's sections, which the `modlist` step writes as MO2 separators. Each section folds, with a one-line blurb (translated), a mod count, its priority range and pills for a new section, trial mods and differences. From 25 mods and plugins a sticky toolbar adds a search ("/" focuses it; it matches mods, plugins and the mod a plugin comes from), All / On trial / Differences filters and Expand / Collapse all; a big list opens only the sections with trial mods or differences, and remembers what the owner folds. A ghost button in the header opens `manifest.json` on GitHub. Scenarios `mods-list`, `mods-candidate` and `mods-large`; [review](review/2026-12-02.md#mods-sections-search-and-the-manifest-link). |
+| 23 | Game options | The owner wanted Sovngarde to set the Community Shaders upscaler (quality mode, DLSS preset, frame generation) and Display Tweaks, and keep them for the release. | A "Upscaling and frame rate" block reads the GPU and monitor and resolves Auto (DLSS on RTX, else FSR; Performance at 4K, else Quality; the frame cap from the refresh rate). Frame generation shows whether it runs and why not, with "Use borderless" and "Open display settings" fixes; turning it on in fullscreen switches to borderless. A note at the top says which builds get the settings. Play writes them every time. Scenarios `options-graphics*`; [review](review/2026-12-02.md#graphics-settings). |
 | 17 | Nexus Mods (and the mod list's "connect" card) | After connecting the key, the profile card did not appear until the player left the stage and came back; after disconnecting, the key form stayed hidden the same way. A card that mounts after the stage's entrance only inherited the entrance's variants, which had already finished, so it stayed at opacity 0. | Cards that swap in later drive their own variants (`initial="enter" animate="center"`), and the blocks inside follow them. Checked by connecting and disconnecting in the mock app, with and without reduced motion. |
 
 ## Open findings
 
 | # | Stage | What happened | What it should do |
 | --- | --- | --- | --- |
-| 10 | All (pt-BR, 1280×800) | Found in the review for 9: the top bar wraps "Configuração em andamento", "Estúdio INI" and "Ponte IA" onto two lines, and the rail truncates the live phase ("Aguardando comandos no cons…"). English fits. | Fit the Portuguese labels on one line at 1280×800 (shorter labels, icon-only tabs below a width, or a smaller status pill). |
+| 10 | All (pt-BR, 1280×800) | Found in the review for 9: the top bar wraps "Configuração em andamento", "Estúdio INI" and "Ponte IA" onto two lines, and the rail truncates the live phase ("Aguardando comandos no cons…"). English fits. The logo subtitle "Skyrim, forjado do seu jeito" wraps too, and its second line is cut (found in the review for 23). | Fit the Portuguese labels on one line at 1280×800 (shorter labels, icon-only tabs below a width, or a smaller status pill). |
 | 12 | Apply (console method) | After a failed move, a depot that was already moved cannot be resumed: Retry waits for its command again (up to 7 GB downloaded again). The card says so. | Record in the workspace which depots this run moved, so Retry moves only what is left. Steam's log alone cannot tell a depot moved by this run from one moved by an older run. |
 | 14 | Journey rail (1280×800) | Found while checking 13: the stage list in the rail is 11 px taller than its space (24 px while a step runs), so it shows a scrollbar for a few pixels. | Fit the 11 stages at 1280×800 (slightly tighter rows), or hide the scrollbar until the list is really cut. |
 
@@ -55,7 +56,8 @@ Capture and review the affected states before marking a UI change complete.
 
 Open `pnpm dev` with `?scenario=steam-installing&lang=pt-BR`. The mock in `src/lib/mock.ts` seeds the state
 before the first render. Add scenarios to [the catalog](../src/lib/review-scenarios.json) as screens change. A
-scenario opens on its journey `stage`, or on another view when it sets `view` (for example `"mods"`).
+scenario opens on its journey `stage`, or on another view when it sets `view` (for example `"mods"`). A scenario
+about a block lower on the page sets `scroll`, a CSS selector: the screenshot scrolls that block to the top.
 
 - Skyrim: `skyrim-missing`, `steam-installing` (with progress), `skyrim-found`.
 - DLC: `ae-downloading` (x of y), `ae-complete`, `ae-missing`.
@@ -64,6 +66,9 @@ scenario opens on its journey `stage`, or on another view when it sets `view` (f
 - One running, done and failed scenario for every other stage, plus `fresh`, `all-done` and `rail-hidden`.
 - Mods view: `mods-list` (installed list only), `mods-candidate` (list and release candidate), `mods-large`
   (13 sections, about 140 mods, a candidate with three trial mods: search, filters and folded sections).
+- Game options, graphics block: `options-graphics` (RTX, 4K 144 Hz), `options-graphics-amd` (AMD, a 165 Hz monitor
+  Windows runs at 60 Hz), `options-graphics-fullscreen`, `options-graphics-custom`, `options-graphics-unknown`
+  (no GPU or monitor read) and `options-graphics-candidate` (only the release candidate has Community Shaders).
 
 A new stage or state is not done until it has a scenario.
 

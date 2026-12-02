@@ -241,6 +241,9 @@ export interface SegmentOption<T extends string> {
   value: T;
   label: ReactNode;
   icon?: LucideIcon;
+  disabled?: boolean;
+  /** Tooltip, e.g. why the option is disabled. */
+  title?: string;
 }
 
 export function Segmented<T extends string>({
@@ -249,16 +252,19 @@ export function Segmented<T extends string>({
   onChange,
   size = "md",
   className,
+  label,
 }: {
   options: SegmentOption<T>[];
   value: T;
   onChange: (value: T) => void;
   size?: "sm" | "md";
   className?: string;
+  /** Names the group for screen readers. */
+  label?: string;
 }) {
   const id = useId();
   return (
-    <div className={clsx("relative inline-flex rounded-xl border border-white/8 bg-black/25 p-1", className)}>
+    <div role="group" aria-label={label} className={clsx("relative inline-flex rounded-xl border border-white/8 bg-black/25 p-1", className)}>
       {options.map((o) => {
         const active = o.value === value;
         const Icon = o.icon;
@@ -266,9 +272,12 @@ export function Segmented<T extends string>({
           <button
             key={o.value}
             type="button"
+            aria-pressed={active}
+            disabled={o.disabled}
+            title={o.title}
             onClick={() => onChange(o.value)}
             className={clsx(
-              "relative z-0 inline-flex items-center gap-1.5 rounded-lg font-medium whitespace-nowrap transition-colors duration-200",
+              "relative z-0 inline-flex items-center gap-1.5 rounded-lg font-medium whitespace-nowrap transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:text-snow-300",
               size === "sm" ? "h-7 px-2.5 text-[12px]" : "h-8 px-3.5 text-[13px]",
               active ? "text-ink-950" : "text-snow-300 hover:text-snow-50",
             )}

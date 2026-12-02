@@ -7,6 +7,7 @@ import { useT, tweakText } from "@/lib/i18n";
 import { spring } from "@/lib/motion";
 import { useStore } from "@/lib/store";
 import type { GraphicsPreset, TweakState, WindowMode } from "@/lib/types";
+import { GraphicsSettings } from "./GraphicsSettings";
 import { StageShell, useStage } from "./StageShell";
 
 const PRESETS: { id: GraphicsPreset; bars: number; hue: string }[] = [
@@ -149,6 +150,8 @@ export function OptionsStage() {
           />
         </Field>
       </StageBlock>
+
+      <GraphicsSettings settings={status.settings} />
 
       <StageBlock className="p-6">
         <SectionLabel>{t("options.tweaks")}</SectionLabel>

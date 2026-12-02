@@ -13,7 +13,7 @@ use serde::Serialize;
 use crate::ini::IniDocument;
 use crate::mo2::ModEntry;
 use crate::workspace::Layout;
-use crate::{lab, manifest, mo2, modlist};
+use crate::{graphics, lab, manifest, mo2, modlist};
 
 /// Both builds, merged.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -100,7 +100,8 @@ pub fn overview(layout: &Layout) -> Builds {
         }
     }
     let game_content = order.iter().filter(|m| !m.managed).count();
-    let managed: Vec<&ModEntry> = order.into_iter().filter(|m| m.managed).collect();
+    // The player's settings mod is Sovngarde's, not the list's.
+    let managed: Vec<&ModEntry> = order.into_iter().filter(|m| m.managed && m.name != graphics::PLAYER_MOD).collect();
 
     let (shown_sections, shown_section_of) = sections(&shown_mods);
     let (list_sections, list_section_of) = sections(&list_mods);

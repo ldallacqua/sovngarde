@@ -465,7 +465,10 @@ fn step_ini(
     for file in &created {
         ctx.info(format!("Created {file} from the {:?} preset", settings.graphics_preset));
     }
-    let resolution = options.screen_resolution.unwrap_or((1920, 1080));
+    let resolution = options
+        .screen_resolution
+        .or_else(|| crate::hardware::primary_monitor().map(|m| (m.width, m.height)))
+        .unwrap_or((1920, 1080));
     tweaks::apply_display(layout, &settings.display, resolution)?;
     let (w, h) = (settings.display.width.unwrap_or(resolution.0), settings.display.height.unwrap_or(resolution.1));
     ctx.info(format!("Display: {w}x{h}, {:?}", settings.display.mode));

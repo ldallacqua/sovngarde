@@ -367,6 +367,31 @@ fn place_on_top(profile: &Path, mod_name: &str, enabled: bool) -> Result<()> {
     std::fs::write(&path, lines.join("\r\n") + "\r\n").at(&path)
 }
 
+/// Enable `mod_name` in `profile` without moving it. A mod the profile doesn't list yet goes in at the
+/// lowest priority, below every section. Returns true when modlist.txt changed.
+pub fn ensure_enabled_at_bottom(profile: &Path, mod_name: &str) -> Result<bool> {
+    let path = profile.join("modlist.txt");
+    let raw = std::fs::read_to_string(&path).unwrap_or_else(|_| format!("{PROFILE_HEADER}\r\n"));
+    let mut lines: Vec<String> = raw.lines().map(str::to_string).collect();
+    let managed = |line: &str| {
+        let t = line.trim();
+        t.len() > 1 && (t.starts_with('+') || t.starts_with('-'))
+    };
+    match lines.iter().position(|l| managed(l) && l.trim()[1..].eq_ignore_ascii_case(mod_name)) {
+        Some(i) if lines[i].trim().starts_with('+') => return Ok(false),
+        Some(i) => lines[i] = format!("+{mod_name}"),
+        None => {
+            let at = match lines.iter().rposition(|l| managed(l)) {
+                Some(last) => last + 1,
+                None => lines.iter().take_while(|l| l.trim_start().starts_with('#')).count(),
+            };
+            lines.insert(at, format!("+{mod_name}"));
+        }
+    }
+    std::fs::write(&path, lines.join("\r\n") + "\r\n").at(&path)?;
+    Ok(true)
+}
+
 /// Remove a mod's line from the profile's modlist.txt (the folder is left alone).
 pub fn remove_mod(layout: &Layout, mod_name: &str) -> Result<()> {
     let path = layout.profile().join("modlist.txt");
@@ -416,6 +441,34 @@ mod tests {
         let mods = read_modlist(&layout);
         assert_eq!(mods.len(), 1);
         assert!(mods[0].enabled && mods[0].name == "SKSE64");
+    }
+
+    #[test]
+    fn a_mod_enabled_at_the_bottom_stays_where_it_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let profile = dir.path();
+        std::fs::write(profile.join("modlist.txt"), "# header\r\n+A\r\n-Base_separator\r\n*DLC: Dawnguard\r\n")
+            .unwrap();
+        assert!(ensure_enabled_at_bottom(profile, "Mine").unwrap());
+        let names: Vec<_> = read_modlist_in(profile).into_iter().map(|m| (m.name, m.enabled)).collect();
+        assert_eq!(
+            names,
+            [
+                ("A".into(), true),
+                ("Base_separator".into(), false),
+                ("Mine".into(), true),
+                ("DLC: Dawnguard".into(), true)
+            ]
+        );
+        assert!(!ensure_enabled_at_bottom(profile, "mine").unwrap());
+        // Moved up and turned off in MO2: turned back on where it is.
+        std::fs::write(profile.join("modlist.txt"), "# header\r\n-Mine\r\n+A\r\n").unwrap();
+        assert!(ensure_enabled_at_bottom(profile, "Mine").unwrap());
+        assert_eq!(std::fs::read_to_string(profile.join("modlist.txt")).unwrap(), "# header\r\n+Mine\r\n+A\r\n");
+        // An empty profile.
+        let empty = tempfile::tempdir().unwrap();
+        assert!(ensure_enabled_at_bottom(empty.path(), "Mine").unwrap());
+        assert_eq!(read_modlist_in(empty.path()).len(), 1);
     }
 
     #[test]

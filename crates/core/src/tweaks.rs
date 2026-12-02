@@ -5,7 +5,7 @@
 //! is preceded by a timestamped backup in `Backups/ini/`.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
@@ -102,11 +102,23 @@ pub fn base_template(layout: &Layout, preset: GraphicsPreset, file: &str) -> Ini
 
 /// Copy the current profile INIs into `Backups/ini/<timestamp>/`.
 pub fn backup_profile_inis(layout: &Layout) -> Result<Option<PathBuf>> {
-    let existing: Vec<_> = PROFILE_INIS.iter().map(|f| layout.profile().join(f)).filter(|p| p.is_file()).collect();
+    backup_inis_in(layout, &layout.profile())
+}
+
+/// Copy the INIs of `profile` (a folder under `MO2/profiles`) into `Backups/ini/<timestamp>/`, with
+/// the profile's name after the timestamp for a profile other than the list's.
+pub fn backup_inis_in(layout: &Layout, profile: &Path) -> Result<Option<PathBuf>> {
+    let existing: Vec<_> = PROFILE_INIS.iter().map(|f| profile.join(f)).filter(|p| p.is_file()).collect();
     if existing.is_empty() {
         return Ok(None);
     }
-    let dir = layout.backups().join("ini").join(chrono::Local::now().format("%Y-%m-%d_%H-%M-%S%.3f").to_string());
+    let mut name = chrono::Local::now().format("%Y-%m-%d_%H-%M-%S%.3f").to_string();
+    if profile != layout.profile()
+        && let Some(profile_name) = profile.file_name()
+    {
+        name = format!("{name} {}", profile_name.to_string_lossy());
+    }
+    let dir = layout.backups().join("ini").join(name);
     std::fs::create_dir_all(&dir).at(&dir)?;
     for path in existing {
         let target = dir.join(path.file_name().unwrap_or_default());
@@ -137,16 +149,31 @@ pub fn apply_display(layout: &Layout, display: &DisplaySettings, fallback: (u32,
     let path = profile_ini(layout, "SkyrimPrefs.ini")?;
     let mut doc = IniDocument::load(&path)?;
     let (w, h) = (display.width.unwrap_or(fallback.0), display.height.unwrap_or(fallback.1));
-    doc.set("Display", "iSize W", &w.to_string());
-    doc.set("Display", "iSize H", &h.to_string());
-    let (full, borderless) = match display.mode {
+    set_display(&mut doc, w, h, display.mode);
+    doc.save(&path)
+}
+
+/// Set the resolution and window mode in a `SkyrimPrefs.ini`. Returns true when a value changed.
+pub fn set_display(doc: &mut IniDocument, width: u32, height: u32, mode: WindowMode) -> bool {
+    let (full, borderless) = match mode {
         WindowMode::Fullscreen => ("1", "0"),
         WindowMode::Borderless => ("0", "1"),
         WindowMode::Windowed => ("0", "0"),
     };
-    doc.set("Display", "bFull Screen", full);
-    doc.set("Display", "bBorderless", borderless);
-    doc.save(&path)
+    let values = [
+        ("iSize W", width.to_string()),
+        ("iSize H", height.to_string()),
+        ("bFull Screen", full.to_string()),
+        ("bBorderless", borderless.to_string()),
+    ];
+    let mut changed = false;
+    for (key, value) in values {
+        if doc.get("Display", key) != Some(value.as_str()) {
+            doc.set("Display", key, &value);
+            changed = true;
+        }
+    }
+    changed
 }
 
 fn load_profile_docs(layout: &Layout) -> Result<Vec<(&'static str, IniDocument)>> {

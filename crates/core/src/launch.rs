@@ -11,7 +11,7 @@ use crate::constants::{LAB_PROFILE, MO2_PROFILE, MO2_SKSE_EXECUTABLE};
 use crate::game::GAME_EXE;
 use crate::workspace::Layout;
 use crate::{Error, Result};
-use crate::{lab, mo2, skse, steam};
+use crate::{graphics, hardware, lab, mo2, settings, skse, steam};
 
 /// What runs from this workspace.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -154,6 +154,8 @@ fn play_profile(layout: &Layout, profile: &str) -> Result<()> {
         }
         mo2::select_profile(layout, profile)?;
     }
+    // Resolution, frame rate, upscaler and frame generation, from the player's choices and this PC.
+    graphics::apply(layout, profile, &settings::load(), &hardware::detect())?;
     if !ensure_steam(Duration::from_secs(30)) {
         return Err(Error::Precondition("Steam is not running and could not be started.".into()));
     }

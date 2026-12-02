@@ -9,13 +9,14 @@ use std::sync::atomic::AtomicBool;
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
+use sovngarde_core::constants::{LAB_PROFILE, MO2_PROFILE};
 use sovngarde_core::download::human_bytes;
 use sovngarde_core::events::{LogLevel, PipelineEvent, Reporter, StepContext, StepId};
 use sovngarde_core::manifest::{self, ResolvedFile};
 use sovngarde_core::pipeline::{self, RunOptions};
 use sovngarde_core::settings::{self, Settings};
 use sovngarde_core::workspace::Layout;
-use sovngarde_core::{context, curate, lab, launch, mo2, modlist, nexus, snapshot, status, tweaks};
+use sovngarde_core::{context, curate, graphics, hardware, lab, launch, mo2, modlist, nexus, snapshot, status, tweaks};
 
 #[derive(Parser)]
 #[command(name = "sovngarde", version, about = "Skyrim SE 1.5.97 + Mod Organizer 2 setup, for humans and AI agents")]
@@ -86,6 +87,18 @@ enum Command {
         /// Play the release candidate instead: the curation lab's Curation profile.
         #[arg(long)]
         candidate: bool,
+    },
+    /// Show the graphics settings the game gets (resolution, frame rate, upscaler, frame generation) and
+    /// what this PC offers. Play writes them; --apply writes them now, without starting the game.
+    Graphics {
+        /// Write them now, for the installed list (Default profile).
+        #[arg(long)]
+        apply: bool,
+        /// With --apply: for the release candidate (Curation profile) instead.
+        #[arg(long, requires = "apply")]
+        candidate: bool,
+        #[arg(long)]
+        json: bool,
     },
     /// Show or change settings.
     Config {
@@ -256,7 +269,9 @@ enum IniAction {
 enum ConfigAction {
     Show,
     /// Keys: workspace-root, game-path, steam-login (steam-console | qr | username), steam-username, graphics-preset, display-width,
-    /// display-height, window-mode, allow-adult-content, language
+    /// display-height, window-mode, vsync, fps-limit, upscaler (auto | dlss | fsr | taa | off), upscale-quality (auto |
+    /// native-aa | quality | balanced | performance | ultra-performance), dlss-preset (default | j | k | l | m),
+    /// frame-generation, allow-adult-content, language
     Set {
         key: String,
         value: String,
@@ -313,6 +328,38 @@ fn truncate(s: &str, max: usize) -> String {
 fn print_json(value: &impl serde::Serialize) -> Result<()> {
     println!("{}", serde_json::to_string_pretty(value)?);
     Ok(())
+}
+
+fn print_graphics_plan(plan: &graphics::Plan) {
+    let mode = match plan.mode {
+        settings::WindowMode::Fullscreen => "exclusive fullscreen",
+        settings::WindowMode::Borderless => "borderless",
+        settings::WindowMode::Windowed => "windowed",
+    };
+    let hz = plan.refresh_rate.map(|r| format!(" at {r} Hz")).unwrap_or_default();
+    println!("Output      {}x{}, {mode}{hz}", plan.width, plan.height);
+    println!("VSync       {}", if plan.vsync { "on" } else { "off" });
+    match plan.fps_limit {
+        Some(fps) => println!("FPS cap     {fps}"),
+        None => println!("FPS cap     SSE Display Tweaks' default (240)"),
+    }
+    let method = match plan.method {
+        graphics::Method::Dlss => "DLSS",
+        graphics::Method::Fsr => "FSR",
+        graphics::Method::Taa => "TAA (no upscaling)",
+        graphics::Method::Off => "off",
+    };
+    match plan.quality {
+        Some(q) => println!("Upscaler    {method} {q:?}, renders at {}x{}", plan.render_width, plan.render_height),
+        None => println!("Upscaler    {method}"),
+    }
+    if let Some(preset) = plan.dlss_preset {
+        println!("DLSS preset {preset:?}");
+    }
+    println!("Frame gen   {}", if plan.frame_generation { "on" } else { "off" });
+    for note in &plan.notes {
+        println!("  note: {}", note.message());
+    }
 }
 
 fn load_settings(workspace: &Option<PathBuf>) -> Settings {
@@ -812,6 +859,58 @@ fn main() -> Result<()> {
             } else {
                 launch::play(&layout)?;
                 println!("Launching Skyrim through Mod Organizer 2…");
+            }
+        }
+        Command::Graphics { apply, candidate, json } => {
+            if apply {
+                let profile = if candidate { LAB_PROFILE } else { MO2_PROFILE };
+                let applied = graphics::apply(&layout, profile, &settings, &hardware::detect())?;
+                if json {
+                    return print_json(&applied);
+                }
+                print_graphics_plan(&applied.plan);
+                if applied.closed_mo2 {
+                    println!("Closed Mod Organizer 2 first.");
+                }
+                if applied.written.is_empty() {
+                    println!("{profile}: every file already matched.");
+                } else {
+                    println!("{profile}: wrote");
+                    for file in &applied.written {
+                        println!("  MO2/{file}");
+                    }
+                }
+            } else {
+                let info = graphics::info(&layout, &settings);
+                if json {
+                    return print_json(&info);
+                }
+                match &info.hardware.monitor {
+                    Some(m) => println!(
+                        "Monitor     {}x{} at {} Hz (up to {} Hz)",
+                        m.width, m.height, m.refresh_rate, m.max_refresh_rate
+                    ),
+                    None => println!("Monitor     unknown"),
+                }
+                match &info.hardware.gpu {
+                    Some(g) => {
+                        println!("GPU         {} ({} MB{})", g.name, g.vram_mb, if g.dlss { ", DLSS" } else { "" })
+                    }
+                    None => println!("GPU         unknown"),
+                }
+                println!();
+                print_graphics_plan(&info.plan);
+                println!();
+                for p in &info.profiles {
+                    let has = |yes: bool| if yes { "yes" } else { "no" };
+                    println!(
+                        "{:<10}  Display Tweaks {}, Community Shaders {}, Upscaling {}",
+                        p.profile,
+                        has(p.display_tweaks),
+                        has(p.community_shaders),
+                        has(p.upscaling)
+                    );
+                }
             }
         }
         Command::Config { action } => match action {

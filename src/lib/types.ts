@@ -58,6 +58,89 @@ export interface DisplaySettings {
   width: number | null;
   height: number | null;
   mode: WindowMode;
+  vsync: boolean;
+  /** Frame rate cap; null: automatic (from the refresh rate). */
+  fpsLimit: number | null;
+}
+
+/** Community Shaders upscaling (crates/core/src/settings.rs). */
+export type Upscaler = "auto" | "dlss" | "fsr" | "taa" | "off";
+export type UpscaleQuality = "native-aa" | "quality" | "balanced" | "performance" | "ultra-performance";
+export type DlssPreset = "default" | "j" | "k" | "l" | "m";
+
+export interface UpscalingSettings {
+  upscaler: Upscaler;
+  /** null: automatic (from the output resolution). */
+  quality: UpscaleQuality | null;
+  dlssPreset: DlssPreset;
+  frameGeneration: boolean;
+}
+
+/** What this PC has (crates/core/src/hardware.rs). */
+export interface Monitor {
+  width: number;
+  height: number;
+  refreshRate: number;
+  maxRefreshRate: number;
+}
+
+export type GpuVendor = "nvidia" | "amd" | "intel" | "other";
+
+export interface Gpu {
+  name: string;
+  vendor: GpuVendor;
+  vramMb: number;
+  dlss: boolean;
+}
+
+export interface Hardware {
+  monitor: Monitor | null;
+  gpu: Gpu | null;
+}
+
+/** The upscaler Community Shaders ends up using (crates/core/src/graphics.rs). */
+export type GraphicsMethod = "dlss" | "fsr" | "taa" | "off";
+
+/** Why the plan differs from what the player asked (`graphics::Note`). */
+export type GraphicsNote =
+  | { code: "dlss-unavailable"; gpu: string | null }
+  | { code: "gpu-unknown" }
+  | { code: "frame-gen-fullscreen" }
+  | { code: "frame-gen-refresh"; refresh: number; max: number }
+  | { code: "refresh-unknown" }
+  | { code: "cs-settings-unreadable"; path: string };
+
+/** What Sovngarde writes when it starts the game (`graphics::Plan`). */
+export interface GraphicsPlan {
+  width: number;
+  height: number;
+  refreshRate: number | null;
+  mode: WindowMode;
+  vsync: boolean;
+  fpsLimit: number | null;
+  method: GraphicsMethod;
+  quality: UpscaleQuality | null;
+  renderWidth: number;
+  renderHeight: number;
+  dlssPreset: DlssPreset | null;
+  /** Frame generation can run with this plan. */
+  frameGeneration: boolean;
+  notes: GraphicsNote[];
+}
+
+/** Which graphics mods a profile loads (`graphics::ProfileSupport`). */
+export interface ProfileSupport {
+  profile: string;
+  candidate: boolean;
+  displayTweaks: boolean;
+  communityShaders: boolean;
+  upscaling: boolean;
+}
+
+export interface GraphicsInfo {
+  hardware: Hardware;
+  plan: GraphicsPlan;
+  profiles: ProfileSupport[];
 }
 
 export interface NexusAccount {
@@ -77,6 +160,7 @@ export interface Settings {
   steamUsername: string | null;
   graphicsPreset: GraphicsPreset;
   display: DisplaySettings;
+  upscaling: UpscalingSettings;
   allowAdultContent: boolean;
   language: Language | null;
   nexus: NexusAccount | null;

@@ -8,6 +8,7 @@ import prefsIni from "../../crates/core/data/templates/SkyrimPrefs.ini?raw";
 import tweakCatalog from "../../crates/core/data/ini-tweaks.json";
 import modlistManifest from "../../modlist/manifest.json";
 import { largeBuilds, mockBuilds } from "./mockBuilds";
+import { MOCK_HARDWARE, MOCK_PROFILES, mockGraphicsInfo } from "./mockGraphics";
 import type { Backend } from "./backend";
 import { STAGES, type StageId } from "./journey";
 import reviewScenarios from "./review-scenarios.json";
@@ -128,20 +129,43 @@ export function createMockBackend(): Backend {
     }
   })();
 
-  let settings: Settings = (!scenario && stored) || {
+  const defaults: Settings = {
     workspaceRoot: "C:\\Games\\Sovngarde",
     gamePathOverride: null,
     steamLogin: "steam-console",
     steamUsername: null,
     graphicsPreset: "High",
-    display: { width: null, height: null, mode: "borderless" },
+    display: { width: null, height: null, mode: "borderless", vsync: true, fpsLimit: null },
+    upscaling: { upscaler: "auto", quality: null, dlssPreset: "default", frameGeneration: true },
     allowAdultContent: false,
     language,
     nexus: null,
   };
+  // Settings stored by an older preview get the newer fields' defaults, as serde does.
+  let settings: Settings = !scenario && stored
+    ? {
+        ...defaults,
+        ...stored,
+        display: { ...defaults.display, ...stored.display },
+        upscaling: { ...defaults.upscaling, ...stored.upscaling },
+      }
+    : defaults;
 
   if (language) settings = { ...settings, language };
   if (scenarioId === "skyrim-failed") settings.gamePathOverride = "C:\\Games\\Wrong folder";
+
+  // The PC and the profiles' graphics mods the graphics settings resolve against.
+  const hardware = scenarioId === "options-graphics-amd"
+    ? MOCK_HARDWARE.amd
+    : scenarioId === "options-graphics-unknown"
+      ? MOCK_HARDWARE.unknown
+      : MOCK_HARDWARE.rtx;
+  const graphicsProfiles = () =>
+    scenarioId === "options-graphics-candidate"
+      ? MOCK_PROFILES.candidate
+      : scenarioId?.startsWith("options-graphics") || state.mods.length > 0
+        ? MOCK_PROFILES.list
+        : MOCK_PROFILES.none;
 
   // Steam console route: depots the simulated Steam client "downloads".
   const consoleDepots: ConsoleDepot[] = [
@@ -571,7 +595,12 @@ export function createMockBackend(): Backend {
     }
     if (id === "modlist-nexus-required") settings.nexus = null;
     if (id === "options-nsfw" || id === "options-custom-resolution") settings.allowAdultContent = true;
-    if (id === "options-custom-resolution") settings.display = { width: 1920, height: 1080, mode: "windowed" };
+    if (id === "options-custom-resolution") settings.display = { ...settings.display, width: 1920, height: 1080, mode: "windowed" };
+    if (id === "options-graphics-fullscreen") settings.display = { ...settings.display, mode: "fullscreen" };
+    if (id === "options-graphics-custom") {
+      settings.display = { ...settings.display, vsync: false, fpsLimit: 120 };
+      settings.upscaling = { upscaler: "dlss", quality: "balanced", dlssPreset: "k", frameGeneration: true };
+    }
     if (id.startsWith("depots-qr") || id === "depots-failed") settings.steamLogin = "qr";
     if (id === "depots-console" || id === "depots-user-running") {
       settings.steamLogin = "username";
@@ -712,6 +741,8 @@ export function createMockBackend(): Backend {
       window.open(url, "_blank", "noopener");
     },
     screenResolution: async () => [Math.round(window.screen.width * window.devicePixelRatio), Math.round(window.screen.height * window.devicePixelRatio)],
+    graphicsInfo: async (next) => mockGraphicsInfo(next, hardware, graphicsProfiles()),
+    openDisplaySettings: async () => {},
     bridgeInfo: async () => ({
       executable: "C:\\Users\\you\\AppData\\Local\\Sovngarde\\sovngarde-desktop.exe",
       claudeCommand: 'claude mcp add sovngarde -- "C:\\Users\\you\\AppData\\Local\\Sovngarde\\sovngarde-desktop.exe" mcp',

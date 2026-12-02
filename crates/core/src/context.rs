@@ -75,6 +75,22 @@ pub fn markdown(status: &StatusReport) -> String {
     );
     let _ = writeln!(
         md,
+        "- Frame rate: VSync {}, cap {}",
+        if s.display.vsync { "on" } else { "off" },
+        s.display.fps_limit.map(|f| f.to_string()).unwrap_or_else(|| "auto".into())
+    );
+    let u = &s.upscaling;
+    let _ = writeln!(
+        md,
+        "- Upscaling (Community Shaders): {:?}, quality {}, DLSS preset {:?}, frame generation {}. Sovngarde writes \
+         these each time it starts the game; see get_graphics.",
+        u.upscaler,
+        u.quality.map(|q| format!("{q:?}")).unwrap_or_else(|| "auto".into()),
+        u.dlss_preset,
+        if u.frame_generation { "on" } else { "off" }
+    );
+    let _ = writeln!(
+        md,
         "- Adult (NSFW) mods: **{}**",
         if s.allow_adult_content { "allowed — the player opted in" } else { "not allowed — never suggest them" }
     );

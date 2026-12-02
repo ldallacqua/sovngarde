@@ -162,6 +162,36 @@ profile ready. Writes
 
 ## Play (not a step)
 
+Before it starts anything, Play writes the player's graphics settings into the profile it launches
+(`graphics::apply`):
+
+- `SkyrimPrefs.ini`: resolution and window mode, backed up first.
+- Where the profile has SSE Display Tweaks: `SKSE/Plugins/SSEDisplayTweaks_Custom.ini`, which overrides the
+  mod's INI key by key: window mode, resolution, VSync (and `EnableTearing` to turn it off in borderless) and the
+  frame cap.
+- Where it has Community Shaders with Upscaling: the `Upscaling` section of
+  `SKSE/Plugins/CommunityShaders/SettingsUser.json` (upscaler, quality mode, DLSS preset, frame generation),
+  merged into the file's other settings. A file that isn't valid JSON is left alone, with a note.
+
+Both files live in a generated mod, `Sovngarde Player Settings`, enabled at the bottom of the profile and hidden
+from the Mods view. The installed list and the release candidate share it, so a setting tested in the candidate
+is already there for the release. Community Shaders saves its menu (END in game) to MO2's Overwrite; Play moves
+that `SettingsUser.json` into the mod before merging, so in-game edits are kept. Only changed files are written.
+MO2 caches the mod folders, so when something changes while MO2 runs, Play closes MO2 first.
+
+`graphics::plan` resolves the automatic values against this PC (`hardware::detect`: the primary monitor's mode
+and the main GPU through DXGI):
+
+- Upscaler: DLSS on an NVIDIA RTX card, FSR on any other card.
+- Quality: Performance at 2160 lines or more, Quality below. The mod has no "Ultra Quality".
+- Frame cap: the refresh rate with VSync, 3 below it without.
+- Frame generation (AMD FSR 3) is on by default. Community Shaders runs it only borderless or windowed at
+  120 Hz or more; the plan's notes say why it won't run (exclusive fullscreen, a slower monitor, or a faster
+  monitor that Windows runs at 60 Hz).
+
+`sovngarde graphics` prints the plan, `sovngarde graphics --apply [--candidate]` writes it without starting the
+game, and the MCP tool `get_graphics` returns it.
+
 `launch::play` makes sure Steam runs, then starts MO2 with `moshortcut://:SKSE`: MO2 runs its SKSE executable,
 Root Builder deploys the root files, and the loader starts the game. "Open MO2" starts MO2 alone.
 

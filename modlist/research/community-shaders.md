@@ -148,12 +148,16 @@ Mesh Fixes and Display Tweaks.
   the tip on Tree Wind's page. It is not in the list yet: the manifest needs an INI tweak for it.
 - **Engine Fixes:** the shipped `EngineFixes.toml`, unchanged. Its memory manager is on, so the preloader matters.
 - **Display Tweaks:** the shipped INI, unchanged: VSync on, a 240 fps limit, and the display mode from
-  `SkyrimPrefs.ini` (borderless, 3840×2160 on the owner's PC). Phase 2 writes `SSEDisplayTweaks_Custom.ini` from
-  Sovngarde.
+  `SkyrimPrefs.ini` (borderless, 3840×2160 on the owner's PC). Sovngarde now writes `SSEDisplayTweaks_Custom.ini`
+  at every Play (see below).
 - **Everything else** keeps its defaults until the owner tests in game. Tree Wind is off until turned on in the
   menu (Landscape & Textures > Tree Wind) [R].
 
-## For the graphics settings (phase 2)
+## Graphics settings (written by Sovngarde)
+
+Sovngarde writes the player's upscaling and frame rate settings at every Play, into a generated mod both
+profiles share (`crates/core/src/graphics.rs`; [PIPELINE.md](../../docs/PIPELINE.md), "Play"). The facts it
+relies on:
 
 - **Upscaling 1.4.0** keeps its settings under "Upscaling" in `SKSE/Plugins/CommunityShaders/SettingsUser.json`
   [R]:

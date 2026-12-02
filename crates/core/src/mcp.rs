@@ -21,7 +21,7 @@ use crate::pipeline::{self, RunOptions};
 use crate::settings;
 use crate::workspace::Layout;
 use crate::{Error, Result};
-use crate::{context, curate, lab, launch, manifest, mo2, snapshot, status, tweaks};
+use crate::{context, curate, graphics, lab, launch, manifest, mo2, snapshot, status, tweaks};
 
 const SUPPORTED_PROTOCOLS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
@@ -30,7 +30,9 @@ instance. Start with get_status (or get_ai_context for a readable briefing). The
 change the game through MO2 mods and the profile INIs (Skyrim.ini, SkyrimPrefs.ini, SkyrimCustom.ini). Files that \
 belong next to SkyrimSE.exe go in a mod's Root/ folder, which the Root Builder plugin deploys while the game runs. Prefer the \
 curated tweaks (list_tweaks / set_tweaks) over raw INI edits. Every INI write is backed up automatically. Respect the \
-player's preferences in settings (allowAdultContent, graphicsPreset, display). The 'downgrade' step needs the USER: by \
+player's preferences in settings (allowAdultContent, graphicsPreset, display, upscaling). Sovngarde writes the graphics \
+settings (resolution, VSync, frame rate cap, upscaler, frame generation) each time it starts the game: read them with \
+get_graphics, change them with update_setting, never by editing the files it writes. The 'downgrade' step needs the USER: by \
 default they paste three download_depot commands into the Steam console (no sign-in; the commands are in the step \
 log), or they sign in to Steam for DepotDownloader. Prefer asking them to run it from the Sovngarde desktop app, \
 which shows the commands or the QR code. The 'modlist' step downloads the curated mod list from Nexus Mods and needs the user's Nexus Premium account connected in the desktop app. Never ask the user for passwords or API keys. \
@@ -167,13 +169,28 @@ fn tool_definitions() -> Vec<Value> {
         tool(
             "update_setting",
             "Change a Sovngarde setting. Values are strings. graphics-preset: Low|Medium|High|Ultra; window-mode: \
-             fullscreen|borderless|windowed; display-width/height: pixels or 'auto'; booleans: true|false; language: \
-             en-US|pt-BR|auto. Run the 'ini' step afterwards to apply preset/display changes.",
+             fullscreen|borderless|windowed; display-width/height: pixels or 'auto'; fps-limit: 30-500 or 'auto'; \
+             upscaler: auto|dlss|fsr|taa|off; upscale-quality: auto|native-aa|quality|balanced|performance|\
+             ultra-performance; dlss-preset: default|j|k|l|m; booleans (vsync, frame-generation, \
+             allow-adult-content): true|false; language: en-US|pt-BR|auto. Resolution, window mode, VSync, the frame \
+             rate cap and the upscaling keys apply the next time Sovngarde starts the game (get_graphics shows the \
+             result); run the 'ini' step to apply a preset change.",
             json!({
                 "key": { "type": "string", "enum": settings::KEYS },
                 "value": { "type": "string" }
             }),
             &["key", "value"],
+        ),
+        tool(
+            "get_graphics",
+            "The graphics settings the game gets: this PC's monitor and graphics card, the plan (resolution, window \
+             mode, VSync, frame rate cap, upscaler, quality mode, render resolution, DLSS preset, frame generation) \
+             with notes where it differs from the player's choices, and which profiles have SSE Display Tweaks, \
+             Community Shaders and its Upscaling. Sovngarde writes them (SkyrimPrefs.ini, SSEDisplayTweaks_Custom.ini \
+             and Community Shaders' Upscaling keys, in the 'Sovngarde Player Settings' mod) each time it starts the \
+             game. Change them with update_setting, never by editing those files.",
+            json!({}),
+            &[],
         ),
         tool(
             "run_setup_steps",
@@ -349,6 +366,7 @@ fn run_tool(workspace: &Option<PathBuf>, name: &str, args: &Value) -> Result<Val
             settings::save(&s)?;
             serde_json::to_value(s)?
         }
+        "get_graphics" => serde_json::to_value(graphics::info(&layout, &settings))?,
         "run_setup_steps" => {
             let steps = list_arg(args, "steps")
                 .iter()

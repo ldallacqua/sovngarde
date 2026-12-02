@@ -215,6 +215,42 @@
     "goal": "Recover from a preferences write error."
   },
   {
+    "id": "options-graphics",
+    "stage": "options",
+    "scroll": "[data-review=graphics]",
+    "goal": "Check the upscaling and frame rate settings Sovngarde picked for an RTX card on a 4K 144 Hz monitor."
+  },
+  {
+    "id": "options-graphics-amd",
+    "stage": "options",
+    "scroll": "[data-review=graphics]",
+    "goal": "Understand why frame generation won't run on a 165 Hz monitor that Windows runs at 60 Hz, with an AMD card."
+  },
+  {
+    "id": "options-graphics-fullscreen",
+    "stage": "options",
+    "scroll": "[data-review=graphics]",
+    "goal": "Get frame generation running after picking exclusive fullscreen."
+  },
+  {
+    "id": "options-graphics-custom",
+    "stage": "options",
+    "scroll": "[data-review=graphics]",
+    "goal": "Pick DLSS Balanced with preset K, VSync off and a custom frame cap."
+  },
+  {
+    "id": "options-graphics-unknown",
+    "stage": "options",
+    "scroll": "[data-review=graphics]",
+    "goal": "Set up upscaling when Sovngarde couldn't read the graphics card or the monitor."
+  },
+  {
+    "id": "options-graphics-candidate",
+    "stage": "options",
+    "scroll": "[data-review=graphics]",
+    "goal": "See which build the upscaling settings reach when only the release candidate has Community Shaders."
+  },
+  {
     "id": "nexus-waiting",
     "stage": "nexus",
     "goal": "Find and enter a Nexus API key."

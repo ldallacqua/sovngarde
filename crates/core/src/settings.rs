@@ -28,6 +28,9 @@ pub struct Settings {
     /// Graphics preset used as the base for `SkyrimPrefs.ini`.
     pub graphics_preset: GraphicsPreset,
     pub display: DisplaySettings,
+    /// Community Shaders' Upscaling: method, quality and frame generation. Written each time
+    /// Sovngarde starts the game (see `graphics.rs`).
+    pub upscaling: UpscalingSettings,
     /// The NSFW switch: whether the mod list installs adult mods (for example CBBE
     /// instead of CBBE NeverNude). The AI follows it too. Off by default. Not wired
     /// into the installer yet; the starter list has no adult variants.
@@ -48,6 +51,7 @@ impl Default for Settings {
             steam_username: None,
             graphics_preset: GraphicsPreset::High,
             display: DisplaySettings::default(),
+            upscaling: UpscalingSettings::default(),
             allow_adult_content: false,
             language: None,
             nexus: None,
@@ -98,13 +102,81 @@ pub enum WindowMode {
     Windowed,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct DisplaySettings {
-    /// `None` = use the primary monitor's resolution (detected by the frontend).
+    /// `None` = the primary monitor's resolution.
     pub width: Option<u32>,
     pub height: Option<u32>,
     pub mode: WindowMode,
+    /// Wait for the monitor's refresh, so the picture never tears.
+    pub vsync: bool,
+    /// Frames per second cap. `None` = automatic: the monitor's refresh rate (3 below it
+    /// without VSync, which keeps variable refresh rate monitors in range).
+    pub fps_limit: Option<u32>,
+}
+
+impl Default for DisplaySettings {
+    fn default() -> Self {
+        Self { width: None, height: None, mode: WindowMode::default(), vsync: true, fps_limit: None }
+    }
+}
+
+/// The upscaler Community Shaders' Upscaling uses.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum Upscaler {
+    /// DLSS on an NVIDIA RTX card, FSR on any other.
+    #[default]
+    Auto,
+    Dlss,
+    Fsr,
+    /// Temporal anti-aliasing at the full resolution: no upscaling.
+    Taa,
+    /// No upscaling and no anti-aliasing.
+    Off,
+}
+
+/// How far below the output resolution DLSS or FSR renders. Community Shaders has no
+/// "Ultra Quality" mode.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum UpscaleQuality {
+    /// The full resolution, anti-aliased (DLAA with DLSS).
+    NativeAa,
+    Quality,
+    Balanced,
+    Performance,
+    UltraPerformance,
+}
+
+/// The DLSS model preset. `Default` lets DLSS pick the one NVIDIA recommends for the quality mode.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum DlssPreset {
+    #[default]
+    Default,
+    J,
+    K,
+    L,
+    M,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct UpscalingSettings {
+    pub upscaler: Upscaler,
+    /// `None` = automatic: Performance from 4K up, Quality below.
+    pub quality: Option<UpscaleQuality>,
+    pub dlss_preset: DlssPreset,
+    /// AMD FSR 3 frame generation. It only runs in borderless or windowed mode, at 120 Hz or more.
+    pub frame_generation: bool,
+}
+
+impl Default for UpscalingSettings {
+    fn default() -> Self {
+        Self { upscaler: Upscaler::Auto, quality: None, dlss_preset: DlssPreset::Default, frame_generation: true }
+    }
 }
 
 pub fn default_workspace_root() -> PathBuf {
@@ -147,7 +219,7 @@ pub fn save(settings: &Settings) -> Result<()> {
 }
 
 /// Keys accepted by [`apply_key`] (CLI `config set`, MCP `update_setting`).
-pub const KEYS: [&str; 10] = [
+pub const KEYS: [&str; 16] = [
     "workspace-root",
     "game-path",
     "steam-login",
@@ -156,6 +228,12 @@ pub const KEYS: [&str; 10] = [
     "display-width",
     "display-height",
     "window-mode",
+    "vsync",
+    "fps-limit",
+    "upscaler",
+    "upscale-quality",
+    "dlss-preset",
+    "frame-generation",
     "allow-adult-content",
     "language",
 ];
@@ -213,6 +291,55 @@ pub fn apply_key(settings: &mut Settings, key: &str, value: &str) -> Result<()> 
                 _ => return Err(Error::Other("window-mode expects fullscreen, borderless or windowed".into())),
             }
         }
+        "vsync" => settings.display.vsync = boolean(value)?,
+        "fps-limit" => {
+            settings.display.fps_limit = match optional(value) {
+                None => None,
+                Some(v) => Some(
+                    v.parse::<u32>()
+                        .ok()
+                        .filter(|n| (30..=500).contains(n))
+                        .ok_or_else(|| Error::Other("fps-limit expects 30 to 500 or 'auto'".into()))?,
+                ),
+            }
+        }
+        "upscaler" => {
+            settings.upscaling.upscaler = match value.to_ascii_lowercase().as_str() {
+                "auto" => Upscaler::Auto,
+                "dlss" => Upscaler::Dlss,
+                "fsr" => Upscaler::Fsr,
+                "taa" => Upscaler::Taa,
+                "off" | "none" => Upscaler::Off,
+                _ => return Err(Error::Other("upscaler expects auto, dlss, fsr, taa or off".into())),
+            }
+        }
+        "upscale-quality" => {
+            settings.upscaling.quality = match value.to_ascii_lowercase().as_str() {
+                "auto" | "" => None,
+                "native-aa" => Some(UpscaleQuality::NativeAa),
+                "quality" => Some(UpscaleQuality::Quality),
+                "balanced" => Some(UpscaleQuality::Balanced),
+                "performance" => Some(UpscaleQuality::Performance),
+                "ultra-performance" => Some(UpscaleQuality::UltraPerformance),
+                _ => {
+                    return Err(Error::Other(
+                        "upscale-quality expects auto, native-aa, quality, balanced, performance or ultra-performance"
+                            .into(),
+                    ));
+                }
+            }
+        }
+        "dlss-preset" => {
+            settings.upscaling.dlss_preset = match value.to_ascii_lowercase().as_str() {
+                "default" | "auto" | "" => DlssPreset::Default,
+                "j" => DlssPreset::J,
+                "k" => DlssPreset::K,
+                "l" => DlssPreset::L,
+                "m" => DlssPreset::M,
+                _ => return Err(Error::Other("dlss-preset expects default, j, k, l or m".into())),
+            }
+        }
+        "frame-generation" => settings.upscaling.frame_generation = boolean(value)?,
         "allow-adult-content" => settings.allow_adult_content = boolean(value)?,
         "language" => {
             settings.language = match optional(value) {
@@ -232,6 +359,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn older_settings_files_get_the_new_defaults() {
+        let s: Settings =
+            serde_json::from_str(r#"{"display":{"width":null,"height":null,"mode":"fullscreen"}}"#).unwrap();
+        assert_eq!(s.display.mode, WindowMode::Fullscreen);
+        assert!(s.display.vsync && s.display.fps_limit.is_none());
+        assert_eq!(s.upscaling, UpscalingSettings::default());
+        assert!(s.upscaling.frame_generation);
+    }
+
+    #[test]
     fn apply_key_parses_values() {
         let mut s = Settings::default();
         apply_key(&mut s, "graphics-preset", "ultra").unwrap();
@@ -247,6 +384,22 @@ mod tests {
         assert!(s.allow_adult_content);
         assert_eq!(s.language.as_deref(), Some("pt-BR"));
         assert!(apply_key(&mut s, "display-width", "12").is_err());
+        apply_key(&mut s, "upscaler", "FSR").unwrap();
+        apply_key(&mut s, "upscale-quality", "ultra-performance").unwrap();
+        apply_key(&mut s, "dlss-preset", "k").unwrap();
+        apply_key(&mut s, "frame-generation", "off").unwrap();
+        apply_key(&mut s, "vsync", "false").unwrap();
+        apply_key(&mut s, "fps-limit", "141").unwrap();
+        assert_eq!(s.upscaling.upscaler, Upscaler::Fsr);
+        assert_eq!(s.upscaling.quality, Some(UpscaleQuality::UltraPerformance));
+        assert_eq!(s.upscaling.dlss_preset, DlssPreset::K);
+        assert!(!s.upscaling.frame_generation && !s.display.vsync);
+        assert_eq!(s.display.fps_limit, Some(141));
+        apply_key(&mut s, "upscale-quality", "auto").unwrap();
+        apply_key(&mut s, "fps-limit", "auto").unwrap();
+        assert_eq!((s.upscaling.quality, s.display.fps_limit), (None, None));
+        assert!(apply_key(&mut s, "upscale-quality", "ultra-quality").is_err());
+        assert!(apply_key(&mut s, "fps-limit", "5").is_err());
         assert!(apply_key(&mut s, "nope", "1").is_err());
     }
 }
