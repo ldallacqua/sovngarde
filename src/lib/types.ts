@@ -214,6 +214,8 @@ export interface TweakState {
 export interface Builds {
   /** There is a release candidate. */
   candidate: boolean;
+  /** The sections (MO2 separators), highest priority first. Empty when no profile has one. */
+  sections: BuildSection[];
   /** MO2 mods, highest priority first (the release candidate's order when there is one). */
   mods: BuildMod[];
   /** DLCs and Creation Club content MO2 lists without managing it. */
@@ -224,10 +226,21 @@ export interface Builds {
   anniversaryPlugins: number;
 }
 
+export interface BuildSection {
+  /** The name MO2 shows for the separator. */
+  name: string;
+  /** One line on what it holds, from the list's manifest. */
+  blurb: string | null;
+  inList: boolean;
+  inCandidate: boolean;
+}
+
 export interface BuildMod {
   name: string;
   version: string | null;
   modId: number | null;
+  /** The section it sits in; null: above every separator. */
+  section: string | null;
   inList: boolean;
   inCandidate: boolean;
   /** A trial mod of the curation lab. */
@@ -236,6 +249,8 @@ export interface BuildMod {
 
 export interface BuildPlugin {
   name: string;
+  /** The mod folder it comes from; null: the game's own. */
+  provider: string | null;
   inList: boolean;
   inCandidate: boolean;
   trial: boolean;

@@ -1,14 +1,19 @@
 //! What each build loads: the installed list (MO2's `Default` profile) and, for curators, the
 //! release candidate (the curation lab's `Curation` profile). The app's Mods view shows both
 //! side by side, so the owner sees what a test adds without opening MO2.
+//!
+//! Mods are grouped by MO2 separator, the list's sections (`[[section]]` in `modlist.toml`). A
+//! separator heads the mods above it in `modlist.txt` (highest priority first), up to the next one.
 
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use serde::Serialize;
 
 use crate::ini::IniDocument;
+use crate::mo2::ModEntry;
 use crate::workspace::Layout;
-use crate::{lab, mo2, modlist};
+use crate::{lab, manifest, mo2, modlist};
 
 /// Both builds, merged.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -16,6 +21,8 @@ use crate::{lab, mo2, modlist};
 pub struct Builds {
     /// There's a release candidate (a `Curation` profile).
     pub candidate: bool,
+    /// The sections (MO2 separators), highest priority first. Empty when no profile has one.
+    pub sections: Vec<BuildSection>,
     /// MO2 mods, highest priority first: in the release candidate's order when there is one.
     pub mods: Vec<BuildMod>,
     /// Game content MO2 lists without managing it (DLCs, Creation Club).
@@ -29,6 +36,19 @@ pub struct Builds {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct BuildSection {
+    /// The name MO2 shows (the separator's folder name without `_separator`).
+    pub name: String,
+    /// The section's one-line description in the bundled manifest.
+    pub blurb: Option<String>,
+    /// The installed list has this separator.
+    pub in_list: bool,
+    /// The release candidate has this separator.
+    pub in_candidate: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct BuildMod {
     /// The MO2 folder name.
     pub name: String,
@@ -36,6 +56,8 @@ pub struct BuildMod {
     pub version: Option<String>,
     /// The Nexus mod id in the mod's `meta.ini`.
     pub mod_id: Option<u64>,
+    /// The section it sits in (in the release candidate when there is one). `None`: above every separator.
+    pub section: Option<String>,
     /// Enabled in the installed list.
     pub in_list: bool,
     /// Enabled in the release candidate.
@@ -48,6 +70,8 @@ pub struct BuildMod {
 #[serde(rename_all = "camelCase")]
 pub struct BuildPlugin {
     pub name: String,
+    /// The mod folder the plugin comes from (the winning one when several have it). `None`: the game's own.
+    pub provider: Option<String>,
     /// Active in the installed list.
     pub in_list: bool,
     /// Active in the release candidate.
@@ -65,31 +89,71 @@ pub fn overview(layout: &Layout) -> Builds {
 
     let list_mods = mo2::read_modlist_in(&list);
     let lab_mods = if candidate { mo2::read_modlist_in(&lab_profile) } else { vec![] };
-    let enabled = |mods: &[mo2::ModEntry], name: &str| mods.iter().any(|m| m.enabled && m.name == name);
-    let mut order: Vec<mo2::ModEntry> = mo2::read_modlist_in(shown);
+    let shown_mods = mo2::read_modlist_in(shown);
+    let enabled = |mods: &[ModEntry], name: &str| mods.iter().any(|m| m.enabled && m.name == name);
+
     // A mod only the other build has (one the candidate turns off is still in its modlist.txt).
-    for m in &list_mods {
+    let mut order: Vec<&ModEntry> = shown_mods.iter().filter(|m| !m.separator).collect();
+    for m in list_mods.iter().filter(|m| !m.separator) {
         if !order.iter().any(|o| o.name == m.name) {
-            order.push(m.clone());
+            order.push(m);
         }
     }
     let game_content = order.iter().filter(|m| !m.managed).count();
-    let mods = order
+    let managed: Vec<&ModEntry> = order.into_iter().filter(|m| m.managed).collect();
+
+    let (shown_sections, shown_section_of) = sections(&shown_mods);
+    let (list_sections, list_section_of) = sections(&list_mods);
+    let lab_sections = if candidate { sections(&lab_mods).0 } else { vec![] };
+    let blurbs: Vec<manifest::Section> = manifest::bundled().map(|m| m.sections).unwrap_or_default();
+    let has = |names: &[String], name: &str| names.iter().any(|n| n.eq_ignore_ascii_case(name));
+    let mut section_names = shown_sections.clone();
+    for name in &list_sections {
+        if !has(&section_names, name) {
+            section_names.push(name.clone());
+        }
+    }
+    let sections = section_names
+        .into_iter()
+        .map(|name| BuildSection {
+            blurb: blurbs.iter().find(|s| s.name.eq_ignore_ascii_case(&name)).and_then(|s| s.blurb.clone()),
+            in_list: has(&list_sections, &name),
+            in_candidate: candidate && has(&lab_sections, &name),
+            name,
+        })
+        .collect();
+
+    let trial_mods: HashSet<&str> =
+        managed.iter().filter(|m| lab::is_lab_mod(&layout.mo2_mods().join(&m.name))).map(|m| m.name.as_str()).collect();
+    let mods = managed
         .iter()
-        .filter(|m| m.managed)
         .map(|m| {
-            let dir = layout.mo2_mods().join(&m.name);
-            let (version, mod_id) = meta(&dir);
+            let (version, mod_id) = meta(&layout.mo2_mods().join(&m.name));
+            let key = m.name.to_lowercase();
             BuildMod {
                 name: m.name.clone(),
                 version,
                 mod_id,
+                section: shown_section_of.get(&key).or_else(|| list_section_of.get(&key)).cloned(),
                 in_list: enabled(&list_mods, &m.name),
                 in_candidate: candidate && enabled(&lab_mods, &m.name),
-                trial: lab::is_lab_mod(&dir),
+                trial: trial_mods.contains(m.name.as_str()),
             }
         })
         .collect();
+
+    // Which mod each plugin comes from: the highest-priority mod that has it wins, as in MO2.
+    let mut providers: HashMap<String, String> = HashMap::new();
+    for m in &managed {
+        let Ok(entries) = std::fs::read_dir(layout.mo2_mods().join(&m.name)) else { continue };
+        for entry in entries.flatten() {
+            let file = entry.file_name().to_string_lossy().into_owned();
+            let lower = file.to_lowercase();
+            if [".esp", ".esm", ".esl"].iter().any(|ext| lower.ends_with(ext)) {
+                providers.entry(lower).or_insert_with(|| m.name.clone());
+            }
+        }
+    }
 
     let extras = modlist::creation_club_extras(layout);
     let is_extra = |name: &str| extras.iter().any(|e| e.eq_ignore_ascii_case(name));
@@ -104,25 +168,34 @@ pub fn overview(layout: &Layout) -> Builds {
             plugin_order.push(p.name.clone());
         }
     }
-    let trial_dirs: Vec<_> = order
-        .iter()
-        .filter(|m| m.managed)
-        .map(|m| layout.mo2_mods().join(&m.name))
-        .filter(|dir| lab::is_lab_mod(dir))
-        .collect();
     let anniversary_plugins = plugin_order.iter().filter(|p| is_extra(p)).count();
     let plugins = plugin_order
         .into_iter()
         .filter(|p| !is_extra(p))
-        .map(|name| BuildPlugin {
-            in_list: active(&list_plugins, &name),
-            in_candidate: candidate && active(&lab_plugins, &name),
-            trial: trial_dirs.iter().any(|dir| dir.join(&name).is_file()),
-            name,
+        .map(|name| {
+            let provider = providers.get(&name.to_lowercase()).cloned();
+            BuildPlugin {
+                in_list: active(&list_plugins, &name),
+                in_candidate: candidate && active(&lab_plugins, &name),
+                trial: provider.as_deref().is_some_and(|p| trial_mods.contains(p)),
+                provider,
+                name,
+            }
         })
         .collect();
 
-    Builds { candidate, mods, game_content, plugins, anniversary_plugins }
+    Builds { candidate, sections, mods, game_content, plugins, anniversary_plugins }
+}
+
+/// A profile's separators, highest priority first, and the section of each mod (by lowercase name).
+fn sections(mods: &[ModEntry]) -> (Vec<String>, HashMap<String, String>) {
+    let names = mods.iter().filter_map(|m| m.separator_label().map(String::from)).collect();
+    let section_of = mods
+        .iter()
+        .zip(mo2::section_of_each(mods))
+        .filter_map(|(m, section)| Some((m.name.to_lowercase(), section?)))
+        .collect();
+    (names, section_of)
 }
 
 /// The version and Nexus mod id in a mod folder's `meta.ini`.
@@ -158,9 +231,9 @@ mod tests {
         write(&layout.profile().join("plugins.txt"), "# h\r\n*ccbgssse001-fish.esm\r\n*SkyUI_SE.esp\r\n");
         // No release candidate yet: the list alone.
         let only = overview(&layout);
-        assert!(!only.candidate);
+        assert!(!only.candidate && only.sections.is_empty());
         assert_eq!(only.mods.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["SkyUI", "Old Mod", "Trial"]);
-        assert!(only.mods.iter().all(|m| !m.in_candidate));
+        assert!(only.mods.iter().all(|m| !m.in_candidate && m.section.is_none()));
 
         let lab = lab::profile(&layout);
         write(&lab.join("modlist.txt"), "# h\r\n+Trial\r\n+SkyUI\r\n-Old Mod\r\n*DLC: Dawnguard\r\n");
@@ -176,8 +249,45 @@ mod tests {
         assert_eq!((skyui.mod_id, skyui.in_list, skyui.in_candidate, skyui.trial), (Some(12604), true, true, false));
         let old = &both.mods[2];
         assert_eq!((old.mod_id, old.in_list, old.in_candidate), (None, true, false));
-        let plugins: Vec<_> =
-            both.plugins.iter().map(|p| (p.name.as_str(), p.in_list, p.in_candidate, p.trial)).collect();
-        assert_eq!(plugins, [("SkyUI_SE.esp", true, true, false), ("Trial.esp", false, true, true)]);
+        let plugins: Vec<_> = both
+            .plugins
+            .iter()
+            .map(|p| (p.name.as_str(), p.provider.as_deref(), p.in_list, p.in_candidate, p.trial))
+            .collect();
+        assert_eq!(
+            plugins,
+            [("SkyUI_SE.esp", Some("SkyUI"), true, true, false), ("Trial.esp", Some("Trial"), false, true, true)]
+        );
+    }
+
+    #[test]
+    fn groups_mods_by_separator() {
+        let dir = tempfile::tempdir().unwrap();
+        let layout = Layout::new(dir.path());
+        for name in ["A", "B", "C", "Trial"] {
+            write(&layout.mo2_mods().join(format!("{name}/meta.ini")), "[General]\r\n");
+        }
+        write(&layout.mo2_mods().join("Trial/meta.ini"), "[General]\r\nnotes=Curation trial: file 1\r\n");
+        // Highest priority first: C sits under "Top", A and B under "Base"; Loose is above every separator.
+        write(
+            &layout.profile().join("modlist.txt"),
+            "# h\r\n+C\r\n-Top_separator\r\n+B\r\n+A\r\n-Base_separator\r\n+Loose\r\n",
+        );
+        let list = overview(&layout);
+        let sections: Vec<_> = list.sections.iter().map(|s| (s.name.as_str(), s.in_list, s.in_candidate)).collect();
+        assert_eq!(sections, [("Top", true, false), ("Base", true, false)]);
+        let mods: Vec<_> = list.mods.iter().map(|m| (m.name.as_str(), m.section.as_deref())).collect();
+        assert_eq!(mods, [("C", Some("Top")), ("B", Some("Base")), ("A", Some("Base")), ("Loose", None)]);
+
+        // The release candidate drops a trial mod under a new separator.
+        write(
+            &lab::profile(&layout).join("modlist.txt"),
+            "# h\r\n+Trial\r\n-Lab_separator\r\n+C\r\n-Top_separator\r\n+B\r\n+A\r\n-Base_separator\r\n+Loose\r\n",
+        );
+        let both = overview(&layout);
+        let names: Vec<_> = both.sections.iter().map(|s| (s.name.as_str(), s.in_list, s.in_candidate)).collect();
+        assert_eq!(names, [("Lab", false, true), ("Top", true, true), ("Base", true, true)]);
+        assert_eq!(both.mods[0].section.as_deref(), Some("Lab"));
+        assert!(both.mods[0].trial);
     }
 }

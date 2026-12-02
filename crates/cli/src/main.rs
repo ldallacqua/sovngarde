@@ -774,8 +774,17 @@ fn main() -> Result<()> {
             if json {
                 return print_json(&mods);
             }
-            for m in mods {
-                println!("[{}] {}", if m.enabled { "x" } else { " " }, m.name);
+            let mut last: Option<String> = None;
+            for (m, section) in mods.iter().zip(mo2::section_of_each(&mods)) {
+                if m.separator {
+                    continue;
+                }
+                if section.is_some() && section != last {
+                    println!("{}", section.as_deref().unwrap_or_default());
+                }
+                let indent = if section.is_some() { "  " } else { "" };
+                println!("{indent}[{}] {}", if m.enabled { "x" } else { " " }, m.name);
+                last = section;
             }
         }
         Command::Plugins { json } => {

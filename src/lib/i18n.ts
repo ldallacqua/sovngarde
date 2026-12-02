@@ -450,6 +450,28 @@ const en = {
     anniversary: "Anniversary Creation Club",
     anniversaryHint: "{n} plugins, always active",
     openNexus: "Open {name} on Nexus Mods",
+    viewManifest: "View manifest on GitHub",
+    viewManifestHint: "The curated list this install follows",
+    search: "Search mods and plugins",
+    clearSearch: "Clear the search",
+    filters: "Show",
+    filterAll: "All",
+    filterTrial: "On trial",
+    filterDiff: "Differences",
+    expandAll: "Expand all",
+    collapseAll: "Collapse all",
+    unsorted: "Unsorted",
+    needsSection: "needs a section",
+    sectionNew: "new",
+    sectionRemoved: "not in the RC",
+    sectionTrial: "+{n} on trial",
+    sectionDiff: "{n} differ",
+    sectionDiffOne: "1 differs",
+    matches: "{n} of {total}",
+    noMatch: "Nothing here matches “{q}”.",
+    noMatchFilter: "Nothing here for this filter.",
+    providedBy: "from {mod}",
+    liveMatches: "{mods} mods and {plugins} plugins match.",
   },
   bridge: {
     title: "AI Bridge",
@@ -956,6 +978,28 @@ const pt: Dictionary = {
     anniversary: "Creation Club (Anniversary)",
     anniversaryHint: "{n} plugins, sempre ativos",
     openNexus: "Abrir {name} no Nexus Mods",
+    viewManifest: "Ver manifesto no GitHub",
+    viewManifestHint: "A lista curada que esta instalação segue",
+    search: "Buscar mods e plugins",
+    clearSearch: "Limpar a busca",
+    filters: "Mostrar",
+    filterAll: "Todos",
+    filterTrial: "Em teste",
+    filterDiff: "Diferenças",
+    expandAll: "Expandir tudo",
+    collapseAll: "Recolher tudo",
+    unsorted: "Sem seção",
+    needsSection: "precisa de uma seção",
+    sectionNew: "nova",
+    sectionRemoved: "fora do RC",
+    sectionTrial: "+{n} em teste",
+    sectionDiff: "{n} diferem",
+    sectionDiffOne: "1 difere",
+    matches: "{n} de {total}",
+    noMatch: "Nada aqui corresponde a “{q}”.",
+    noMatchFilter: "Nada aqui com este filtro.",
+    providedBy: "de {mod}",
+    liveMatches: "{mods} mods e {plugins} plugins correspondem.",
   },
   bridge: {
     title: "Ponte IA",
@@ -1036,7 +1080,21 @@ const modDescriptionsPt: Record<string, string> = {
   bees: "Permite que a versão 1.5.97 carregue os plugins do Creation Club da Anniversary Edition no formato mais recente.",
   "bees-scripts": "Scripts Papyrus exigidos pelo conteúdo Anniversary e ausentes na versão 1.5.97. O autor os distribui separadamente do BEES.",
   skyui: "Adapta os menus de inventário, magia e mapa para PC e inclui o menu de configuração usado por muitos mods.",
+  "unofficial-patch": "Corrige milhares de bugs do jogo base e das DLCs. Muitos mods dependem dele, o Live Another Life também.",
+  "alternate-start-lal": "Comece um jogo novo como caçador, hóspede de uma estalagem, náufrago e mais, em vez da carroça de Helgen.",
 };
+
+/** The list's sections (MO2 separators) keep their names; their one-line descriptions are translated here. */
+const sectionBlurbsPt: Record<string, string> = {
+  foundation: "A biblioteca de endereços e os backports da Anniversary em que outros mods se apoiam.",
+  fixes: "Correções de bugs do jogo base e das DLCs.",
+  interface: "Menus, e o menu de configuração que outros mods usam.",
+  gameplay: "Como um jogo começa e se joga.",
+};
+
+export function sectionBlurb(language: Language, name: string, fallback: string | null): string | null {
+  return language === "pt-BR" ? sectionBlurbsPt[name.toLowerCase()] ?? fallback : fallback;
+}
 
 export function modDescription(language: Language, id: string, fallback: string): string {
   return language === "pt-BR" ? modDescriptionsPt[id] ?? fallback : fallback;

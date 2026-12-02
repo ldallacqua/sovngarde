@@ -114,12 +114,22 @@ pub fn markdown(status: &StatusReport) -> String {
     }
 
     let mods = mo2::read_modlist(&layout);
-    let _ = writeln!(md, "\n## Mods ({}, highest priority first)\n", mods.len());
+    let count = mods.iter().filter(|m| !m.separator).count();
+    let _ = writeln!(md, "\n## Mods ({count}, highest priority first, by MO2 separator)\n");
     if mods.is_empty() {
         let _ = writeln!(md, "_No mods installed yet._");
     }
-    for m in &mods {
-        let _ = writeln!(md, "- [{}] {}", if m.enabled { "x" } else { " " }, m.name);
+    let mut last: Option<String> = None;
+    for (m, section) in mods.iter().zip(mo2::section_of_each(&mods)) {
+        if m.separator {
+            continue;
+        }
+        if section.is_some() && section != last {
+            let _ = writeln!(md, "- **{}**", section.as_deref().unwrap_or_default());
+        }
+        let indent = if section.is_some() { "  " } else { "" };
+        let _ = writeln!(md, "{indent}- [{}] {}", if m.enabled { "x" } else { " " }, m.name);
+        last = section;
     }
 
     let plugins = mo2::read_plugins(&layout);

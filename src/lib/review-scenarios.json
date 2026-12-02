@@ -318,13 +318,19 @@
     "id": "mods-list",
     "stage": "ready",
     "view": "mods",
-    "goal": "Player (Mods view): see the installed list's mods and plugins, in MO2 priority and load order."
+    "goal": "Player (Mods view): see the installed list by section (the MO2 separators), in MO2 priority, and its plugins in load order."
   },
   {
     "id": "mods-candidate",
     "stage": "ready",
     "view": "mods",
-    "goal": "Curator (Mods view): see what the release candidate adds to the installed list, without opening MO2."
+    "goal": "Curator (Mods view): see what the release candidate adds to the installed list, section by section, without opening MO2."
+  },
+  {
+    "id": "mods-large",
+    "stage": "ready",
+    "view": "mods",
+    "goal": "Curator (Mods view, a list of about 150 mods in 13 sections): see at once what the release candidate tests, and find any mod, without scrolling through every section."
   },
   {
     "id": "ready-close-playing",

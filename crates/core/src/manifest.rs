@@ -86,12 +86,30 @@ pub struct ListSource {
     pub version: String,
     pub channel: String,
     pub min_app_version: String,
-    /// Mod ids (files in `mods/`), lowest MO2 priority first.
+    /// Mod ids (files in `mods/`), lowest MO2 priority first. A list with sections names its mods in
+    /// `[[section]]` instead, and this is filled from them.
+    #[serde(default)]
     pub mods: Vec<String>,
+    /// `[[section]]`: MO2 separators over runs of mods, lowest priority first.
+    #[serde(default, rename = "section")]
+    pub sections: Vec<Section>,
     /// The list's plugins in load order.
     #[serde(default)]
     pub plugins: Vec<String>,
     pub game: GameTarget,
+}
+
+/// A named run of mods, written to MO2 as a separator (`<name>_separator`) under them, so MO2 and the
+/// app show the same groups. The same shape in `modlist.toml` and in `manifest.json`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Section {
+    pub name: String,
+    /// One line on what the section holds. The app may show it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blurb: Option<String>,
+    /// Mod ids, lowest MO2 priority first.
+    pub mods: Vec<String>,
 }
 
 /// `mods/<id>.toml`.
@@ -117,7 +135,13 @@ pub struct Sources {
 pub fn load_sources(dir: &Path) -> Result<Sources> {
     let list_path = dir.join("modlist.toml");
     let raw = std::fs::read_to_string(&list_path).at(&list_path)?;
-    let list: ListSource = toml::from_str(&raw).map_err(|e| invalid(format!("modlist.toml: {e}")))?;
+    let mut list: ListSource = toml::from_str(&raw).map_err(|e| invalid(format!("modlist.toml: {e}")))?;
+    if !list.sections.is_empty() {
+        if !list.mods.is_empty() {
+            return Err(invalid("modlist.toml: list the mods in `[[section]]` or in `mods`, not both".into()));
+        }
+        list.mods = list.sections.iter().flat_map(|s| s.mods.iter().cloned()).collect();
+    }
 
     let mut mods = Vec::new();
     for id in &list.mods {
@@ -155,6 +179,9 @@ pub struct Manifest {
     pub min_app_version: String,
     /// Lowest MO2 priority first.
     pub mods: Vec<ManifestMod>,
+    /// MO2 separators over runs of `mods`, lowest priority first. Empty: no separators.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sections: Vec<Section>,
     /// The list's plugins in load order (after the base game and Skyrim.ccc).
     pub plugins: Vec<String>,
 }
@@ -261,6 +288,7 @@ pub fn build(
         game: list.game.clone(),
         min_app_version: list.min_app_version.clone(),
         mods,
+        sections: list.sections.clone(),
         plugins: list.plugins.clone(),
     };
     validate(&manifest)?;
@@ -289,6 +317,9 @@ pub fn matches_sources(manifest: &Manifest, sources: &Sources) -> Result<()> {
     }
     if manifest.plugins != list.plugins {
         return stale("plugins");
+    }
+    if manifest.sections != list.sections {
+        return stale("sections");
     }
     if manifest.mods.len() != sources.mods.len() {
         return stale("mods");
@@ -340,6 +371,25 @@ fn validate(manifest: &Manifest) -> Result<()> {
             }
         }
     }
+    if !manifest.sections.is_empty() {
+        let mut section_names = HashSet::new();
+        for section in &manifest.sections {
+            if section.mods.is_empty() || !is_safe_name(&separator_folder(&section.name)) {
+                return Err(invalid(format!(
+                    "section '{}' needs a folder-safe name and at least one mod",
+                    section.name
+                )));
+            }
+            if !section_names.insert(section.name.to_lowercase()) {
+                return Err(invalid(format!("section '{}' appears twice", section.name)));
+            }
+        }
+        let in_sections: Vec<&str> = manifest.sections.iter().flat_map(|s| s.mods.iter().map(String::as_str)).collect();
+        let in_mods: Vec<&str> = manifest.mods.iter().map(|m| m.id.as_str()).collect();
+        if in_sections != in_mods {
+            return Err(invalid("the sections must name every mod once, in the mods' order".into()));
+        }
+    }
     let mut plugins = HashSet::new();
     for p in &manifest.plugins {
         let ext = Path::new(p).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
@@ -352,6 +402,14 @@ fn validate(manifest: &Manifest) -> Result<()> {
     }
     Ok(())
 }
+
+/// MO2's folder for a separator: the name MO2 shows, plus `_separator`.
+pub fn separator_folder(name: &str) -> String {
+    format!("{name}{SEPARATOR_SUFFIX}")
+}
+
+/// What MO2 adds to a separator's name to make its folder name.
+pub const SEPARATOR_SUFFIX: &str = "_separator";
 
 /// A single file or folder name that is valid on Windows and cannot escape its parent.
 pub fn is_safe_name(name: &str) -> bool {
@@ -449,5 +507,77 @@ mod tests {
 
         std::fs::write(dir.path().join("mods/stray.toml"), "").unwrap();
         assert!(load_sources(dir.path()).unwrap_err().to_string().contains("stray"));
+    }
+
+    #[test]
+    fn sections_name_every_mod_in_order() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("mods")).unwrap();
+        for id in ["a", "b"] {
+            std::fs::write(
+                dir.path().join(format!("mods/{id}.toml")),
+                format!(
+                    "name = \"Mod {id}\"
+why = \"Test\"
+[source]
+nexus = {{ mod = 1, file = 2 }}
+"
+                ),
+            )
+            .unwrap();
+        }
+        let head = "name = \"T\"
+version = \"1.0.0\"
+channel = \"beta\"
+min_app_version = \"0.1.0\"
+";
+        let game = "[game]
+id = \"skyrimse\"
+version = \"1.5.97\"
+edition = \"anniversary\"
+";
+        std::fs::write(
+            dir.path().join("modlist.toml"),
+            format!(
+                "{head}[[section]]
+name = \"Base\"
+blurb = \"First\"
+mods = [\"a\"]
+[[section]]
+name = \"Top\"
+mods = [\"b\"]
+{game}"
+            ),
+        )
+        .unwrap();
+        let sources = load_sources(dir.path()).unwrap();
+        assert_eq!(sources.list.mods, ["a", "b"]);
+        let mut resolve = |_: &NexusFile| Ok(ResolvedFile { version: "1".into(), size: 1, category: "MAIN".into() });
+        let (built, _) = build(&sources, None, &mut resolve).unwrap();
+        assert_eq!(built.sections.len(), 2);
+        assert_eq!(built.sections[0].blurb.as_deref(), Some("First"));
+        matches_sources(&built, &sources).unwrap();
+        let reparsed = parse(&to_json(&built).unwrap()).unwrap();
+        assert_eq!(reparsed.sections, built.sections);
+
+        let mut wrong = built.clone();
+        wrong.sections[1].mods.clear();
+        assert!(parse(&to_json(&wrong).unwrap()).is_err());
+        let mut out_of_order = built.clone();
+        out_of_order.sections.swap(0, 1);
+        assert!(parse(&to_json(&out_of_order).unwrap()).is_err());
+
+        std::fs::write(
+            dir.path().join("modlist.toml"),
+            format!(
+                "{head}mods = [\"a\"]
+[[section]]
+name = \"X\"
+mods = [\"b\"]
+{game}"
+            ),
+        )
+        .unwrap();
+        assert!(load_sources(dir.path()).unwrap_err().to_string().contains("not both"));
     }
 }

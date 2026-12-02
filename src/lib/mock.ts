@@ -7,6 +7,7 @@ import skyrimIni from "../../crates/core/data/templates/Skyrim.ini?raw";
 import prefsIni from "../../crates/core/data/templates/SkyrimPrefs.ini?raw";
 import tweakCatalog from "../../crates/core/data/ini-tweaks.json";
 import modlistManifest from "../../modlist/manifest.json";
+import { largeBuilds, mockBuilds } from "./mockBuilds";
 import type { Backend } from "./backend";
 import { STAGES, type StageId } from "./journey";
 import reviewScenarios from "./review-scenarios.json";
@@ -666,35 +667,10 @@ export function createMockBackend(): Backend {
       });
       return state.tweaks;
     },
-    listBuilds: async (): Promise<Builds> => {
-      const hasCandidate = candidate !== null;
-      // MO2 order: the last mod of the manifest wins, so it comes first; SKSE64 sits at the bottom.
-      const listed = modlistManifest.mods
-        .filter((m) => state.mods.includes(m.id))
-        .reverse()
-        .map((m) => ({ name: m.name, version: m.version, modId: m.source.nexus.modId, inList: true, inCandidate: hasCandidate, trial: false }));
-      if (state.skse) listed.push({ name: "SKSE64", version: "2.0.20", modId: 30379, inList: true, inCandidate: hasCandidate, trial: false });
-      const trial = hasCandidate
-        ? [
-            { name: "Static Mesh Improvement Mod - SMIM", version: "2.08", modId: 659, inList: false, inCandidate: true, trial: true },
-            { name: "Immersive Citizens - AI Overhaul SSE", version: "0.4.0", modId: 173, inList: false, inCandidate: true, trial: true },
-          ]
-        : [];
-      const listPlugins = modlistManifest.plugins.filter(() => state.mods.length > 0);
-      return {
-        candidate: hasCandidate,
-        mods: [...trial, ...listed],
-        gameContent: state.mo2 ? 78 : 0,
-        plugins: hasCandidate
-          ? [
-              ...listPlugins.map((name) => ({ name, inList: true, inCandidate: true, trial: false })),
-              { name: "SMIM-SE-Merged-All.esp", inList: false, inCandidate: true, trial: true },
-              { name: "Immersive Citizens - AI Overhaul.esp", inList: false, inCandidate: true, trial: true },
-            ]
-          : listPlugins.map((name) => ({ name, inList: true, inCandidate: false, trial: false })),
-        anniversaryPlugins: state.mo2 ? 17 : 0,
-      };
-    },
+    listBuilds: async (): Promise<Builds> =>
+      scenarioId === "mods-large"
+        ? largeBuilds()
+        : mockBuilds({ installed: state.mods, skse: state.skse, mo2: state.mo2 }, candidate !== null),
     readIni: async (file) => {
       if (!state.profile) throw new Error("Install Mod Organizer 2 first (INIs live in its profile).");
       return file === "SkyrimPrefs.ini" ? prefsIni : file === "Skyrim.ini" ? skyrimIni : "; SkyrimCustom.ini — your overrides go here\r\n";

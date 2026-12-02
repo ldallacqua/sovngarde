@@ -17,6 +17,7 @@ use crate::error::IoContext;
 use crate::events::StepContext;
 use crate::game;
 use crate::ini::IniDocument;
+use crate::manifest::{SEPARATOR_SUFFIX, separator_folder};
 use crate::rootbuilder;
 use crate::skse;
 use crate::workspace::Layout;
@@ -202,7 +203,42 @@ pub struct ModEntry {
     pub priority: usize,
     /// `*` entries in modlist.txt are DLC / foreign content not managed by MO2.
     pub managed: bool,
+    /// An MO2 separator (`<name>_separator`): a heading over the mods above it in modlist.txt.
+    pub separator: bool,
 }
+
+impl ModEntry {
+    /// The name MO2 shows for a separator.
+    pub fn separator_label(&self) -> Option<&str> {
+        self.separator.then(|| &self.name[..self.name.len() - SEPARATOR_SUFFIX.len()])
+    }
+}
+
+/// The section (separator label) of each entry, for entries in modlist.txt order (highest priority
+/// first). A separator heads the mods above it, up to the next one. `None`: above every separator,
+/// a separator itself, or content MO2 doesn't manage.
+pub fn section_of_each(mods: &[ModEntry]) -> Vec<Option<String>> {
+    let mut out = vec![None; mods.len()];
+    let mut current: Option<&str> = None;
+    for (i, m) in mods.iter().enumerate().rev() {
+        if let Some(label) = m.separator_label() {
+            current = Some(label);
+        } else if m.managed {
+            out[i] = current.map(String::from);
+        }
+    }
+    out
+}
+
+/// MO2 marks a separator by its folder name.
+pub fn is_separator(name: &str) -> bool {
+    name.len() > SEPARATOR_SUFFIX.len()
+        && name.is_char_boundary(name.len() - SEPARATOR_SUFFIX.len())
+        && name[name.len() - SEPARATOR_SUFFIX.len()..].eq_ignore_ascii_case(SEPARATOR_SUFFIX)
+}
+
+/// `notes` in the meta.ini of a separator the `modlist` step made.
+const SECTION_NOTE: &str = "Sovngarde section";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -232,7 +268,13 @@ pub fn read_modlist_in(profile: &Path) -> Vec<ModEntry> {
                 "*" => (true, false),
                 _ => return None,
             };
-            Some(ModEntry { name: name.to_string(), enabled, priority: count - i, managed })
+            Some(ModEntry {
+                name: name.to_string(),
+                enabled,
+                priority: count - i,
+                managed,
+                separator: managed && is_separator(name),
+            })
         })
         .collect()
 }
@@ -261,6 +303,55 @@ pub fn enable_mod(layout: &Layout, mod_name: &str) -> Result<()> {
 }
 
 pub fn enable_mod_in(profile: &Path, mod_name: &str) -> Result<()> {
+    place_on_top(profile, mod_name, true)
+}
+
+/// Put the list's section `name` on top of the profile's modlist.txt (above everything so far),
+/// creating its separator folder. The mods enabled after it sit under it in MO2.
+pub fn add_separator(layout: &Layout, name: &str) -> Result<()> {
+    let folder = separator_folder(name);
+    let dir = layout.mo2_mods().join(&folder);
+    let meta = dir.join("meta.ini");
+    if !meta.is_file() {
+        std::fs::create_dir_all(&dir).at(&dir)?;
+        let text = format!(
+            "[General]
+modid=0
+version=
+newestVersion=
+category=
+installationFile=
+notes={SECTION_NOTE}
+"
+        );
+        std::fs::write(&meta, text).at(&meta)?;
+    }
+    // MO2 writes separators as disabled entries.
+    place_on_top(&layout.profile(), &folder, false)
+}
+
+/// Remove the separators the `modlist` step made whose section left the list. Returns how many.
+pub fn remove_stale_separators(layout: &Layout, keep: &[String]) -> Result<usize> {
+    let mods = layout.mo2_mods();
+    let Ok(entries) = std::fs::read_dir(&mods) else { return Ok(0) };
+    let mut removed = 0;
+    for entry in entries.flatten() {
+        let folder = entry.file_name().to_string_lossy().into_owned();
+        if !is_separator(&folder) || keep.iter().any(|k| separator_folder(k).eq_ignore_ascii_case(&folder)) {
+            continue;
+        }
+        let ours = IniDocument::load(&entry.path().join("meta.ini"))
+            .is_ok_and(|ini| ini.get("General", "notes").is_some_and(|n| n.trim() == SECTION_NOTE));
+        if ours {
+            std::fs::remove_dir_all(entry.path()).at(entry.path())?;
+            remove_mod(layout, &folder)?;
+            removed += 1;
+        }
+    }
+    Ok(removed)
+}
+
+fn place_on_top(profile: &Path, mod_name: &str, enabled: bool) -> Result<()> {
     let path = profile.join("modlist.txt");
     let raw = std::fs::read_to_string(&path).unwrap_or_else(|_| format!("{PROFILE_HEADER}\r\n"));
     let mut lines: Vec<String> = raw
@@ -272,7 +363,7 @@ pub fn enable_mod_in(profile: &Path, mod_name: &str) -> Result<()> {
         .map(str::to_string)
         .collect();
     let insert_at = lines.iter().take_while(|l| l.trim_start().starts_with('#')).count();
-    lines.insert(insert_at, format!("+{mod_name}"));
+    lines.insert(insert_at, format!("{}{mod_name}", if enabled { '+' } else { '-' }));
     std::fs::write(&path, lines.join("\r\n") + "\r\n").at(&path)
 }
 
@@ -325,5 +416,29 @@ mod tests {
         let mods = read_modlist(&layout);
         assert_eq!(mods.len(), 1);
         assert!(mods[0].enabled && mods[0].name == "SKSE64");
+    }
+
+    #[test]
+    fn separators_sit_under_their_mods_and_leave_with_their_section() {
+        let dir = tempfile::tempdir().unwrap();
+        let layout = Layout::new(dir.path());
+        std::fs::create_dir_all(layout.profile()).unwrap();
+        add_separator(&layout, "Base").unwrap();
+        enable_mod(&layout, "A").unwrap();
+        add_separator(&layout, "Top").unwrap();
+        enable_mod(&layout, "B").unwrap();
+        let mods = read_modlist(&layout);
+        let lines: Vec<_> = mods.iter().map(|m| (m.name.as_str(), m.enabled, m.separator)).collect();
+        assert_eq!(
+            lines,
+            [("B", true, false), ("Top_separator", false, true), ("A", true, false), ("Base_separator", false, true)]
+        );
+        assert_eq!(mods[1].separator_label(), Some("Top"));
+        // A separator someone else made is left alone.
+        std::fs::create_dir_all(layout.mo2_mods().join("Mine_separator")).unwrap();
+        assert_eq!(remove_stale_separators(&layout, &["Base".into()]).unwrap(), 1);
+        assert!(!layout.mo2_mods().join("Top_separator").exists());
+        assert!(layout.mo2_mods().join("Mine_separator").exists() && layout.mo2_mods().join("Base_separator").exists());
+        assert!(!read_modlist(&layout).iter().any(|m| m.name == "Top_separator"));
     }
 }

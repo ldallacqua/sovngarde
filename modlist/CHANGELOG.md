@@ -4,6 +4,17 @@ Each version says whether it's safe for an existing save. Changes are marked **A
 **Removed**, **Fixed** or **Changed** (settings), with the review's results under each one. How to write an entry:
 "Write the changelog" in [../docs/curation/MANIFEST.md](../docs/curation/MANIFEST.md).
 
+## 0.2.1 (2026-12-02): safe for existing saves
+
+The list's mods in four sections, shown as MO2 separators. No mod, file or plugin changes.
+
+- **Changed:** `modlist.toml` groups the mods in sections: Foundation (Address Library, BEES, BEES Papyrus
+  Scripts), Fixes (USSEP), Interface (SkyUI) and Gameplay (Live Another Life). The `modlist` step writes a
+  separator under each section's mods; SKSE64 sits in Foundation. Same priority order as 0.2.0.
+- **Load order:** unchanged.
+- **Verified:** the `modlist` step added the four separators to `Default` on the real install without downloads.
+  MO2 shows them, the mods keep their order, and `plugins.txt` is unchanged.
+
 ## 0.2.0 (2026-12-02): new game required
 
 A new start for every character, and the base bug-fix patch it needs.

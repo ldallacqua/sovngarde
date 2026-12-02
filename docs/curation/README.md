@@ -120,7 +120,10 @@ Curation happens in a test profile. Never in the player's profile.
   CLI: `sovngarde play --candidate`; MCP: `launch_game` with `candidate: true`.
 - **The Mods view compares the builds.** While a `Curation` profile exists, the app's Mods view lists the mods and
   plugins of both profiles, with a List and an RC mark on each row and the trial mods highlighted. The owner checks
-  what a test adds there, without opening MO2.
+  what a test adds there, without opening MO2. Its header links to `manifest.json` on GitHub.
+- **Put a trial mod in its section.** The lab profile has the list's separators. Drop the trial mod under the
+  separator of the section it will join (a new separator for a new section), so the Mods view groups it there. A mod
+  above every separator shows under "Unsorted", flagged "needs a section".
 
 ## Tools
 

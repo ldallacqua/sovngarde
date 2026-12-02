@@ -17,6 +17,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::archive;
+use crate::constants::SKSE_MOD;
 use crate::download;
 use crate::error::IoContext;
 use crate::events::StepContext;
@@ -238,10 +239,7 @@ pub fn install(ctx: &StepContext, layout: &Layout, manifest: &Manifest, api_key:
         report.installed += 1;
     }
 
-    // Lowest priority first: enable_mod puts each mod on top, so the last one wins conflicts.
-    for m in &manifest.mods {
-        mo2::enable_mod(layout, &m.name)?;
-    }
+    order_mods(layout, manifest)?;
     write_load_order(layout, &manifest.plugins)?;
     for plugin in &manifest.plugins {
         if !manifest.mods.iter().any(|m| layout.mo2_mods().join(&m.name).join(plugin).is_file()) {
@@ -257,6 +255,32 @@ pub fn install(ctx: &StepContext, layout: &Layout, manifest: &Manifest, api_key:
     lock.installed_at = Utc::now();
     save_lock(layout, &lock)?;
     Ok(report)
+}
+
+/// Lowest priority first: each mod goes on top, so the last one wins conflicts. With sections, each
+/// section's separator goes in first, so it sits under its mods in MO2. SKSE64 (the `skse` step's mod)
+/// joins the first section, so no mod is left outside a section.
+fn order_mods(layout: &Layout, manifest: &Manifest) -> Result<()> {
+    if manifest.sections.is_empty() {
+        for m in &manifest.mods {
+            mo2::enable_mod(layout, &m.name)?;
+        }
+    } else {
+        let name_of = |id: &str| manifest.mods.iter().find(|m| m.id == id).map(|m| m.name.as_str());
+        let skse = mo2::read_modlist(layout).iter().any(|m| m.managed && m.name == SKSE_MOD);
+        for (i, section) in manifest.sections.iter().enumerate() {
+            mo2::add_separator(layout, &section.name)?;
+            if i == 0 && skse {
+                mo2::enable_mod(layout, SKSE_MOD)?;
+            }
+            for name in section.mods.iter().filter_map(|id| name_of(id)) {
+                mo2::enable_mod(layout, name)?;
+            }
+        }
+    }
+    let keep: Vec<String> = manifest.sections.iter().map(|s| s.name.clone()).collect();
+    mo2::remove_stale_separators(layout, &keep)?;
+    Ok(())
 }
 
 fn install_mod(

@@ -31,7 +31,7 @@ command and JSON for the installed executable.
 | `read_ini` | Full text of `Skyrim.ini`, `SkyrimPrefs.ini` or `SkyrimCustom.ini` in the MO2 profile. |
 | `get_ini_value` | One value from a profile INI. |
 | `set_ini_value` | Set (or remove, with `null`) a raw value. Backed up first. |
-| `list_mods` | MO2 mods, highest priority first. |
+| `list_mods` | MO2 mods, highest priority first. Entries with `separator: true` are the list's sections (MO2 separators), each just below its mods. |
 | `list_plugins` | Plugins in load order. |
 | `verify_stock` | Hash-check the Stock Game against the sealed manifest. |
 | `update_setting` | Change a setting (preset, display, adult preference, …). |

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "name": "Sovngarde Starter",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "channel": "beta",
   "game": {
     "id": "skyrimse",
@@ -105,6 +105,38 @@
       },
       "version": "4.1.4",
       "size": 5134346
+    }
+  ],
+  "sections": [
+    {
+      "name": "Foundation",
+      "blurb": "The address library and the Anniversary backports that other mods build on.",
+      "mods": [
+        "address-library",
+        "bees",
+        "bees-scripts"
+      ]
+    },
+    {
+      "name": "Fixes",
+      "blurb": "Bug fixes for the base game and its DLCs.",
+      "mods": [
+        "unofficial-patch"
+      ]
+    },
+    {
+      "name": "Interface",
+      "blurb": "Menus, and the Mod Configuration Menu other mods use.",
+      "mods": [
+        "skyui"
+      ]
+    },
+    {
+      "name": "Gameplay",
+      "blurb": "How a game starts and plays.",
+      "mods": [
+        "alternate-start-lal"
+      ]
     }
   ],
   "plugins": [

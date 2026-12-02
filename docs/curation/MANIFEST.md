@@ -39,7 +39,12 @@ kind = "plain"
 
 ## 2. Place it in `modlist.toml`
 
-- **`mods = [...]`:** add the id at the position it had in the lab. The order is MO2 priority, lowest first.
+- **`[[section]]`:** add the id to the `mods` of the section it had in the lab, at the position it had there. The
+  sections in file order, then each section's mods, give the MO2 priority, lowest first.
+- **A new section:** add a `[[section]]` block where it belongs in the order, with a `name` (MO2 shows it as a
+  separator, so keep it short and folder-safe) and a one-line `blurb`. Add the blurb's Portuguese to
+  `sectionBlurbsPt` in `src/lib/i18n.ts`.
+- A list without sections may use a flat `mods = [...]` instead, but not both.
 - **`plugins = [...]`:** add its plugins at their LOOT-sorted position from the lab.
 - **Requirements:** each one is in the list too, before it in the order when that matters.
 
@@ -134,7 +139,6 @@ will find them.
 | Need | Planned feature | Meanwhile |
 |---|---|---|
 | FOMOD choices | `install` kind `fomod` with `[[install.choices]]` | Curate in the lab and record the choices, but the mod can't ship. |
-| MO2 separators | Sections in `modlist.toml` | Comments in `mods = [...]`. |
 | Hiding some of a mod's files | `install` kind `paths` | Priority, or don't ship the mod. |
 | Our own files: patches, INIs, MCM settings | `files[]`, from `modlist/files/` | TOML comments and the changelog. They can't ship yet. |
 | Game INI settings a mod needs | `ini` | A tweak in `crates/core/data/ini-tweaks.json`, if it suits every player. |

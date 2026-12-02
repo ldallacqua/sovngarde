@@ -117,7 +117,7 @@ modpacks), which works well at this scale.
 **In the modlist repo (what people edit and review):**
 
 ```
-modlist.toml          list name, version, channel, game, minAppVersion, mod order (= MO2 priority), load order
+modlist.toml          list name, version, channel, game, minAppVersion, sections and mod order (= MO2 priority), load order
 mods/<slug>.toml      one file per mod: source, install method, FOMOD choices, why it is in the list
 files/                files we author (INIs, configs, our own patches), installed as-is
 ```
@@ -139,9 +139,29 @@ group = "Resolution"
 select = ["2K"]
 ```
 
-A mod's MO2 priority is its position in `modlist.toml`'s `mods = [...]` (first = lowest, a later mod wins
-conflicts), so reordering is a one-line diff and no two mods can share a priority. Versions, sizes and hashes
-never go in the TOML: the build command writes them into the JSON.
+A mod's MO2 priority is its position in `modlist.toml` (first = lowest, a later mod wins conflicts), so
+reordering is a one-line diff and no two mods can share a priority. Versions, sizes and hashes never go in the
+TOML: the build command writes them into the JSON.
+
+The mods are grouped in sections, which become MO2 separators:
+
+```toml
+[[section]]
+name = "Foundation"   # the separator's name in MO2
+blurb = "The address library and the Anniversary backports that other mods build on."
+mods = ["address-library", "bees", "bees-scripts"]
+
+[[section]]
+name = "Fixes"
+mods = ["unofficial-patch"]
+```
+
+- The sections in file order, then each section's mods, give the priority. `manifest.json` keeps the flat `mods`
+  list in that order, plus `sections`.
+- The `modlist` step writes a separator (`mods/<name>_separator`, marked as ours in its `meta.ini`) under each
+  section's mods. SKSE64 goes in the first section. It removes the separators it made that the list no longer has,
+  and leaves the player's own alone.
+- The Mods view, `sovngarde mods` and the AI context group mods by these separators.
 
 **What the app downloads (one file per release):** `manifest.json`, written by a `sovngarde modlist build`
 command from the TOML files. The command checks every mod against Nexus, fills in versions and sizes, sorts keys

@@ -156,7 +156,12 @@ fn tool_definitions() -> Vec<Value> {
             }),
             &["file", "section", "key", "value"],
         ),
-        tool("list_mods", "Mods in the MO2 profile (highest priority first).", json!({}), &[]),
+        tool(
+            "list_mods",
+            "Mods in the MO2 profile (highest priority first). Entries with `separator: true` are section headings (MO2 separators); each sits just below its section's mods.",
+            json!({}),
+            &[],
+        ),
         tool("list_plugins", "Plugins in the MO2 profile, in load order.", json!({}), &[]),
         tool("verify_stock", "Hash-check the Stock Game against its sealed 1.5.97 manifest.", json!({}), &[]),
         tool(
