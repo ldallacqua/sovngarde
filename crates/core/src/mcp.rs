@@ -430,9 +430,10 @@ fn run_tool(workspace: &Option<PathBuf>, name: &str, args: &Value) -> Result<Val
                 None => {
                     let plan = curate::plan_get(&curate::Nexus, &layout, mod_id, file_id)?;
                     let note = format!(
-                        "Nothing was downloaded. Show the owner the file name, version and size ({} bytes). Only \
-                         after their yes, call curate_get again with confirmSize = {}.",
-                        plan.file.size, plan.file.size
+                        "Nothing was downloaded. Show the owner the file name, version and size ({}). Only after \
+                         their yes, call curate_get again with confirmSize = {}.",
+                        plan.file.size_label(),
+                        plan.file.size
                     );
                     json!({ "plan": plan, "note": note })
                 }

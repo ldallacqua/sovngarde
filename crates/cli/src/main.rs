@@ -350,7 +350,11 @@ fn print_file(file: &curate::ModFile, indent: &str) {
         file.file_id,
         file.category,
         truncate(&file.version, 12),
-        human_bytes(file.size),
+        match (file.size, file.size_exact) {
+            (0, _) => "?".to_string(),
+            (size, true) => human_bytes(size),
+            (size, false) => format!("~{}", human_bytes(size)),
+        },
         file.uploaded.format("%Y-%m-%d"),
         file.name,
         if file.primary { "  (primary)" } else { "" }
@@ -366,7 +370,7 @@ fn print_get_plan(plan: &curate::GetPlan) {
     println!("{} ({})", plan.mod_name, plan.mod_id);
     print_file(&plan.file, "");
     println!();
-    println!("  {} bytes", plan.file.size);
+    println!("  size {}", plan.file.size_label());
     println!("  to   {}{}", plan.destination.display(), if plan.downloaded { "  (already there)" } else { "" });
 }
 
@@ -527,6 +531,7 @@ fn run_curate(action: CurateAction, layout: &Layout) -> Result<()> {
                 return print_json(&got);
             }
             print_get_plan(&got.plan);
+            println!("  bytes   {}", got.bytes);
             println!("  md5     {}{}", got.md5, if got.verified { "  (Nexus lists it for this file)" } else { "" });
             println!("  blake3  {}", got.blake3);
             print_flags(&got.flags, "  ");

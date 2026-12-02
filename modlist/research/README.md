@@ -13,3 +13,4 @@ The evidence behind the list's choices, one note per question. Part of the
 | Note | Question | Checked |
 |---|---|---|
 | [alternate-start.md](alternate-start.md) | Install Live Another Life and its requirements on 1.5.97 | 2026-12-02 |
+| [community-shaders.md](community-shaders.md) | Community Shaders 2.0 with its recommended features, Display Tweaks and the base plugins | 2026-12-02 |

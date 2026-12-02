@@ -252,7 +252,11 @@ pub struct ModFile {
     pub version: String,
     /// `MAIN`, `UPDATE`, `OPTIONAL`, `OLD_VERSION`, `MISCELLANEOUS`, `ARCHIVED`, `REMOVED`.
     pub category: String,
+    /// Bytes, or 0 when Nexus lists no size.
     pub size: u64,
+    /// False when Nexus lists the size in KB only (the real size is within a KB of `size`) or
+    /// not at all. Then only the MD5 check proves a download.
+    pub size_exact: bool,
     pub uploaded: DateTime<Utc>,
     /// The file the mod page's download button gives.
     pub primary: bool,
@@ -261,7 +265,8 @@ pub struct ModFile {
     /// `zip`, `7z`, `rar`, when Nexus detected it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub archive_type: Option<String>,
-    /// The archive's name on Nexus, e.g. `SkyUI_5_2_SE-12604-5-2SE.7z`.
+    /// The archive's name on Nexus, e.g. `SkyUI_5_2_SE-12604-5-2SE.7z`. Files uploaded since
+    /// mid-2026 have a storage path here instead, e.g. `1f/61/76/<uuid>`.
     pub file_name: String,
     pub page_url: String,
     pub flags: Vec<Flag>,
@@ -275,6 +280,24 @@ impl ModFile {
 
     fn is_mainline(&self) -> bool {
         matches!(self.category.as_str(), "MAIN" | "OLD_VERSION" | "ARCHIVED")
+    }
+
+    /// The size as Nexus lists it, for people: `"7973497 bytes"`, `"about 41009152 bytes …"`.
+    pub fn size_label(&self) -> String {
+        match (self.size, self.size_exact) {
+            (0, _) => "unknown (Nexus lists none; the MD5 check decides)".into(),
+            (size, true) => format!("{size} bytes"),
+            (size, false) => format!("about {size} bytes (Nexus lists KB only; the MD5 check decides)"),
+        }
+    }
+
+    /// An archive of `len` bytes has the size Nexus lists, as far as Nexus lists it.
+    fn size_matches(&self, len: u64) -> bool {
+        match (self.size, self.size_exact) {
+            (0, _) => len > 0,
+            (size, true) => len == size,
+            (size, false) => len.abs_diff(size) < 1024,
+        }
     }
 }
 
@@ -296,8 +319,11 @@ pub fn files(t: &dyn Transport, mod_id: u64) -> Result<Vec<ModFile>> {
 
 fn parse_file(mod_id: u64, f: &Value) -> Option<ModFile> {
     let file_id = num(&f["fileId"])?;
-    // `sizeInBytes` can be missing on old files; `size` is in KB.
-    let size = num(&f["sizeInBytes"]).or_else(|| num(&f["size"]).map(|kb| kb * 1024)).unwrap_or(0);
+    // `sizeInBytes` can be missing; `size` is in KB.
+    let (size, size_exact) = match num(&f["sizeInBytes"]).filter(|&b| b > 0) {
+        Some(bytes) => (bytes, true),
+        None => (num(&f["size"]).unwrap_or(0) * 1024, false),
+    };
     let uploaded = DateTime::from_timestamp(num(&f["date"]).unwrap_or(0) as i64, 0).unwrap_or_default();
     let mut file = ModFile {
         file_id,
@@ -305,6 +331,7 @@ fn parse_file(mod_id: u64, f: &Value) -> Option<ModFile> {
         version: text_of(&f["version"]),
         category: text_of(&f["category"]),
         size,
+        size_exact,
         uploaded,
         primary: num(&f["primary"]).unwrap_or(0) != 0 || f["primary"].as_bool().unwrap_or(false),
         description: plain_text(f["description"].as_str().unwrap_or_default()),
@@ -336,6 +363,9 @@ fn file_flags(file: &ModFile) -> Vec<Flag> {
     }
     if file.archive_type.as_deref() == Some("rar") {
         flags.push(warn_flag("RAR archive: Sovngarde installs .7z and .zip only."));
+    }
+    if file.size == 0 {
+        flags.push(info_flag("Nexus lists no size for this file: only the MD5 check can prove a download."));
     }
     flags
 }
@@ -788,8 +818,8 @@ fn find_file(t: &dyn Transport, mod_id: u64, file_id: u64) -> Result<ModFile> {
 /// Downloads with the owner's Nexus account. [`PremiumDownloader`] uses the real API; tests
 /// write made-up archives.
 pub trait Downloader {
-    /// Download one Nexus file to `dest`.
-    fn download(&self, ctx: &StepContext, mod_id: u64, file_id: u64, dest: &Path, size: u64) -> Result<()>;
+    /// Download one Nexus file to `dest`. `size` is its exact size, when Nexus lists it.
+    fn download(&self, ctx: &StepContext, mod_id: u64, file_id: u64, dest: &Path, size: Option<u64>) -> Result<()>;
     /// The (mod id, file id) pairs Nexus lists for this MD5.
     fn files_with_md5(&self, md5: &str) -> Result<Vec<(u64, u64)>>;
 }
@@ -812,9 +842,9 @@ impl PremiumDownloader {
 }
 
 impl Downloader for PremiumDownloader {
-    fn download(&self, ctx: &StepContext, mod_id: u64, file_id: u64, dest: &Path, size: u64) -> Result<()> {
+    fn download(&self, ctx: &StepContext, mod_id: u64, file_id: u64, dest: &Path, size: Option<u64>) -> Result<()> {
         let url = nexus::download_link(&self.key, mod_id, file_id)?;
-        download::download_file(ctx, &url, dest, Some(size))
+        download::download_file(ctx, &url, dest, size)
     }
 
     fn files_with_md5(&self, md5: &str) -> Result<Vec<(u64, u64)>> {
@@ -842,6 +872,8 @@ pub struct GetPlan {
 pub struct Download {
     #[serde(flatten)]
     pub plan: GetPlan,
+    /// The archive's size in bytes, for the manifest's `size`. Nexus may list it in KB only.
+    pub bytes: u64,
     pub md5: String,
     /// The archive's BLAKE3, for the manifest's `blake3`.
     pub blake3: String,
@@ -866,15 +898,15 @@ pub fn plan_get(t: &dyn Transport, layout: &Layout, mod_id: u64, file_id: u64) -
              `curate files {mod_id}`."
         )));
     }
-    if file.size == 0 {
-        return Err(Error::Precondition(format!(
-            "Nexus doesn't list the size of file {file_id}, so a download couldn't be checked. Download it in MO2 \
-             and check it by hand."
-        )));
-    }
     let mod_name = fetch_mods(t, &[mod_id], "modId name")?.first().map(|m| text_of(&m["name"])).unwrap_or_default();
-    let destination = layout.mo2().join("downloads").join(archive_name(mod_id, &file));
-    let downloaded = std::fs::metadata(&destination).is_ok_and(|m| m.len() == file.size);
+    let mut destination = layout.mo2().join("downloads").join(archive_name(mod_id, &file));
+    if !destination.exists() && file.archive_type.is_none() {
+        // The archive type shows only after a download (`get` renames to match it).
+        if let Some(other) = ARCHIVE_TYPES.iter().map(|ext| destination.with_extension(ext)).find(|p| p.exists()) {
+            destination = other;
+        }
+    }
+    let downloaded = std::fs::metadata(&destination).is_ok_and(|m| file.size_matches(m.len()));
     Ok(GetPlan { mod_id, mod_name, file, destination, downloaded })
 }
 
@@ -891,7 +923,7 @@ pub fn get(
     file_id: u64,
     confirmed_size: u64,
 ) -> Result<Download> {
-    let plan = plan_get(t, layout, mod_id, file_id)?;
+    let mut plan = plan_get(t, layout, mod_id, file_id)?;
     let size = plan.file.size;
     if confirmed_size != size {
         return Err(Error::Precondition(format!(
@@ -899,26 +931,46 @@ pub fn get(
              them the file again."
         )));
     }
-    let dest = &plan.destination;
-    let name = dest.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     if plan.downloaded {
-        ctx.info(format!("{name} is already in MO2's downloads. Checking it."));
+        ctx.info(format!("{} is already in MO2's downloads. Checking it.", name(&plan.destination)));
     } else {
+        let dest = &plan.destination;
         if let Some(parent) = dest.parent() {
             std::fs::create_dir_all(parent).at(parent)?;
         }
-        d.download(ctx, mod_id, file_id, dest, size)?;
+        d.download(ctx, mod_id, file_id, dest, plan.file.size_exact.then_some(size))?;
+        // Name it for its real type, so MO2's Downloads tab lists it.
+        if let Some(ext) = sniff_archive_type(dest)
+            && !dest.extension().is_some_and(|e| e.eq_ignore_ascii_case(ext))
+        {
+            let renamed = dest.with_extension(ext);
+            std::fs::rename(dest, &renamed).at(&renamed)?;
+            plan.destination = renamed;
+        }
     }
-    let got = std::fs::metadata(dest).at(dest)?.len();
-    if got != size {
+    let dest = &plan.destination;
+    let bytes = std::fs::metadata(dest).at(dest)?.len();
+    if !plan.file.size_matches(bytes) {
         let _ = std::fs::remove_file(dest);
-        return Err(Error::Other(format!("{name}: downloaded {got} bytes, but Nexus lists {size}. Try again.")));
+        return Err(Error::Other(format!(
+            "{}: downloaded {bytes} bytes, but Nexus lists {size}. Try again.",
+            name(dest)
+        )));
     }
 
-    ctx.progress(None, format!("Checking {name}"));
+    ctx.progress(None, format!("Checking {}", name(dest)));
     let (md5, blake3) = hash_archive(dest)?;
     let known = d.files_with_md5(&md5)?;
     let verified = known.contains(&(mod_id, file_id));
+    if !verified && !plan.file.size_exact {
+        let _ = std::fs::remove_file(dest);
+        return Err(Error::Other(format!(
+            "{}: Nexus doesn't list its exact size, so the MD5 is the only check, and Nexus doesn't list this MD5 \
+             for file {file_id}. Deleted it. Try again.",
+            name(dest)
+        )));
+    }
     let flag = if verified {
         info_flag(format!("Nexus lists this MD5 for file {file_id}: the archive is the one on Nexus."))
     } else if known.is_empty() {
@@ -930,23 +982,56 @@ pub fn get(
             others.join(", ")
         ))
     };
+    let mut flags = vec![flag];
+    if dest.extension().is_some_and(|e| e.eq_ignore_ascii_case("rar"))
+        && plan.file.archive_type.as_deref() != Some("rar")
+    {
+        flags.push(warn_flag("RAR archive: Sovngarde installs .7z and .zip only."));
+    }
     write_download_meta(&plan)?;
-    ctx.success(format!("{name} is in MO2's downloads ({})", download::human_bytes(size)));
-    Ok(Download { plan, md5, blake3, verified, flags: vec![flag] })
+    ctx.success(format!("{} is in MO2's downloads ({})", name(&plan.destination), download::human_bytes(bytes)));
+    Ok(Download { plan, bytes, md5, blake3, verified, flags })
 }
 
+/// The archive types Sovngarde tells apart, by extension.
+const ARCHIVE_TYPES: [&str; 3] = ["7z", "zip", "rar"];
+
 /// A safe Windows file name for the archive: Nexus's name without folders or reserved
-/// characters, or `<mod>-<file>.<type>` when Nexus gives none.
+/// characters. Files uploaded since mid-2026 have only a storage id there, so they get
+/// `<file name>-<mod>-<version>-<file>.<type>`, close to Nexus's own names. The type is a guess
+/// (`7z`) until [`get`] reads the downloaded archive.
 fn archive_name(mod_id: u64, file: &ModFile) -> String {
-    let base = file.file_name.rsplit(['/', '\\']).next().unwrap_or_default();
-    let clean: String = base.chars().map(|c| if c.is_control() || "<>:\"|?*".contains(c) { '_' } else { c }).collect();
-    let clean = clean.trim().trim_end_matches(['.', ' ']);
-    if clean.is_empty() || clean.chars().all(|c| c == '.') {
-        let kind: String =
-            file.archive_type.as_deref().unwrap_or("archive").chars().filter(char::is_ascii_alphanumeric).collect();
-        format!("{mod_id}-{}.{}", file.file_id, if kind.is_empty() { "archive" } else { &kind })
+    let safe = |s: &str| -> String {
+        let clean: String =
+            s.chars().map(|c| if c.is_control() || "<>:\"/\\|?*".contains(c) { '_' } else { c }).collect();
+        clean.trim().trim_end_matches(['.', ' ']).to_string()
+    };
+    let base = safe(file.file_name.rsplit(['/', '\\']).next().unwrap_or_default());
+    let typed = base
+        .rsplit_once('.')
+        .is_some_and(|(stem, ext)| !stem.is_empty() && ARCHIVE_TYPES.iter().any(|t| ext.eq_ignore_ascii_case(t)));
+    if typed {
+        return base;
+    }
+    let kind = file.archive_type.as_deref().filter(|t| ARCHIVE_TYPES.contains(t)).unwrap_or("7z");
+    let parts = [safe(&file.name), mod_id.to_string(), safe(&file.version).replace('.', "-"), file.file_id.to_string()];
+    let stem: Vec<&str> = parts.iter().map(String::as_str).filter(|p| !p.is_empty()).collect();
+    format!("{}.{kind}", stem.join("-"))
+}
+
+/// The archive's type from its first bytes, or `None` when it's none of [`ARCHIVE_TYPES`].
+fn sniff_archive_type(path: &Path) -> Option<&'static str> {
+    let mut head = [0u8; 6];
+    let n = std::fs::File::open(path).ok()?.read(&mut head).ok()?;
+    let head = &head[..n];
+    if head.starts_with(&[0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C]) {
+        Some("7z")
+    } else if head.starts_with(b"PK\x03\x04") || head.starts_with(b"PK\x05\x06") {
+        Some("zip")
+    } else if head.starts_with(b"Rar!\x1A\x07") {
+        Some("rar")
     } else {
-        clean.to_string()
+        None
     }
 }
 

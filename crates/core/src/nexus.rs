@@ -26,7 +26,7 @@ pub const GRAPHQL_URL: &str = "https://api.nexusmods.com/v2/graphql";
 /// Skyrim Special Edition on Nexus Mods: URL domain and numeric id.
 pub const GAME_DOMAIN: &str = "skyrimspecialedition";
 pub const GAME_ID: u32 = 1704;
-pub const PREMIUM_REQUIRED: &str = "Automatic downloads need a Nexus Mods Premium account. Upgrade on      nexusmods.com, then connect your account again in the Nexus stage.";
+pub const PREMIUM_REQUIRED: &str = "Automatic downloads need a Nexus Mods Premium account. Upgrade on nexusmods.com, then connect your account again in the Nexus stage.";
 pub const API_KEYS_PAGE: &str = "https://next.nexusmods.com/settings/api-keys";
 const SOVNGARDE_CREDENTIAL: &str = "Sovngarde_NexusApiKey";
 const MO2_CREDENTIAL: &str = "ModOrganizer2_APIKEY";
@@ -169,24 +169,43 @@ pub fn download_link(key: &str, mod_id: u64, file_id: u64) -> Result<String> {
         uri: String,
     }
     let url = format!("{API_BASE}/games/{GAME_DOMAIN}/mods/{mod_id}/files/{file_id}/download_link.json");
-    let mut response = match api_get(key, &url) {
-        Ok(r) => r,
-        Err(ureq::Error::StatusCode(401)) => {
+    // Errors are read, not raised: a 403 says why in its body, and Premium is only one reason.
+    let mut response = ureq::get(&url)
+        .config()
+        .http_status_as_error(false)
+        .build()
+        .header("apikey", key)
+        .header("Application-Name", APP_NAME)
+        .header("Application-Version", env!("CARGO_PKG_VERSION"))
+        .header("User-Agent", USER_AGENT)
+        .header("Accept", "application/json")
+        .call()?;
+    match response.status().as_u16() {
+        200..=299 => {}
+        401 => {
             return Err(Error::Precondition(
                 "Nexus Mods rejected the stored API key. Connect your account again in the Nexus stage.".into(),
             ));
         }
-        Err(ureq::Error::StatusCode(403)) => return Err(Error::Precondition(PREMIUM_REQUIRED.into())),
-        Err(ureq::Error::StatusCode(404)) => {
+        403 => {
+            let body: serde_json::Value = response.body_mut().read_json().unwrap_or_default();
+            let message = body["message"].as_str().unwrap_or_default().trim();
+            return Err(Error::Precondition(if message.is_empty() || message.to_lowercase().contains("premium") {
+                PREMIUM_REQUIRED.into()
+            } else {
+                format!("Nexus Mods refused file {file_id} of mod {mod_id}: {message}")
+            }));
+        }
+        404 => {
             return Err(Error::Precondition(format!(
                 "Nexus Mods no longer offers file {file_id} of mod {mod_id}. The mod list needs an update."
             )));
         }
-        Err(ureq::Error::StatusCode(429)) => {
-            return Err(Error::Precondition("Nexus Mods rate limit reached. Try again in a minute.".into()));
+        429 => return Err(Error::Precondition("Nexus Mods rate limit reached. Try again in a minute.".into())),
+        status => {
+            return Err(Error::Http(format!("Nexus Mods answered {status} for file {file_id} of mod {mod_id}.")));
         }
-        Err(e) => return Err(e.into()),
-    };
+    }
     let links: Vec<Link> = response.body_mut().read_json()?;
     links.into_iter().next().map(|l| l.uri).ok_or_else(|| Error::Http("Nexus Mods returned no download link".into()))
 }

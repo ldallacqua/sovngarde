@@ -33,7 +33,7 @@ use crate::{Error, Result};
 pub const BASE_MASTERS: [&str; 5] = ["Skyrim.esm", "Update.esm", "Dawnguard.esm", "HearthFires.esm", "Dragonborn.esm"];
 
 /// Top-level folders that mark a mod's data root.
-const DATA_DIRS: [&str; 16] = [
+const DATA_DIRS: [&str; 17] = [
     "skse",
     "interface",
     "scripts",
@@ -45,6 +45,8 @@ const DATA_DIRS: [&str; 16] = [
     "seq",
     "video",
     "shadersfx",
+    // Community Shaders and its features.
+    "shaders",
     "lodsettings",
     "grass",
     "dialogueviews",
@@ -601,6 +603,11 @@ mod tests {
         touch(&f.join("ENB Helper/Root/d3d11.dll"));
         touch(&f.join("readme.txt"));
         assert_eq!(data_root(&f, &plain).unwrap(), f.join("ENB Helper"));
+
+        // A Community Shaders feature has only shader files.
+        let g = dir.path().join("g");
+        touch(&g.join("Shaders/Features/Skin.ini"));
+        assert_eq!(data_root(&g, &plain).unwrap(), g);
     }
 
     #[test]

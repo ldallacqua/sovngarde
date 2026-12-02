@@ -368,6 +368,8 @@ fn files_come_newest_first_with_flags() {
     assert!(has_flag(&files[2].flags, Level::Info, "Archived"));
     assert!(has_flag(&files[2].flags, Level::Info, "before Skyrim 1.6"));
     assert_eq!(files[3].size, 2048, "size in KB is the fallback");
+    assert!(!files[3].size_exact);
+    assert!(files[0].size_exact);
     assert!(has_flag(&files[3].flags, Level::Warn, "Removed"));
     assert_eq!(files[3].page_url, "https://www.nexusmods.com/skyrimspecialedition/mods/7?tab=files&file_id=1");
 }
@@ -486,7 +488,7 @@ struct FakeDownloader {
 }
 
 impl Downloader for FakeDownloader {
-    fn download(&self, _ctx: &StepContext, _mod_id: u64, _file_id: u64, dest: &Path, _size: u64) -> Result<()> {
+    fn download(&self, _ctx: &StepContext, _mod_id: u64, _file_id: u64, dest: &Path, _size: Option<u64>) -> Result<()> {
         *self.downloads.borrow_mut() += 1;
         std::fs::write(dest, &self.bytes).unwrap();
         Ok(())
@@ -551,6 +553,7 @@ fn get_downloads_into_mo2_checks_the_md5_and_writes_the_meta() {
     let again = get(&ctx(), &t, &d, &layout, 7, 70, 5).unwrap();
     assert!(again.plan.downloaded);
     assert!(again.verified);
+    assert_eq!(again.bytes, 5);
     assert_eq!(*d.downloads.borrow(), 1);
 }
 
@@ -599,9 +602,85 @@ fn archive_names_are_safe_windows_file_names() {
     f.file_name = r"..\evil/Mod: Part 1?.7z".into();
     assert_eq!(archive_name(1, &f), "Mod_ Part 1_.7z");
     f.file_name = "...".into();
-    f.archive_type = Some("7z".into());
-    assert_eq!(archive_name(1, &f), "1-2.7z");
-    f.file_name = String::new();
+    f.archive_type = Some("zip".into());
+    assert_eq!(archive_name(1, &f), "X-1-1-2.zip");
+    // Since mid-2026 Nexus gives a storage path, not a name.
+    f.file_name = "1f/61/76/1f617678-aa91-49ad-b4a3-ef8f12f92e99".into();
     f.archive_type = None;
-    assert_eq!(archive_name(1, &f), "1-2.archive");
+    f.name = "Engine: Fixes".into();
+    f.version = "7.0.20".into();
+    assert_eq!(archive_name(1, &f), "Engine_ Fixes-1-7-0-20-2.7z");
+    f.name = String::new();
+    f.version = String::new();
+    assert_eq!(archive_name(1, &f), "1-2.7z");
+}
+
+/// A 7z archive start, padded to `len` bytes.
+fn seven_zip(len: usize) -> Vec<u8> {
+    let mut bytes = vec![0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C];
+    bytes.resize(len, 0);
+    bytes
+}
+
+/// Mod 7 with file 72, uploaded with a storage path for a name and `size_kb` as its only size.
+fn storage_world(size_kb: Value) -> (tempfile::TempDir, Layout, World) {
+    let (dir, layout, mut world) = get_world();
+    let mut new = file(72, "New Build", "3.1", "MAIN", 1_780_000_000);
+    new["sizeInBytes"] = Value::Null;
+    new["size"] = size_kb;
+    new["uri"] = json!("1f/61/76/1f617678-aa91-49ad-b4a3-ef8f12f92e99");
+    world.files.insert(7, json!([new]));
+    (dir, layout, world)
+}
+
+#[test]
+fn get_names_new_nexus_uploads_and_trusts_the_md5_for_kb_sizes() {
+    let (_dir, layout, world) = storage_world(json!(2));
+    let t = fake(|q, v| world.answer(q, v));
+    let downloads = layout.mo2().join("downloads");
+    let plan = plan_get(&t, &layout, 7, 72).unwrap();
+    assert_eq!(plan.destination, downloads.join("New Build-7-3-1-72.7z"));
+    assert!(!plan.file.size_exact);
+
+    // 300 bytes more than the KB figure: fine, the MD5 decides.
+    let got = get(&ctx(), &t, &downloader(&seven_zip(2348), vec![(7, 72)]), &layout, 7, 72, 2048).unwrap();
+    assert!(got.verified);
+    assert_eq!(got.bytes, 2348);
+    assert!(downloads.join("New Build-7-3-1-72.7z.meta").is_file());
+    assert!(plan_get(&t, &layout, 7, 72).unwrap().downloaded);
+
+    // Without an MD5 match there is no proof: the archive goes.
+    std::fs::remove_file(&got.plan.destination).unwrap();
+    let err = get(&ctx(), &t, &downloader(&seven_zip(2348), vec![]), &layout, 7, 72, 2048).unwrap_err().to_string();
+    assert!(err.contains("the MD5 is the only check"), "{err}");
+    assert!(!got.plan.destination.exists());
+}
+
+#[test]
+fn get_renames_an_archive_to_its_real_type_and_finds_it_again() {
+    let (_dir, layout, world) = storage_world(json!(1));
+    let t = fake(|q, v| world.answer(q, v));
+    let mut zip = vec![0x50, 0x4B, 0x03, 0x04];
+    zip.resize(1000, 0);
+    let got = get(&ctx(), &t, &downloader(&zip, vec![(7, 72)]), &layout, 7, 72, 1024).unwrap();
+    let downloads = layout.mo2().join("downloads");
+    assert_eq!(got.plan.destination, downloads.join("New Build-7-3-1-72.zip"));
+    assert!(!downloads.join("New Build-7-3-1-72.7z").exists());
+    assert!(downloads.join("New Build-7-3-1-72.zip.meta").is_file());
+    let again = plan_get(&t, &layout, 7, 72).unwrap();
+    assert_eq!(again.destination, got.plan.destination);
+    assert!(again.downloaded);
+}
+
+#[test]
+fn get_downloads_files_nexus_lists_no_size_for() {
+    let (_dir, layout, world) = storage_world(Value::Null);
+    let t = fake(|q, v| world.answer(q, v));
+    let plan = plan_get(&t, &layout, 7, 72).unwrap();
+    assert_eq!(plan.file.size, 0);
+    assert!(plan.file.size_label().starts_with("unknown"));
+    assert!(has_flag(&plan.file.flags, Level::Info, "no size"));
+    let got = get(&ctx(), &t, &downloader(&seven_zip(64), vec![(7, 72)]), &layout, 7, 72, 0).unwrap();
+    assert!(got.verified);
+    assert_eq!(got.bytes, 64);
 }

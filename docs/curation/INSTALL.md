@@ -35,8 +35,13 @@ you make it.
 - **With Sovngarde:** after the yes, `curate get <mod> <file> --yes` (MCP: `curate_get` with `confirmSize`)
   downloads the file through the owner's Nexus Premium account into MO2's downloads folder, with MO2's `.meta`
   file. It checks the size, then asks Nexus which file has the archive's MD5. Over MCP, it refuses when Nexus now
-  lists a size other than the one the owner said yes to. Write down the MD5 and BLAKE3 it prints: the BLAKE3 is
-  the manifest's `blake3`.
+  lists a size other than the one the owner said yes to. Write down the size, MD5 and BLAKE3 it prints: they are
+  the manifest's `size` and `blake3`.
+  - Nexus lists some files' size in KB only, and none for a few. Then the MD5 is the only proof: `curate get`
+    deletes the archive when Nexus doesn't list its MD5 for that file. The exact size is the `bytes` it prints.
+  - Files uploaded since mid-2026 have no archive name on Nexus, only a storage id. `curate get` names them
+    `<file name>-<mod>-<version>-<file id>` with the type it reads in the archive (`.7z`, `.zip`, `.rar`), so
+    MO2's Downloads tab lists them.
 - **Without Premium:** the owner downloads each file in MO2 (the "Mod Manager Download" button on the file's page
   sends it to MO2's downloads). That needs MO2 to handle Nexus's `nxm://` links: MO2 → Settings → Nexus →
   associate with "Download with manager" links.
@@ -64,7 +69,9 @@ index (which may be missing or lowercase for some files). After the download, ch
   (`--name` to change it) with MO2's `meta.ini`, enables it on top of `Curation` with its plugins, and selects
   `Curation`. It finds the data folder like the one-click installer does, so a plain archive that installs here
   installs the same way from the manifest. Install requirements first, so a mod lands above them.
-- **FOMOD installers:** `curate install` stops on them for now; install them from MO2's Downloads tab. Read every
+- **FOMOD installers:** `curate install` stops on them for now; install them from MO2's Downloads tab, or by hand:
+  copy exactly the folders the chosen options install (the FOMOD's `ModuleConfig.xml` says which), give the mod
+  a `meta.ini` like `curate install` writes (its notes start with `Curation trial`), and enable it. Read every
   step and the description's advice, then choose each option on purpose. Never accept a default because it's there.
   Ask the owner only about options that matter to the list. Write every choice down as **step / group / option
   names** exactly as the installer shows them. Those names become the mod's `[[install.choices]]` (see
@@ -90,9 +97,11 @@ file conflicts. Place the trial mod in the lab where it will sit in that list.
   after all its targets.
 - **Check an author's order instructions against the files.** "Install after X and let it overwrite" is followed
   after you've checked which files actually overlap ([CONFLICTS.md](CONFLICTS.md)).
-- **Sections.** The manifest has no MO2 separators yet. Group the `mods = [...]` list with comments
-  (`# --- Foundation ---`) so the blocks stay readable, and use the same blocks in the lab. Name blocks by what
-  they do (Foundation, Interface, Landscape, Patches), without numbers, so a new block never forces a renumbering.
+- **Sections.** Put a trial mod in the section it will have in the manifest's `[[section]]` blocks
+  ([MANIFEST.md](MANIFEST.md)), in the lab too. A new section is a separator in the lab: a `<Name>_separator`
+  folder in `MO2/mods` with a `meta.ini` (notes `Curation section`), written below its mods in `Curation`'s
+  `modlist.txt` while MO2 is closed. Name sections by what they do (Foundation, Shaders, Landscape, Patches),
+  without numbers, so a new one never forces a renumbering.
 
 ## 6. Plugins
 
