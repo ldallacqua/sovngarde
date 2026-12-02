@@ -22,8 +22,8 @@ const output = resolve(options.out ?? join("review", date));
 await mkdir(output, { recursive: true });
 
 const filename = (id, lang, width, height) => `${id}-${lang}-${width}x${height}.png`;
-const tasks = scenarios.flatMap(({ id, stage }) => languages.flatMap((lang) =>
-  sizes.map(([width, height]) => ({ id, stage, lang, width, height })),
+const tasks = scenarios.flatMap(({ id, stage, view }) => languages.flatMap((lang) =>
+  sizes.map(([width, height]) => ({ id, stage, view, lang, width, height })),
 ));
 const server = await preview({ preview: { host: "127.0.0.1", port: 0, strictPort: true } });
 let browser;
@@ -35,7 +35,7 @@ try {
   const errors = [];
   await Promise.all(Array.from({ length: workers }, async () => {
     for (let task = tasks.shift(); task; task = tasks.shift()) {
-      const { id, stage, lang, width, height } = task;
+      const { id, stage, view, lang, width, height } = task;
       const name = filename(id, lang, width, height);
       const context = await browser.newContext({ viewport: { width, height }, locale: lang, reducedMotion: "reduce" });
       try {
@@ -47,7 +47,8 @@ try {
         const pageErrors = [];
         page.on("pageerror", (error) => pageErrors.push(error.message));
         await page.goto(`${origin}?scenario=${id}&lang=${lang}`, { timeout: 20_000 });
-        const stageView = page.locator(`[data-journey-stage="${stage}"]`);
+        // A scenario opens on a journey stage, or on another view (`view`).
+        const stageView = page.locator(view ? `[data-view="${view}"]` : `[data-journey-stage="${stage}"]`);
         await stageView.getByRole("heading", { level: 1 }).waitFor({ timeout: 10_000 });
         await page.evaluate(() => document.fonts.ready);
         // Framer Motion still animates opacity in reduced-motion mode. Let the entrance settle.

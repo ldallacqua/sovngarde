@@ -35,6 +35,7 @@ were subsequently reviewed in the browser mock. See the [review report](review/2
 | 18 | Ready | With Skyrim open, the Play button could be clicked again. | Core reports whether this workspace's MO2 and game run (`launch::session`, polled every 2 s once the setup is ready). While the game runs the button is a dark "Skyrim is running" plate, disabled, with a live dot; the top-bar pill says "Playing", and `play` refuses a second copy. "Open MO2" brings an open MO2 to the front. Scenario `ready-playing`. |
 | 20 | Ready | The owner had to switch MO2 to the `Curation` profile to test trial mods, and back afterwards: Play started whichever profile MO2 had selected. | Play always starts the list (`Default`). With a `Curation` profile, a second, frost "Play release candidate" button sits under it, with the profile, the trial mod count and the trial mods as chips; the gold button gets an "Installed list · version" caption. Each dims while the other launches; while the candidate runs, its button shows the live dot and the hint says the candidate runs, not the list. Scenarios `ready-candidate` and `ready-candidate-playing`; [review](review/2026-12-02.md). |
 | 19 | Window | Closing Sovngarde left Mod Organizer 2 open. | Closing the window closes this workspace's MO2. While the game runs through MO2 a dialog asks first: keep Sovngarde open, or close when the game quits (the window minimizes; back in it, a bar can cancel). Scenarios `ready-close-playing` and `ready-quit-pending`. |
+| 21 | Journey, Mods | Once set up, the journey rail kept a third of the window for stages that were all done. The Mods view showed only the installed list, so the owner opened MO2 to see what the release candidate tests. | With every stage done, the rail header has a "Hide the journey" button: the rail folds into a 64 px strip with a completed ring and a "Show the journey" button. The choice is remembered, and the rail comes back by itself while a stage needs work. Focus moves to the other toggle; reduced motion makes it instant. The Mods view reads both profiles (`builds::overview`): with a candidate, a card for each build, then the mods and plugins with List and RC marks; trial rows are frost with an "On trial" badge, and mods the candidate turns off say "Not in the RC". Scenarios `rail-hidden`, `mods-list` and `mods-candidate`; [review](review/2026-12-02.md#journey-rail-and-mods-builds). |
 | 17 | Nexus Mods (and the mod list's "connect" card) | After connecting the key, the profile card did not appear until the player left the stage and came back; after disconnecting, the key form stayed hidden the same way. A card that mounts after the stage's entrance only inherited the entrance's variants, which had already finished, so it stayed at opacity 0. | Cards that swap in later drive their own variants (`initial="enter" animate="center"`), and the blocks inside follow them. Checked by connecting and disconnecting in the mock app, with and without reduced motion. |
 
 ## Open findings
@@ -52,13 +53,15 @@ Capture and review the affected states before marking a UI change complete.
 ### 1. Every state reachable from a URL
 
 Open `pnpm dev` with `?scenario=steam-installing&lang=pt-BR`. The mock in `src/lib/mock.ts` seeds the state
-before the first render. Add scenarios to [the catalog](../src/lib/review-scenarios.json) as screens change.
+before the first render. Add scenarios to [the catalog](../src/lib/review-scenarios.json) as screens change. A
+scenario opens on its journey `stage`, or on another view when it sets `view` (for example `"mods"`).
 
 - Skyrim: `skyrim-missing`, `steam-installing` (with progress), `skyrim-found`.
 - DLC: `ae-downloading` (x of y), `ae-complete`, `ae-missing`.
 - Depots: `depots-qr`, `depots-console`, `depots-steam-app`.
 - Apply: `console-waiting` (commands to copy), `console-downloading`, `apply-done`, `apply-failed`.
-- One running, done and failed scenario for every other stage, plus `fresh` and `all-done`.
+- One running, done and failed scenario for every other stage, plus `fresh`, `all-done` and `rail-hidden`.
+- Mods view: `mods-list` (installed list only), `mods-candidate` (list and release candidate).
 
 A new stage or state is not done until it has a scenario.
 

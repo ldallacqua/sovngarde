@@ -16,11 +16,10 @@ import type {
   GameInstall,
   Language,
   LogLevel,
-  ModEntry,
+  Builds,
   ModView,
   ModlistStatus,
   PipelineEvent,
-  PluginEntry,
   RunFinished,
   Settings,
   StatusReport,
@@ -89,6 +88,10 @@ export interface MockPreview {
   qrRows: string[] | null;
   /** "Close when I quit the game" was chosen. */
   quitPending: boolean;
+  /** The view the scenario opens on (the journey by default). */
+  view?: "journey" | "studio" | "mods" | "bridge" | "settings";
+  /** The journey rail starts hidden. */
+  railHidden?: boolean;
 }
 
 export function createMockBackend(): Backend {
@@ -106,7 +109,7 @@ export function createMockBackend(): Backend {
   const playingScenario =
     scenarioId === "ready-playing" || scenarioId === "ready-close-playing" || scenarioId === "ready-quit-pending" || scenarioId === "ready-candidate-playing";
   // Curator scenarios: a Curation profile with trial mods (the release candidate), and one with it running.
-  const candidate = scenarioId === "ready-candidate" || scenarioId === "ready-candidate-playing"
+  const candidate = scenarioId === "ready-candidate" || scenarioId === "ready-candidate-playing" || scenarioId === "mods-candidate"
     ? { trial: ["Alternate Start - Live Another Life - SSE", "Unofficial Skyrim Special Edition Patch - USSEP"] }
     : null;
   let mo2Profile = scenarioId === "ready-candidate-playing" ? CANDIDATE_PROFILE : "Default";
@@ -529,7 +532,7 @@ export function createMockBackend(): Backend {
     const stageIndex = STAGES.findIndex((entry) => entry.id === stage);
     const earlier = STAGES.slice(0, stageIndex);
     const ownSteps = STAGES[stageIndex]!.steps;
-    const done = id.endsWith("-done") || playingScenario || id === "ready-candidate";
+    const done = id.endsWith("-done") || playingScenario || id === "ready-candidate" || id.startsWith("mods-") || id === "rail-hidden";
     const failed = id.endsWith("-failed") && id !== "ready-stale-failure";
     const working = id.endsWith("-running") || id.startsWith("console-");
     const consoleFlow = id.startsWith("console-");
@@ -622,6 +625,8 @@ export function createMockBackend(): Backend {
       } : null,
       qrRows: id === "depots-qr-running" ? fakeQrRows(42) : null,
       quitPending: id === "ready-quit-pending",
+      view: id.startsWith("mods-") ? "mods" : undefined,
+      railHidden: id === "rail-hidden",
     };
   }
 
@@ -661,14 +666,35 @@ export function createMockBackend(): Backend {
       });
       return state.tweaks;
     },
-    listMods: async (): Promise<ModEntry[]> =>
-      state.skse ? [{ name: "SKSE64", enabled: true, priority: 0, managed: true }] : [],
-    listPlugins: async (): Promise<PluginEntry[]> =>
-      ["Skyrim.esm", "Update.esm", "Dawnguard.esm", "HearthFires.esm", "Dragonborn.esm"].map((name, i) => ({
-        name,
-        enabled: true,
-        loadIndex: i,
-      })),
+    listBuilds: async (): Promise<Builds> => {
+      const hasCandidate = candidate !== null;
+      // MO2 order: the last mod of the manifest wins, so it comes first; SKSE64 sits at the bottom.
+      const listed = modlistManifest.mods
+        .filter((m) => state.mods.includes(m.id))
+        .reverse()
+        .map((m) => ({ name: m.name, version: m.version, modId: m.source.nexus.modId, inList: true, inCandidate: hasCandidate, trial: false }));
+      if (state.skse) listed.push({ name: "SKSE64", version: "2.0.20", modId: 30379, inList: true, inCandidate: hasCandidate, trial: false });
+      const trial = hasCandidate
+        ? [
+            { name: "Alternate Start - Live Another Life - SSE", version: "4.1.4", modId: 272, inList: false, inCandidate: true, trial: true },
+            { name: "Unofficial Skyrim Special Edition Patch - USSEP", version: "4.2.5b", modId: 266, inList: false, inCandidate: true, trial: true },
+          ]
+        : [];
+      const listPlugins = modlistManifest.plugins.filter(() => state.mods.length > 0);
+      return {
+        candidate: hasCandidate,
+        mods: [...trial, ...listed],
+        gameContent: state.mo2 ? 78 : 0,
+        plugins: hasCandidate
+          ? [
+              { name: "Unofficial Skyrim Special Edition Patch.esp", inList: false, inCandidate: true, trial: true },
+              ...listPlugins.map((name) => ({ name, inList: true, inCandidate: true, trial: false })),
+              { name: "Alternate Start - Live Another Life.esp", inList: false, inCandidate: true, trial: true },
+            ]
+          : listPlugins.map((name) => ({ name, inList: true, inCandidate: false, trial: false })),
+        anniversaryPlugins: state.mo2 ? 17 : 0,
+      };
+    },
     readIni: async (file) => {
       if (!state.profile) throw new Error("Install Mod Organizer 2 first (INIs live in its profile).");
       return file === "SkyrimPrefs.ini" ? prefsIni : file === "Skyrim.ini" ? skyrimIni : "; SkyrimCustom.ini — your overrides go here\r\n";

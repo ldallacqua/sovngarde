@@ -32,10 +32,12 @@
 //! | [`nexus`]     | Nexus Mods API key validation + Windows Credential Manager        |
 //! | [`curate`]    | Curator tools: Nexus search, mod facts, requirements, file previews |
 //! | [`lab`]       | Curation lab: trial installs in the `Curation` profile, LOOT sorting |
+//! | [`builds`]    | The installed list and the release candidate, side by side        |
 //! | [`plugin`]    | Plugin headers: flags, form version, masters                      |
 //! | [`mcp`]       | MCP server (stdio JSON-RPC): the AI bridge                        |
 
 pub mod archive;
+pub mod builds;
 pub mod compat;
 pub mod constants;
 pub mod context;

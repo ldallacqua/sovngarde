@@ -15,7 +15,6 @@ use std::time::Duration;
 use serde::Serialize;
 use sovngarde_core::downgrade::LoginSurface;
 use sovngarde_core::events::{PipelineEvent, Reporter, StepContext, StepId};
-use sovngarde_core::mo2::{ModEntry, PluginEntry};
 use sovngarde_core::modlist::{self, ModlistStatus};
 use sovngarde_core::nexus::{self, NexusAccount};
 use sovngarde_core::pipeline::{self, RunOptions};
@@ -25,7 +24,7 @@ use sovngarde_core::status::{self, StatusReport};
 use sovngarde_core::steam_console::{self, ConsoleStatus};
 use sovngarde_core::tweaks::{self, TweakState};
 use sovngarde_core::workspace::Layout;
-use sovngarde_core::{constants, context, launch, manifest, mo2, steam};
+use sovngarde_core::{builds, constants, context, launch, manifest, steam};
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 use tauri_plugin_opener::OpenerExt;
 
@@ -175,14 +174,10 @@ async fn set_tweaks(enable: Vec<String>, disable: Vec<String>) -> CommandResult<
     .await
 }
 
+/// The installed list's mods and plugins, and the release candidate's, side by side.
 #[tauri::command]
-async fn list_mods() -> CommandResult<Vec<ModEntry>> {
-    blocking(|| Ok(mo2::read_modlist(&layout()))).await
-}
-
-#[tauri::command]
-async fn list_plugins() -> CommandResult<Vec<PluginEntry>> {
-    blocking(|| Ok(mo2::read_plugins(&layout()))).await
+async fn list_builds() -> CommandResult<builds::Builds> {
+    blocking(|| Ok(builds::overview(&layout()))).await
 }
 
 #[tauri::command]
@@ -420,8 +415,7 @@ pub fn run() {
             cancel_setup,
             list_tweaks,
             set_tweaks,
-            list_mods,
-            list_plugins,
+            list_builds,
             read_ini,
             ai_context,
             verify_stock,

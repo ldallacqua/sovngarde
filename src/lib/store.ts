@@ -57,6 +57,8 @@ interface StoreState {
   quitPending: boolean;
   /** This workspace's MO2 and game, looked up every few seconds once the setup is ready. */
   session: PlaySession | null;
+  /** The player hid the journey rail. It only stays hidden while every stage is done. */
+  railHidden: boolean;
 
   init(): Promise<void>;
   refresh(quiet?: boolean): Promise<void>;
@@ -76,6 +78,7 @@ interface StoreState {
   quitAfterGame(): Promise<void>;
   cancelQuit(): Promise<void>;
   pollSession(): Promise<void>;
+  setRailHidden(hidden: boolean): void;
 }
 
 let logId = 0;
@@ -91,6 +94,16 @@ const MAX_LOG = 3000;
 const SESSION_POLL_MS = 2000;
 
 const stageIndex = (id: StageId) => STAGES.findIndex((s) => s.id === id);
+
+const RAIL_KEY = "sovngarde.railHidden";
+
+function loadRailHidden(): boolean {
+  try {
+    return localStorage.getItem(RAIL_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
 
 export const useStore = create<StoreState>((set, get) => ({
   backend: null,
@@ -114,6 +127,7 @@ export const useStore = create<StoreState>((set, get) => ({
   closePrompt: false,
   quitPending: false,
   session: null,
+  railHidden: loadRailHidden(),
 
   async init() {
     try {
@@ -151,6 +165,8 @@ export const useStore = create<StoreState>((set, get) => ({
         ...(runningStep && preview?.progress && { progress: { [runningStep]: preview.progress } }),
         ...(preview?.qrRows && { qr: { step: "downgrade", rows: preview.qrRows } }),
         quitPending: preview?.quitPending ?? false,
+        ...(preview?.view && { view: preview.view }),
+        ...(preview && { railHidden: preview.railHidden === true }),
       });
       void get().pollSession();
       setInterval(() => void get().pollSession(), SESSION_POLL_MS);
@@ -320,10 +336,27 @@ export const useStore = create<StoreState>((set, get) => ({
     try {
       const session = await backend.playSession();
       const previous = get().session;
-      if (previous?.gameRunning !== session.gameRunning || previous?.mo2Running !== session.mo2Running) set({ session });
+      if (
+        previous?.gameRunning !== session.gameRunning ||
+        previous?.mo2Running !== session.mo2Running ||
+        previous?.profile !== session.profile
+      ) {
+        set({ session });
+      }
     } catch {
       /* keep the last answer */
     }
+  },
+
+  setRailHidden(hidden) {
+    if (!get().backend?.preview) {
+      try {
+        localStorage.setItem(RAIL_KEY, hidden ? "1" : "0");
+      } catch {
+        /* storage unavailable: the choice lasts for this session */
+      }
+    }
+    set({ railHidden: hidden });
   },
 }));
 

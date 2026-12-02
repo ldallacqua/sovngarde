@@ -88,7 +88,7 @@ function Views() {
   return (
     <AnimatePresence mode="wait">
       {Current ? (
-        <motion.div key={view} className="absolute inset-0">
+        <motion.div key={view} data-view={view} className="absolute inset-0">
           <Current />
         </motion.div>
       ) : (

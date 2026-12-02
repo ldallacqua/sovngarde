@@ -118,6 +118,9 @@ Curation happens in a test profile. Never in the player's profile.
   under it. Each selects its profile first, and closes an MO2 that has the other one open (the game isn't
   running, so nothing loses its mods). The owner tests with the second button; no profile switching by hand.
   CLI: `sovngarde play --candidate`; MCP: `launch_game` with `candidate: true`.
+- **The Mods view compares the builds.** While a `Curation` profile exists, the app's Mods view lists the mods and
+  plugins of both profiles, with a List and an RC mark on each row and the trial mods highlighted. The owner checks
+  what a test adds there, without opening MO2.
 
 ## Tools
 

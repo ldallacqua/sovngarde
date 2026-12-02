@@ -18,7 +18,7 @@
                            │  copy · downgrade · seal    │
                            │  mo2 · skse · tweaks · ini  │
                            │  nexus · curate · context   │
-                           │  lab · plugin · mcp         │
+                           │  lab · builds · plugin · mcp│
                            └──────────────┬──────────────┘
                      reads ▲              │ writes
           Steam install ───┘              ▼
@@ -29,7 +29,7 @@
 
 - **`sovngarde-core`** — everything that touches disk, network or processes. No UI code. Public entry
   points: `pipeline::run`, `status::collect`, `tweaks::*`, `mo2::*`, `nexus::*`, `curate::*`, `lab::*`,
-  `mcp::serve`.
+  `builds::overview`, `mcp::serve`.
 - **`sovngarde-cli`** — `sovngarde` binary. Human commands (`status`, `setup`, `verify`, `tweaks`, `ini`,
   `modlist`, `curate`, `mods`, `plugins`, `context`, `config`, `play`) and `sovngarde mcp`.
 - **`sovngarde-loot`** (`crates/loot`) — curator-only program for `curate sort`: LOOT's library (libloot) reads a
@@ -79,7 +79,9 @@ Settings live in `%APPDATA%\Sovngarde\settings.json` (`SOVNGARDE_CONFIG_DIR` ove
 - `src/lib/journey.ts` — the 12 user-facing stages and how they map to the 9 pipeline steps.
 - `src/lib/backend.ts` — typed IPC. Outside Tauri it loads `mock.ts`, a full simulation of the pipeline.
 - `src/lib/i18n.ts` — en-US / pt-BR dictionaries; the language follows settings or the OS.
-- Views: `JourneyView` (rail + stage pages), `IniStudioView`, `ModsView`, `BridgeView`, `SettingsView`.
+- Views: `JourneyView` (rail + stage pages; the rail folds into a strip once every stage is done),
+  `IniStudioView`, `ModsView` (the installed list and, for curators, the release candidate side by side, from
+  `builds::overview`), `BridgeView`, `SettingsView`.
 - Design system: [DESIGN.md](DESIGN.md).
 
 ## Why these choices

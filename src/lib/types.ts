@@ -210,17 +210,35 @@ export interface TweakState {
   enabled: boolean;
 }
 
-export interface ModEntry {
-  name: string;
-  enabled: boolean;
-  priority: number;
-  managed: boolean;
+/** What each build loads: the installed list (Default) and the release candidate (Curation), merged (`builds::Builds`). */
+export interface Builds {
+  /** There is a release candidate. */
+  candidate: boolean;
+  /** MO2 mods, highest priority first (the release candidate's order when there is one). */
+  mods: BuildMod[];
+  /** DLCs and Creation Club content MO2 lists without managing it. */
+  gameContent: number;
+  /** Plugins in load order, after the ones the game loads by itself and the Anniversary plugins. */
+  plugins: BuildPlugin[];
+  /** Anniversary Creation Club plugins every profile enables. */
+  anniversaryPlugins: number;
 }
 
-export interface PluginEntry {
+export interface BuildMod {
   name: string;
-  enabled: boolean;
-  loadIndex: number;
+  version: string | null;
+  modId: number | null;
+  inList: boolean;
+  inCandidate: boolean;
+  /** A trial mod of the curation lab. */
+  trial: boolean;
+}
+
+export interface BuildPlugin {
+  name: string;
+  inList: boolean;
+  inCandidate: boolean;
+  trial: boolean;
 }
 
 export interface VerifyReport {

@@ -4,9 +4,9 @@
 // while it runs (current action + its own progress bar).
 
 import clsx from "clsx";
-import { Check, CircleStop, FastForward, Radio, TriangleAlert } from "lucide-react";
-import { AnimatePresence, motion, useSpring, useTransform } from "motion/react";
-import { useEffect, type ComponentType } from "react";
+import { Check, CircleStop, FastForward, PanelLeftClose, PanelLeftOpen, Radio, TriangleAlert } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion, useSpring, useTransform } from "motion/react";
+import { useEffect, useRef, type ComponentType } from "react";
 import { ProgressRing } from "@/components/ProgressBar";
 import { Button } from "@/components/ui";
 import { percent } from "@/lib/format";
@@ -26,6 +26,10 @@ import { SkyrimStage } from "./stages/SkyrimStage";
 import { STAGE_ICONS } from "./stages/StageShell";
 import { Mo2Stage } from "./stages/ToolStages";
 import { WelcomeStage } from "./stages/WelcomeStage";
+
+/** The journey rail's width, open and folded away (once every stage is done). */
+const RAIL_WIDTH = 268;
+const RAIL_HIDDEN_WIDTH = 64;
 
 const STAGE_VIEWS: Record<StageId, ComponentType> = {
   welcome: WelcomeStage,
@@ -83,6 +87,21 @@ function JourneyRail() {
   const cancel = useStore((s) => s.cancel);
   const follow = useStore((s) => s.follow);
   const followLive = useStore((s) => s.followLive);
+  const railHidden = useStore((s) => s.railHidden);
+  const setRailHidden = useStore((s) => s.setRailHidden);
+  const reducedMotion = useReducedMotion();
+  // The toggle that was clicked unmounts, so focus moves to the one that replaces it.
+  const focusToggle = useRef(false);
+  const toggleRef = (el: HTMLButtonElement | null) => {
+    if (el && focusToggle.current) {
+      focusToggle.current = false;
+      el.focus({ preventScroll: true });
+    }
+  };
+  const toggleRail = (hide: boolean) => {
+    focusToggle.current = true;
+    setRailHidden(hide);
+  };
   if (!status) return null;
   const states = STAGES.map((def) => stageState(def, status, ack, live));
   const done = states.filter((s) => s === "done").length;
@@ -91,81 +110,141 @@ function JourneyRail() {
   // "remaining work" — the Ready stage offers it separately.
   const work = remainingSteps("welcome", status, ack, live).filter((s) => s !== "finalize");
   const remaining = work.length > 0 ? [...work, "finalize" as const] : [];
+  // Once every stage is done the rail can fold away. It comes back by itself when a stage needs work again,
+  // and folds again once that work is done: the choice is remembered.
+  const complete = done === STAGES.length && !running;
+  const hidden = railHidden && complete;
 
   return (
-    <aside className="relative flex w-[268px] shrink-0 flex-col border-r border-white/[0.06] bg-ink-950/30 backdrop-blur-md">
-      <div className="flex items-center gap-3.5 px-5 pt-5 pb-4">
-        <div className="relative grid place-items-center">
-          <ProgressRing value={done / STAGES.length} size={46} />
-          <span className="absolute font-mono text-[11px] font-semibold text-gold-100 tabular-nums">
-            {done}/{STAGES.length}
-          </span>
-        </div>
-        <div>
-          <div className="text-[11px] font-semibold tracking-[0.22em] text-snow-400 uppercase">{t("nav.journey")}</div>
-          <div className="mt-0.5 text-[13px] font-medium text-snow-100">
-            {isStageComplete("ready", status, ack, live) && !running ? t("status.ready") : t(`stages.${next}.short`)}
-          </div>
-        </div>
-      </div>
+    <motion.aside
+      initial={false}
+      animate={{ width: hidden ? RAIL_HIDDEN_WIDTH : RAIL_WIDTH }}
+      transition={{ duration: reducedMotion ? 0 : 0.55, ease: EASE_OUT_EXPO }}
+      className="relative shrink-0 overflow-hidden border-r border-white/[0.06] bg-ink-950/30 backdrop-blur-md"
+    >
+      <AnimatePresence initial={false}>
+        {hidden ? (
+          <motion.div
+            key="folded"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1, transition: reducedMotion ? { duration: 0 } : { delay: 0.2, duration: 0.3 } }}
+            exit={{ opacity: 0, transition: { duration: reducedMotion ? 0 : 0.15 } }}
+            className="absolute inset-y-0 left-0 flex flex-col items-center gap-4 pt-5"
+            style={{ width: RAIL_HIDDEN_WIDTH }}
+          >
+            <div className="relative grid place-items-center" role="img" aria-label={`${t("nav.journey")}: ${t("status.ready")}`}>
+              <ProgressRing value={1} size={40} />
+              <Check className="absolute size-4 text-gold-200" strokeWidth={3} />
+            </div>
+            <button
+              type="button"
+              aria-label={t("nav.showRail")}
+              title={t("nav.showRail")}
+              aria-expanded={false}
+              ref={toggleRef}
+              onClick={() => toggleRail(false)}
+              className="grid size-9 place-items-center rounded-xl border border-white/10 bg-white/[0.04] text-snow-300 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-snow-50"
+            >
+              <PanelLeftOpen className="size-4" strokeWidth={1.8} />
+            </button>
+          </motion.div>
+        ) : (
+          <motion.div
+            key="open"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1, transition: reducedMotion ? { duration: 0 } : { delay: 0.15, duration: 0.3 } }}
+            exit={{ opacity: 0, transition: { duration: reducedMotion ? 0 : 0.12 } }}
+            className="absolute inset-y-0 left-0 flex flex-col"
+            style={{ width: RAIL_WIDTH }}
+          >
+            <div className="flex items-center gap-3.5 px-5 pt-5 pb-4">
+              <div className="relative grid place-items-center">
+                <ProgressRing value={done / STAGES.length} size={46} />
+                <span className="absolute font-mono text-[11px] font-semibold text-gold-100 tabular-nums">
+                  {done}/{STAGES.length}
+                </span>
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-[11px] font-semibold tracking-[0.22em] text-snow-400 uppercase">{t("nav.journey")}</div>
+                <div className="mt-0.5 text-[13px] font-medium text-snow-100">
+                  {isStageComplete("ready", status, ack, live) && !running ? t("status.ready") : t(`stages.${next}.short`)}
+                </div>
+              </div>
+              {complete && (
+                <button
+                  type="button"
+                  aria-label={t("nav.hideRail")}
+                  title={t("nav.hideRail")}
+                  aria-expanded
+                  ref={toggleRef}
+                  onClick={() => toggleRail(true)}
+                  className="grid size-8 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/[0.04] text-snow-300 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-snow-50"
+                >
+                  <PanelLeftClose className="size-4" strokeWidth={1.8} />
+                </button>
+              )}
+            </div>
 
-      <ol className="relative flex-1 overflow-y-auto px-2.5 pb-2">
-        {STAGES.map((def, i) => (
-          <RailItem
-            key={def.id}
-            id={def.id}
-            index={i}
-            state={states[i]!}
-            active={stage === def.id}
-            upNext={next === def.id && states[i] !== "running"}
-            optional={def.optional === true}
-            last={i === STAGES.length - 1}
-            filled={states[i] === "done"}
-          />
-        ))}
-      </ol>
+            <ol className="relative flex-1 overflow-y-auto px-2.5 pb-2">
+              {STAGES.map((def, i) => (
+                <RailItem
+                  key={def.id}
+                  id={def.id}
+                  index={i}
+                  state={states[i]!}
+                  active={stage === def.id}
+                  upNext={next === def.id && states[i] !== "running"}
+                  optional={def.optional === true}
+                  last={i === STAGES.length - 1}
+                  filled={states[i] === "done"}
+                />
+              ))}
+            </ol>
 
-      <div className="border-t border-white/[0.06] p-3.5">
-        <AnimatePresence mode="wait" initial={false}>
-          {running ? (
-            <motion.div key="cancel" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}>
-              {/* Picking another stage mid-run pauses following; this brings it back. */}
-              <AnimatePresence initial={false}>
-                {!follow && (
-                  <motion.div
-                    key="follow"
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: "auto" }}
-                    exit={{ opacity: 0, height: 0 }}
-                    transition={{ duration: 0.35, ease: EASE_OUT_EXPO }}
-                    className="overflow-hidden"
-                  >
-                    <Button variant="secondary" className="mb-2 w-full" icon={Radio} onClick={followLive}>
-                      {t("live.follow")}
+            <div className="border-t border-white/[0.06] p-3.5">
+              <AnimatePresence mode="wait" initial={false}>
+                {running ? (
+                  <motion.div key="cancel" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}>
+                    {/* Picking another stage mid-run pauses following; this brings it back. */}
+                    <AnimatePresence initial={false}>
+                      {!follow && (
+                        <motion.div
+                          key="follow"
+                          initial={{ opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: "auto" }}
+                          exit={{ opacity: 0, height: 0 }}
+                          transition={{ duration: 0.35, ease: EASE_OUT_EXPO }}
+                          className="overflow-hidden"
+                        >
+                          <Button variant="secondary" className="mb-2 w-full" icon={Radio} onClick={followLive}>
+                            {t("live.follow")}
+                          </Button>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                    <Button variant="danger" className="w-full" icon={CircleStop} onClick={() => void cancel()}>
+                      {t("common.cancel")}
+                    </Button>
+                  </motion.div>
+                ) : (
+                  <motion.div key="run" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}>
+                    <Button
+                      variant={remaining.length > 0 ? "secondary" : "ghost"}
+                      className="w-full"
+                      icon={FastForward}
+                      disabled={remaining.length === 0}
+                      onClick={() => void run(remaining)}
+                    >
+                      {t("common.runRest")}
                     </Button>
                   </motion.div>
                 )}
               </AnimatePresence>
-              <Button variant="danger" className="w-full" icon={CircleStop} onClick={() => void cancel()}>
-                {t("common.cancel")}
-              </Button>
-            </motion.div>
-          ) : (
-            <motion.div key="run" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}>
-              <Button
-                variant={remaining.length > 0 ? "secondary" : "ghost"}
-                className="w-full"
-                icon={FastForward}
-                disabled={remaining.length === 0}
-                onClick={() => void run(remaining)}
-              >
-                {t("common.runRest")}
-              </Button>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-    </aside>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.aside>
   );
 }
 

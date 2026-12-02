@@ -310,6 +310,23 @@
     "goal": "Curator: see that the release candidate, not the list, is running, and that neither can be launched again."
   },
   {
+    "id": "rail-hidden",
+    "stage": "ready",
+    "goal": "Setup is complete and the journey rail is hidden: get more room, and bring the rail back."
+  },
+  {
+    "id": "mods-list",
+    "stage": "ready",
+    "view": "mods",
+    "goal": "Player (Mods view): see the installed list's mods and plugins, in MO2 priority and load order."
+  },
+  {
+    "id": "mods-candidate",
+    "stage": "ready",
+    "view": "mods",
+    "goal": "Curator (Mods view): see what the release candidate adds to the installed list, without opening MO2."
+  },
+  {
     "id": "ready-close-playing",
     "stage": "ready",
     "goal": "Decide what happens to Sovngarde and Mod Organizer 2 when closing the window mid-game."

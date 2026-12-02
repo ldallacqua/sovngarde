@@ -256,7 +256,7 @@ pub fn install(
     })
 }
 
-fn is_lab_mod(dir: &Path) -> bool {
+pub(crate) fn is_lab_mod(dir: &Path) -> bool {
     std::fs::read_to_string(dir.join("meta.ini")).is_ok_and(|m| m.contains(&format!("notes={LAB_NOTE}")))
 }
 

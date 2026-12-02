@@ -7,12 +7,11 @@ import type {
   BridgeInfo,
   ConsoleStatus,
   ModlistStatus,
+  Builds,
   FolderId,
-  ModEntry,
   NexusAccount,
   PipelineEvent,
   PlaySession,
-  PluginEntry,
   RunFinished,
   Settings,
   StatusReport,
@@ -32,8 +31,8 @@ export interface Backend {
   cancelSetup(): Promise<void>;
   listTweaks(): Promise<TweakState[]>;
   setTweaks(enable: string[], disable: string[]): Promise<TweakState[]>;
-  listMods(): Promise<ModEntry[]>;
-  listPlugins(): Promise<PluginEntry[]>;
+  /** The installed list's mods and plugins, and the release candidate's, merged. */
+  listBuilds(): Promise<Builds>;
   readIni(file: string): Promise<string>;
   aiContext(): Promise<string>;
   verifyStock(): Promise<VerifyReport>;
@@ -84,8 +83,7 @@ async function createTauriBackend(): Promise<Backend> {
     cancelSetup: () => invoke("cancel_setup"),
     listTweaks: () => invoke("list_tweaks"),
     setTweaks: (enable, disable) => invoke("set_tweaks", { enable, disable }),
-    listMods: () => invoke("list_mods"),
-    listPlugins: () => invoke("list_plugins"),
+    listBuilds: () => invoke("list_builds"),
     readIni: (file) => invoke("read_ini", { file }),
     aiContext: () => invoke("ai_context"),
     verifyStock: () => invoke("verify_stock"),
