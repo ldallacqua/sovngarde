@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "name": "Sovngarde Starter",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "channel": "beta",
   "game": {
     "id": "skyrimse",
@@ -59,6 +59,22 @@
       "size": 17068
     },
     {
+      "id": "unofficial-patch",
+      "name": "Unofficial Skyrim Special Edition Patch - USSEP",
+      "why": "Fixes thousands of bugs in the base game and its DLCs. Many mods, Live Another Life included, need it.",
+      "source": {
+        "nexus": {
+          "modId": 266,
+          "fileId": 209150
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "4.2.5b",
+      "size": 157221268
+    },
+    {
       "id": "skyui",
       "name": "SkyUI",
       "why": "PC-friendly inventory, magic and map menus, and the Mod Configuration Menu most mods use.",
@@ -73,9 +89,27 @@
       },
       "version": "6.11",
       "size": 2693003
+    },
+    {
+      "id": "alternate-start-lal",
+      "name": "Alternate Start - Live Another Life - SSE",
+      "why": "Start a new game as a hunter, an innkeeper's guest, a shipwreck survivor and more, instead of the Helgen cart.",
+      "source": {
+        "nexus": {
+          "modId": 272,
+          "fileId": 175926
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "4.1.4",
+      "size": 5134346
     }
   ],
   "plugins": [
-    "SkyUI_SE.esp"
+    "Unofficial Skyrim Special Edition Patch.esp",
+    "SkyUI_SE.esp",
+    "Alternate Start - Live Another Life.esp"
   ]
 }

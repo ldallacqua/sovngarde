@@ -1,0 +1,18 @@
+name = "Alternate Start - Live Another Life - SSE"
+why = "Start a new game as a hunter, an innkeeper's guest, a shipwreck survivor and more, instead of the Helgen cart."
+
+[source]
+# 4.1.4, the last file before the Anniversary Edition. Its readme asks for 1.5.97 or greater and USSEP 4.2.4 or
+# greater. 4.2.6a needs 1.7.99 and USSEP 4.3.9. Archived on Nexus: re-pin if it goes.
+nexus = { mod = 272, file = 175926 }
+
+[install]
+kind = "plain"
+
+# Requires: unofficial-patch (a master of its plugin; in the list, before it).
+# Plugin: header 1.70, form 44, masters: the base game and USSEP.
+# Conflicts (checked 2026-12-02, list 0.2.0): wins over USSEP on MQ101 and MQ102, on purpose. No other mod edits the
+#   Abandoned Prison cell or the Helgen quests. No loose copies of its quest scripts anywhere.
+# Load order: LOOT's "Alternate Start" group, after SkyUI_SE.esp. No rule needed.
+# Settings: its own INI turns off the leftover Helgen tutorials. Needs subtitles on (the `subtitles` tweak is on).
+# Save safety: new game. It changes how a game starts.

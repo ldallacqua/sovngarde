@@ -221,20 +221,22 @@ For curators, [libloot](https://github.com/loot/libloot) (the library behind LOO
 (`crates/loot`), which the MIT app never links and players never get. Later, if users may add their own mods on top
 of the list, it could place only those plugins.
 
-## Starter list (0.1.0)
+## Starter list (0.2.0)
 
-`modlist/` holds the smallest list that exercises the whole installer: a Nexus Premium download, extraction,
-MO2 mod folders and the load order. SKSE itself comes from the `skse` step, which the app runs first in
-the same "Mod list" stage.
+`modlist/` holds a small list that exercises the whole installer: a Nexus Premium download, extraction,
+MO2 mod folders and the load order. 0.2.0 added the first mods that went through the curation
+process. SKSE itself comes from the `skse` step, which the app runs first in the same "Mod list" stage.
 
 | Mod | Why |
 |-----|-----|
 | Address Library for SKSE Plugins | SKSE plugins find game code through it; BEES and SkyUI need it. |
 | Backported Extended ESL Support (BEES) | Lets 1.5.97 load the Anniversary Creation Club plugins. |
 | BEES Papyrus Scripts | Scripts the Anniversary content calls that 1.5.97 lacks. |
+| Unofficial Skyrim Special Edition Patch (USSEP) 4.2.5b | Base game and DLC bug fixes; the last version for 1.5.97. |
 | SkyUI | PC menus and the Mod Configuration Menu. |
+| Alternate Start - Live Another Life 4.1.4 | A new game starts as one of many lives instead of the Helgen cart ride. |
 
-Not verified yet: the real archive layouts (the installer finds the Data root by itself; a mod file can set
+The six archives install on a real workspace (the installer finds the Data root by itself; a mod file can set
 `install.data` when that fails). A FOMOD archive stops the step with a clear error until the FOMOD installer
 exists. The list's history is in `modlist/CHANGELOG.md`.
 

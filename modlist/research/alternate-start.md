@@ -66,8 +66,8 @@ bound-hands pose in the race menu.
 
 ## Not verified
 
-- **The in-game test** (the owner's): a new character on `Curation`, a start such as the hunter's camp, then the
-  vanilla Helgen start ([TESTING.md](../../docs/curation/TESTING.md)).
+- **The in-game test:** done on 2026-12-02. The owner started a new character on the release candidate and gave the
+  go-ahead; both mods went into list 0.2.0. Save and reload, and each of the starts, were not tested.
 - **USCCCP** (Nexus 18975): its current file (8.5) needs USSEP 4.3.9. Its last file before 1.6 (5.22) only covers
   the Creation Club content of 2021, in numbered folders. Which of its patches would fit this list is open.
 - **Anniversary Creation Club plugins:** 17 Creation Club plugins the 1.5.97 `Skyrim.ccc` doesn't list (Fishing,

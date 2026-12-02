@@ -1,0 +1,17 @@
+name = "Unofficial Skyrim Special Edition Patch - USSEP"
+why = "Fixes thousands of bugs in the base game and its DLCs. Many mods, Live Another Life included, need it."
+
+[source]
+# 4.2.5b, the last file before the Anniversary Edition: built for the 1.5.97 masters the Stock Game has.
+# Newer files need 1.6.1130+ or 1.7.99+. Archived on Nexus: re-pin if it goes. Decision: decisions/0001.
+nexus = { mod = 266, file = 209150 }
+
+[install]
+kind = "plain"
+
+# Plugin: ESM-flagged, header 1.70, masters: the base game only.
+# Conflicts (checked 2026-12-02, list 0.2.0): no file in common with any other mod (a plugin, two BSAs, an INI,
+#   docs). Live Another Life overrides it on MQ101 and MQ102, on purpose.
+# Load order: LOOT's "Unofficial Patches" group, first among the list's plugins. No rule needed.
+# Not covered: the Anniversary Edition's Creation Club content (USCCCP needs USSEP 4.3.9; left out).
+# Save safety: new game. USSEP belongs in a game from the start.

@@ -5,7 +5,7 @@
 # Format: docs/MODLIST.md ("Manifest format").
 
 name = "Sovngarde Starter"
-version = "0.1.0"
+version = "0.2.0"
 channel = "beta"
 min_app_version = "0.1.0"
 
@@ -15,14 +15,18 @@ mods = [
   "address-library",
   "bees",
   "bees-scripts",
+  "unofficial-patch",
   "skyui",
+  "alternate-start-lal",
 ]
 
 # Load order of the list's own plugins. They load after the base game and every
 # Creation Club plugin in Skyrim.ccc. The curator sorts this list with LOOT when
 # the list changes; users always get exactly this order.
 plugins = [
+  "Unofficial Skyrim Special Edition Patch.esp",
   "SkyUI_SE.esp",
+  "Alternate Start - Live Another Life.esp",
 ]
 
 [game]

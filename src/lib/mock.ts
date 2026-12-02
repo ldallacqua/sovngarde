@@ -110,7 +110,7 @@ export function createMockBackend(): Backend {
     scenarioId === "ready-playing" || scenarioId === "ready-close-playing" || scenarioId === "ready-quit-pending" || scenarioId === "ready-candidate-playing";
   // Curator scenarios: a Curation profile with trial mods (the release candidate), and one with it running.
   const candidate = scenarioId === "ready-candidate" || scenarioId === "ready-candidate-playing" || scenarioId === "mods-candidate"
-    ? { trial: ["Alternate Start - Live Another Life - SSE", "Unofficial Skyrim Special Edition Patch - USSEP"] }
+    ? { trial: ["Static Mesh Improvement Mod - SMIM", "Immersive Citizens - AI Overhaul SSE"] }
     : null;
   let mo2Profile = scenarioId === "ready-candidate-playing" ? CANDIDATE_PROFILE : "Default";
   // The mock game: MO2 opens on Play, the game shows up a few seconds later and quits after a while.
@@ -676,8 +676,8 @@ export function createMockBackend(): Backend {
       if (state.skse) listed.push({ name: "SKSE64", version: "2.0.20", modId: 30379, inList: true, inCandidate: hasCandidate, trial: false });
       const trial = hasCandidate
         ? [
-            { name: "Alternate Start - Live Another Life - SSE", version: "4.1.4", modId: 272, inList: false, inCandidate: true, trial: true },
-            { name: "Unofficial Skyrim Special Edition Patch - USSEP", version: "4.2.5b", modId: 266, inList: false, inCandidate: true, trial: true },
+            { name: "Static Mesh Improvement Mod - SMIM", version: "2.08", modId: 659, inList: false, inCandidate: true, trial: true },
+            { name: "Immersive Citizens - AI Overhaul SSE", version: "0.4.0", modId: 173, inList: false, inCandidate: true, trial: true },
           ]
         : [];
       const listPlugins = modlistManifest.plugins.filter(() => state.mods.length > 0);
@@ -687,9 +687,9 @@ export function createMockBackend(): Backend {
         gameContent: state.mo2 ? 78 : 0,
         plugins: hasCandidate
           ? [
-              { name: "Unofficial Skyrim Special Edition Patch.esp", inList: false, inCandidate: true, trial: true },
               ...listPlugins.map((name) => ({ name, inList: true, inCandidate: true, trial: false })),
-              { name: "Alternate Start - Live Another Life.esp", inList: false, inCandidate: true, trial: true },
+              { name: "SMIM-SE-Merged-All.esp", inList: false, inCandidate: true, trial: true },
+              { name: "Immersive Citizens - AI Overhaul.esp", inList: false, inCandidate: true, trial: true },
             ]
           : listPlugins.map((name) => ({ name, inList: true, inCandidate: false, trial: false })),
         anniversaryPlugins: state.mo2 ? 17 : 0,

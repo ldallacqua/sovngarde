@@ -4,6 +4,40 @@ Each version says whether it's safe for an existing save. Changes are marked **A
 **Removed**, **Fixed** or **Changed** (settings), with the review's results under each one. How to write an entry:
 "Write the changelog" in [../docs/curation/MANIFEST.md](../docs/curation/MANIFEST.md).
 
+## 0.2.0 (2026-12-02): new game required
+
+A new start for every character, and the base bug-fix patch it needs.
+
+- **Added:** Unofficial Skyrim Special Edition Patch (USSEP) 4.2.5b
+  ([Nexus 266](https://www.nexusmods.com/skyrimspecialedition/mods/266), file 209150), after BEES. Why: fixes
+  thousands of bugs in the base game and its DLCs, and Live Another Life needs it.
+  - **Files:** the last file before the Anniversary Edition, built for the 1.5.97 masters the Stock Game has. Newer
+    files need 1.6.1130+ or 1.7.99+ ([decision 0001](decisions/0001-ussep-version.md)). Archived on Nexus.
+  - **Installer:** plain archive.
+  - **Conflicts:** no file in common with any other mod. No record conflicts with the list, except Live Another
+    Life's on purpose.
+  - **Not covered:** the Anniversary Edition's Creation Club content. USCCCP needs USSEP 4.3.9, so it stays out.
+- **Added:** Alternate Start - Live Another Life 4.1.4
+  ([Nexus 272](https://www.nexusmods.com/skyrimspecialedition/mods/272), file 175926), on top of the list. Why: start
+  a new game as one of many lives instead of the Helgen cart ride.
+  - **Files:** the last file before the Anniversary Edition; its readme asks for 1.5.97 or greater and USSEP 4.2.4
+    or greater. 4.2.6a needs 1.7.99 and USSEP 4.3.9. Archived on Nexus.
+  - **Installer:** plain archive.
+  - **Conflicts:** wins over USSEP on MQ101 and MQ102, on purpose (USSEP is its master). No other mod edits the
+    Abandoned Prison cell or the Helgen quests. No loose copies of its quest scripts.
+  - **Settings:** its own INI turns off the leftover Helgen tutorials. It needs subtitles on; the list's
+    `subtitles` tweak is on.
+- **Load order:** LOOT (masterlist v0.29) put `Unofficial Skyrim Special Edition Patch.esp` first among the list's
+  plugins and `Alternate Start - Live Another Life.esp` after `SkyUI_SE.esp`. No rule needed.
+- **Plugins:** 3 of the list's own, all full, after the base game, the Creation Club plugins in `Skyrim.ccc` and the
+  17 other Anniversary plugins (on in every profile since this version's lab work).
+- **Tested:** the owner started a new character on the release candidate on 2026-12-02 (`skse64.log`: data loaded,
+  new game, no errors), and gave the go-ahead.
+- **Not tested:** save and reload; each of the starts.
+- **Verified:** the `modlist` step installed both mods into `Default` from the lab's archives. The same files as in
+  the lab, the same plugins and load order. In MO2's priority USSEP sits under SkyUI, not above it as in the lab;
+  they share no files, so nothing changes.
+
 ## 0.1.0 (2026-11-29): first version, new install only
 
 The starter list: the smallest list that exercises the installer (a Nexus Premium download, extraction, MO2 mod
