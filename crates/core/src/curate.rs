@@ -78,11 +78,11 @@ pub struct Flag {
     pub message: String,
 }
 
-fn info_flag(message: impl Into<String>) -> Flag {
+pub(crate) fn info_flag(message: impl Into<String>) -> Flag {
     Flag { level: Level::Info, message: message.into() }
 }
 
-fn warn_flag(message: impl Into<String>) -> Flag {
+pub(crate) fn warn_flag(message: impl Into<String>) -> Flag {
     Flag { level: Level::Warn, message: message.into() }
 }
 
@@ -419,10 +419,8 @@ const REQUIREMENTS: &str = "modRequirements { dlcRequirements { gameExpansion { 
 /// contain, and flags for the curator. `list` marks mods the list already has.
 pub fn info(t: &dyn Transport, mod_id: u64, list: Option<&Manifest>) -> Result<ModInfo> {
     let listed = list_mod_ids(list);
-    let root = fetch_mods(t, &[mod_id], &format!("{MOD_FIELDS} {REQUIREMENTS}"))?
-        .into_iter()
-        .next()
-        .ok_or_else(|| {
+    let root =
+        fetch_mods(t, &[mod_id], &format!("{MOD_FIELDS} {REQUIREMENTS}"))?.into_iter().next().ok_or_else(|| {
             Error::Precondition(format!(
                 "Nexus Mods has no Skyrim Special Edition mod {mod_id}. Check the id: it may be wrong, hidden or \
                  deleted."
@@ -729,7 +727,8 @@ pub fn contents_flags(entries: &[Entry], total: u64, before_ae: bool) -> Vec<Fla
     // File names, each once, in path order.
     let names = |found: &[usize], limit: usize| -> String {
         let mut seen = HashSet::new();
-        let unique: Vec<String> = found.iter().map(|i| file_name(*i)).filter(|n| seen.insert(n.to_lowercase())).collect();
+        let unique: Vec<String> =
+            found.iter().map(|i| file_name(*i)).filter(|n| seen.insert(n.to_lowercase())).collect();
         let more = unique.len().saturating_sub(limit);
         let shown = unique.into_iter().take(limit).collect::<Vec<_>>().join(", ");
         if more > 0 { format!("{shown} and {more} more") } else { shown }
@@ -752,8 +751,7 @@ pub fn contents_flags(entries: &[Entry], total: u64, before_ae: bool) -> Vec<Fla
             ))
         });
     }
-    let root_files =
-        matching(&|p: &str| (p.ends_with(".dll") || p.ends_with(".exe")) && !p.contains("skse/plugins/"));
+    let root_files = matching(&|p: &str| (p.ends_with(".dll") || p.ends_with(".exe")) && !p.contains("skse/plugins/"));
     if !root_files.is_empty() {
         flags.push(info_flag(format!(
             "Program files outside SKSE/Plugins ({}): files for the game folder go in the mod's Root/ \
@@ -941,11 +939,11 @@ pub fn get(
 /// characters, or `<mod>-<file>.<type>` when Nexus gives none.
 fn archive_name(mod_id: u64, file: &ModFile) -> String {
     let base = file.file_name.rsplit(['/', '\\']).next().unwrap_or_default();
-    let clean: String =
-        base.chars().map(|c| if c.is_control() || "<>:\"|?*".contains(c) { '_' } else { c }).collect();
+    let clean: String = base.chars().map(|c| if c.is_control() || "<>:\"|?*".contains(c) { '_' } else { c }).collect();
     let clean = clean.trim().trim_end_matches(['.', ' ']);
     if clean.is_empty() || clean.chars().all(|c| c == '.') {
-        let kind: String = file.archive_type.as_deref().unwrap_or("archive").chars().filter(char::is_ascii_alphanumeric).collect();
+        let kind: String =
+            file.archive_type.as_deref().unwrap_or("archive").chars().filter(char::is_ascii_alphanumeric).collect();
         format!("{mod_id}-{}.{}", file.file_id, if kind.is_empty() { "archive" } else { &kind })
     } else {
         clean.to_string()
@@ -1040,7 +1038,8 @@ fn markers(text: &str) -> Markers {
         }
     }
     if found.se_1597.is_none() {
-        found.se_1597 = ["pre-ae", "pre ae", "pre-anniversary"].iter().find(|p| lower.contains(*p)).map(|p| p.to_string());
+        found.se_1597 =
+            ["pre-ae", "pre ae", "pre-anniversary"].iter().find(|p| lower.contains(*p)).map(|p| p.to_string());
     }
     if found.newer.is_none() {
         found.newer = NEWER_GAME_PHRASES.iter().find(|p| lower.contains(*p)).map(|p| p.to_string());
@@ -1197,9 +1196,40 @@ struct Tag {
 }
 
 const TAGS: &[&str] = &[
-    "b", "i", "u", "s", "size", "color", "font", "center", "left", "right", "quote", "code", "spoiler", "list", "*",
-    "heading", "line", "hr", "img", "url", "email", "youtube", "sup", "sub", "strike", "indent", "table", "tr", "td",
-    "th", "ol", "ul", "li", "highlight",
+    "b",
+    "i",
+    "u",
+    "s",
+    "size",
+    "color",
+    "font",
+    "center",
+    "left",
+    "right",
+    "quote",
+    "code",
+    "spoiler",
+    "list",
+    "*",
+    "heading",
+    "line",
+    "hr",
+    "img",
+    "url",
+    "email",
+    "youtube",
+    "sup",
+    "sub",
+    "strike",
+    "indent",
+    "table",
+    "tr",
+    "td",
+    "th",
+    "ol",
+    "ul",
+    "li",
+    "highlight",
 ];
 
 /// A known BBCode tag at the start of `s`, and its length.

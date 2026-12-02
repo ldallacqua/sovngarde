@@ -99,5 +99,12 @@ pub const STATE_DIR: &str = ".sovngarde";
 pub const STATE_FILE: &str = "sovngarde.json";
 pub const AI_CONTEXT_FILE: &str = "AI_CONTEXT.md";
 pub const MO2_PROFILE: &str = "Default";
+/// The curators' lab profile (docs/curation/README.md, "The lab").
+pub const LAB_PROFILE: &str = "Curation";
+/// LOOT's metadata for Skyrim SE. The branch matches the libloot version in `crates/loot`.
+pub const LOOT_MASTERLIST_URL: &str = "https://raw.githubusercontent.com/loot/skyrimse/v0.29/masterlist.yaml";
+pub const LOOT_PRELUDE_URL: &str = "https://raw.githubusercontent.com/loot/prelude/v0.29/prelude.yaml";
+/// The curator-only LOOT program (`crates/loot`, GPL). Never shipped with the app.
+pub const LOOT_EXE: &str = "sovngarde-loot.exe";
 /// Title of the MO2 executable entry used by the Play button.
 pub const MO2_SKSE_EXECUTABLE: &str = "SKSE";

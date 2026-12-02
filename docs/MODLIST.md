@@ -77,11 +77,13 @@ changes. It needs five guard rails:
 
 - Install BEES from Nexus (Premium download) — the first real use of the downloader below. Check its
   requirements (for example Address Library for SKSE Plugins).
-- **Verify on a real install** that MO2 loads every CC plugin listed in `Skyrim.ccc` (it treats them as primary
-  plugins); if it does not, write them into the profile's `plugins.txt` in `Skyrim.ccc` order.
-- **Verify on a real install** which master files the current Anniversary content expects: the 1.5.97 masters
-  the depot downgrade writes today, or the 1.6.x masters (some community downgrade guides, such as "Best of Both
-  Worlds", keep those and swap only the executable).
+- **Enable the Anniversary Creation Club plugins that `Skyrim.ccc` doesn't list.** Found on a real install on
+  2026-12-02: the 1.5.97 `Skyrim.ccc` lists 58 files, so 17 Creation Club plugins added later (Fishing, Goldbrand,
+  Dwarven Sanctuary, `_ResourcePack.esl`, …) are not loaded by the game on its own, and `Default`'s `plugins.txt`
+  leaves them off. The `modlist` step should write them as active, in a fixed order.
+- **Master files:** checked on a real install on 2026-12-02. The depot downgrade writes the 1.5.97 masters
+  (`Skyrim.esm`, `Update.esm`, the DLC masters), not the 1.6 ones some community guides ("Best of Both Worlds")
+  keep. The list's mods target those masters ([decision 0001](../modlist/decisions/0001-ussep-version.md)).
 
 ## Constraints to design around
 
@@ -218,9 +220,10 @@ Why not download LOOT and run it automatically:
   (patches, overrides). That judgment belongs in the list, not on each user's machine.
 - **Another dependency to ship and update**, with its own failure modes, for no gain over a pinned order.
 
-Later, if useful: embed [libloot](https://github.com/loot/libloot) (the library behind LOOT; a Rust crate) for
-curator tooling (`sovngarde modlist sort` to suggest an order, warnings about dirty plugins or missing patches)
-and, if users may add their own mods on top of the list, to place only those plugins.
+For curators, [libloot](https://github.com/loot/libloot) (the library behind LOOT, a Rust crate) runs behind
+`sovngarde curate sort` since 2026-12-02. It is GPL, so it lives in its own program, `sovngarde-loot`
+(`crates/loot`), which the MIT app never links and players never get. Later, if users may add their own mods on top
+of the list, it could place only those plugins.
 
 ## Starter list (0.1.0)
 

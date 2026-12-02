@@ -37,7 +37,8 @@ struct World {
 impl World {
     fn answer(&self, query: &str, vars: &Value) -> Value {
         if query.contains("legacyModsByDomain") {
-            let wanted: Vec<u64> = vars["ids"].as_array().unwrap().iter().map(|i| i["modId"].as_u64().unwrap()).collect();
+            let wanted: Vec<u64> =
+                vars["ids"].as_array().unwrap().iter().map(|i| i["modId"].as_u64().unwrap()).collect();
             let nodes: Vec<&Value> =
                 self.mods.iter().filter(|m| wanted.contains(&m["modId"].as_u64().unwrap())).collect();
             json!({ "legacyModsByDomain": { "nodes": nodes } })
@@ -92,10 +93,11 @@ fn has_flag(flags: &[Flag], level: Level, needle: &str) -> bool {
 
 /// Alternate Start - Live Another Life (272) and the Unofficial Patch (266), trimmed.
 fn lal_world() -> World {
-    let mut lal = mod_node(272, "Alternate Start - Live Another Life - SSE", vec![requirement(
-        266,
-        "Unofficial Skyrim Special Edition Patch - USSEP",
-    )]);
+    let mut lal = mod_node(
+        272,
+        "Alternate Start - Live Another Life - SSE",
+        vec![requirement(266, "Unofficial Skyrim Special Edition Patch - USSEP")],
+    );
     lal["version"] = json!("4.2.6a");
     lal["author"] = json!("Arthmoor");
     lal["category"] = json!("Gameplay");
@@ -150,7 +152,10 @@ fn mod_and_file_refs_accept_ids_and_links() {
     assert!(parse_mod_ref("https://www.nexusmods.com/skyrim/mods/9557").unwrap_err().to_string().contains("another"));
     assert!(parse_mod_ref("live another life").is_err());
     assert_eq!(parse_file_ref("175926").unwrap(), 175926);
-    assert_eq!(parse_file_ref("https://www.nexusmods.com/skyrimspecialedition/mods/272?tab=files&file_id=175926").unwrap(), 175926);
+    assert_eq!(
+        parse_file_ref("https://www.nexusmods.com/skyrimspecialedition/mods/272?tab=files&file_id=175926").unwrap(),
+        175926
+    );
     assert!(parse_file_ref("main").is_err());
 }
 
@@ -253,9 +258,16 @@ fn info_warns_about_vr_mods() {
 
 #[test]
 fn requirements_handle_cycles_outside_links_other_games_and_missing_mods() {
-    let mut root = mod_node(100, "Root Mod", vec![requirement(200, "Middle"), json!({
+    let mut root = mod_node(
+        100,
+        "Root Mod",
+        vec![
+            requirement(200, "Middle"),
+            json!({
         "modId": "0", "modName": "Outside Tool", "notes": "Get the 1.5.97 build", "url": "https://example.com/tool",
-        "externalRequirement": true, "gameId": "1704" })]);
+        "externalRequirement": true, "gameId": "1704" }),
+        ],
+    );
     root["description"] = json!("For Skyrim 1.6.1170 and later.");
     let mut middle = mod_node(200, "Middle", vec![requirement(300, "Leaf"), requirement(100, "Root Mod")]);
     middle["status"] = json!("hidden");
@@ -275,13 +287,16 @@ fn requirements_handle_cycles_outside_links_other_games_and_missing_mods() {
 
     let found: Vec<(Option<u64>, &str, u32)> =
         info.requirements.iter().map(|r| (r.mod_id, r.name.as_str(), r.depth)).collect();
-    assert_eq!(found, [
-        (Some(200), "Middle", 1),
-        (None, "Outside Tool", 1),
-        (Some(300), "Leaf", 2),
-        (Some(400), "Oldrim Resource", 3),
-        (Some(500), "Gone", 3),
-    ]);
+    assert_eq!(
+        found,
+        [
+            (Some(200), "Middle", 1),
+            (None, "Outside Tool", 1),
+            (Some(300), "Leaf", 2),
+            (Some(400), "Oldrim Resource", 3),
+            (Some(500), "Gone", 3),
+        ]
+    );
     let outside = &info.requirements[1];
     assert!(outside.external);
     assert_eq!(outside.url, "https://example.com/tool");
@@ -419,7 +434,10 @@ fn version_markers_tell_game_versions_from_mod_versions() {
     assert_eq!(markers("Works on 1.6.x").newer.as_deref(), Some("1.6.x"));
     assert_eq!(markers("Game 1.6+ only").newer.as_deref(), Some("1.6+"));
     assert_eq!(markers("Works on SE and AE.").newer.as_deref(), Some("AE"));
-    assert_eq!(markers("You must be using the latest release of the game.").newer.as_deref(), Some("latest release of the game"));
+    assert_eq!(
+        markers("You must be using the latest release of the game.").newer.as_deref(),
+        Some("latest release of the game")
+    );
     assert_eq!(markers("The pre-AE build"), Markers { se_1597: Some("pre-ae".into()), newer: None });
     // A mod's own versions.
     assert_eq!(markers("v1.6.2 fixes a typo. Version 1.7.3 adds a spell. 11.6.400"), Markers::default());

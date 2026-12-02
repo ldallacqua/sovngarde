@@ -18,7 +18,14 @@ the [curation process](README.md).
   build fails and the mod must be re-pinned.
 - **ARCHIVED files can disappear.** The build warns. Re-pin before the author removes the file.
 - **Root files go in `Root/`, and never `Root/Data`.** Root Builder skips `Data` inside `Root/` without a word.
-- **The Stock Game is not the Steam game.** It lives at `<workspace>\Stock Game`, and it's 1.5.97.
+- **The Stock Game is not the Steam game.** It lives at `<workspace>\Stock Game`, and it's 1.5.97, with the 1.5.97
+  master files.
+- **Some Creation Club plugins are off.** The 1.5.97 `Skyrim.ccc` doesn't list the 17 added later (Fishing,
+  Goldbrand, `_ResourcePack.esl`, …), so the game doesn't load them on its own, and `Default` leaves them off until
+  the `modlist` step enables them. `curate sort` lists them under "installed but not active". Don't count on them
+  in a test yet.
+- **`curate install` and `curate sort` refuse while MO2 runs.** MO2 would overwrite their profile changes when it
+  exits.
 
 ## MO2
 

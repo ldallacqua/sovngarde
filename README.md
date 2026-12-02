@@ -100,6 +100,7 @@ see [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## License
 
-[MIT](LICENSE). Skyrim is a trademark of Bethesda Softworks; Sovngarde is an unofficial fan tool and ships no
+[MIT](LICENSE), except `crates/loot` (`sovngarde-loot`, a curator-only tool built on LOOT's library), which is
+[GPL-3.0-or-later](crates/loot/LICENSE) and is not part of the app. Skyrim is a trademark of Bethesda Softworks; Sovngarde is an unofficial fan tool and ships no
 game files. Mod Organizer 2, Root Builder and DepotDownloader are downloaded from their official GitHub releases at
 runtime; SKSE64 and the mods in the list come from Nexus Mods with your own account.

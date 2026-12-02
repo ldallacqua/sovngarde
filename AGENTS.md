@@ -16,6 +16,7 @@ Steam install, and exposes it to AI agents over MCP. Product overview: [README.m
 | `crates/core/data/ini-tweaks.json` | Curated INI tweak catalog (data, not code). |
 | `crates/core/data/templates/` | Base `Skyrim.ini` / `SkyrimPrefs.ini` per graphics preset. |
 | `crates/cli/` | `sovngarde` CLI and `sovngarde mcp` stdio server. |
+| `crates/loot/` | `sovngarde-loot`: LOOT's library for `curate sort`. **GPL-3.0-or-later**, a separate program the MIT app never links and players never get. Keep it small. |
 | `src-tauri/src/lib.rs` | Tauri commands — thin wrappers over core. Keep logic out of here. |
 | `src/lib/` | Frontend state (`store.ts`), IPC client (`backend.ts`), browser mock (`mock.ts`), i18n, journey model. |
 | `src/views/stages/` | One component per journey stage. |
@@ -43,6 +44,7 @@ cargo test --workspace    # Rust tests
 cargo clippy --workspace --all-targets -- -D warnings
 cargo run -p sovngarde-cli -- status --json
 cargo run -p sovngarde-cli -- curate info 272   # research a mod on Nexus (no key, no download)
+cargo build -p sovngarde-loot                   # once, for `curate sort` (curator-only, GPL)
 ```
 
 On deep Windows paths set `CARGO_TARGET_DIR` to a short folder if linking fails.
@@ -87,6 +89,10 @@ the manifest entry, a check that the one-click install matches the lab, and a ch
   MCP tools). Their flags are leads; read the source before you act on one.
 - Download lab files with `curate get <mod> <file>`: show the owner what it prints first, and add `--yes` (MCP:
   `confirmSize`) only after their yes on that file and size.
+- **The curator does the lab work; the owner tests.** Install the mod and its requirements with `curate install`,
+  sort with `curate sort`, review conflicts, and leave `Curation` ready to play, with what to try. Ask about FOMOD
+  options only when a choice matters. The owner launches the game, tests, and gives the go-ahead; only then change
+  the manifest. Afterwards, `curate select Default`.
 - Never curate in the `Default` profile: the `modlist` step rewrites it.
 - Downloads need the owner's yes on the exact files and sizes.
 - Use the owner's Nexus key only through `nexus::stored_key()`. Never print or log it, or a signed download link.

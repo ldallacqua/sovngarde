@@ -21,7 +21,7 @@ use crate::pipeline::{self, RunOptions};
 use crate::settings;
 use crate::workspace::Layout;
 use crate::{Error, Result};
-use crate::{context, curate, launch, manifest, mo2, snapshot, status, tweaks};
+use crate::{context, curate, lab, launch, manifest, mo2, snapshot, status, tweaks};
 
 const SUPPORTED_PROTOCOLS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
@@ -36,8 +36,9 @@ log), or they sign in to Steam for DepotDownloader. Prefer asking them to run it
 which shows the commands or the QR code. The 'modlist' step downloads the curated mod list from Nexus Mods and needs the user's Nexus Premium account connected in the desktop app. Never ask the user for passwords or API keys. \
 To research a mod for the curated list, follow docs/curation in the Sovngarde repository and use the curate_* tools \
 (curate_search, curate_info, curate_files, curate_describe, curate_preview; curate_get downloads one file for the \
-lab, only after the owner's yes on its exact size). The others read Nexus without an API key and \
-download nothing. Their flags are leads, not verdicts.";
+lab, only after the owner's yes on its exact size). The research tools read Nexus without an API key and \
+download nothing. Their flags are leads, not verdicts. curate_install and curate_sort set up the Curation profile for \
+the owner's in-game test; ask them to close MO2 first. The owner launches the game.";
 
 pub fn serve(workspace: Option<PathBuf>) -> Result<()> {
     let stdin = std::io::stdin();
@@ -237,6 +238,27 @@ fn tool_definitions() -> Vec<Value> {
             }),
             &["mod", "file"],
         ),
+        tool(
+            "curate_install",
+            "Install a file curate_get downloaded as an MO2 mod in the Curation profile (created from Default when \
+             missing), on top of its mods, with its plugins enabled. Reports each plugin's masters, ESL flag and \
+             form version, missing masters, BSAs and INIs, and selects Curation so MO2 and Play open it. MO2 must \
+             be closed. FOMOD installers aren't supported yet.",
+            json!({
+                "mod": mod_schema(),
+                "file": { "type": ["integer", "string"], "description": "File id, or a link with file_id=" },
+                "name": { "type": "string", "description": "MO2 folder name (default: the Nexus mod name)" }
+            }),
+            &["mod", "file"],
+        ),
+        tool(
+            "curate_sort",
+            "Sort the Curation profile's plugins with LOOT and write its load order. Returns the new order and \
+             LOOT's messages (missing masters, dirty plugins, incompatibilities). Downloads LOOT's masterlist. \
+             MO2 must be closed. Needs the curator-only sovngarde-loot program next to this one.",
+            json!({}),
+            &[],
+        ),
     ]
 }
 
@@ -347,8 +369,9 @@ fn run_tool(workspace: &Option<PathBuf>, name: &str, args: &Value) -> Result<Val
         }
         "curate_search" => {
             let sort = match args.get("sort").and_then(Value::as_str) {
-                Some(name) => curate::SearchSort::parse(name)
-                    .ok_or_else(|| Error::Other(format!("unknown sort '{name}'")))?,
+                Some(name) => {
+                    curate::SearchSort::parse(name).ok_or_else(|| Error::Other(format!("unknown sort '{name}'")))?
+                }
                 None => curate::SearchSort::Endorsements,
             };
             let count = args.get("count").and_then(Value::as_u64).unwrap_or(10).min(50) as u32;
@@ -412,6 +435,18 @@ fn run_tool(workspace: &Option<PathBuf>, name: &str, args: &Value) -> Result<Val
                 }
             }
         }
+        "curate_install" => {
+            let ctx = StepContext::detached(StepId::Modlist);
+            serde_json::to_value(lab::install(
+                &ctx,
+                &curate::Nexus,
+                &layout,
+                id_arg(args, "mod", curate::parse_mod_ref)?,
+                id_arg(args, "file", curate::parse_file_ref)?,
+                args.get("name").and_then(Value::as_str),
+            )?)?
+        }
+        "curate_sort" => serde_json::to_value(lab::sort(&StepContext::detached(StepId::Modlist), &layout)?)?,
         other => return Err(Error::Other(format!("unknown tool '{other}'"))),
     })
 }

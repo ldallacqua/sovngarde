@@ -49,6 +49,11 @@ pub fn close_mo2(layout: &Layout, timeout: Duration) -> usize {
     pids.len()
 }
 
+/// True while an MO2 of this workspace runs. It rewrites the profile files when it exits.
+pub fn mo2_running(layout: &Layout) -> bool {
+    !mo2_processes(layout).is_empty()
+}
+
 /// Wait until this workspace's game has quit: two looks in a row, `poll` apart, that find
 /// neither the game nor SKSE's loader. One look could fall between the loader and the game it
 /// starts, and the pause gives MO2 time to tidy up after the game (Root Builder clears the

@@ -15,7 +15,7 @@ use sovngarde_core::manifest::{self, ResolvedFile};
 use sovngarde_core::pipeline::{self, RunOptions};
 use sovngarde_core::settings::{self, Settings};
 use sovngarde_core::workspace::Layout;
-use sovngarde_core::{context, curate, launch, mo2, modlist, nexus, snapshot, status, tweaks};
+use sovngarde_core::{context, curate, lab, launch, mo2, modlist, nexus, snapshot, status, tweaks};
 
 #[derive(Parser)]
 #[command(name = "sovngarde", version, about = "Skyrim SE 1.5.97 + Mod Organizer 2 setup, for humans and AI agents")]
@@ -63,7 +63,8 @@ enum Command {
         #[command(subcommand)]
         action: ModlistAction,
     },
-    /// Research mods on Nexus for the list (docs/curation). Only `get` downloads, and only with --yes.
+    /// Research mods on Nexus for the list and try them in the Curation lab (docs/curation). Only
+    /// `get` downloads, and only with --yes.
     Curate {
         #[command(subcommand)]
         action: CurateAction,
@@ -193,6 +194,32 @@ enum CurateAction {
         yes: bool,
         #[arg(long)]
         json: bool,
+    },
+    /// Install a file `get` downloaded as an MO2 mod, on top of the Curation profile, and
+    /// check its plugins. MO2 must be closed.
+    Install {
+        /// Mod id or Nexus link.
+        #[arg(value_name = "MOD")]
+        mod_ref: String,
+        /// File id, or a link with file_id=.
+        #[arg(value_name = "FILE")]
+        file_ref: String,
+        /// MO2 folder name (default: the Nexus mod name).
+        #[arg(long)]
+        name: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Sort the Curation profile's plugins with LOOT (needs `cargo build -p sovngarde-loot`).
+    /// MO2 must be closed.
+    Sort {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Pick the MO2 profile that MO2 and Play open next: Curation for a test, Default after.
+    Select {
+        #[arg(value_name = "PROFILE")]
+        profile: String,
     },
 }
 
@@ -483,7 +510,9 @@ fn run_curate(action: CurateAction, layout: &Layout) -> Result<()> {
                 }
                 print_get_plan(&plan);
                 println!();
-                println!("Nothing downloaded. Downloads need the owner's yes on this file and size: run again with --yes.");
+                println!(
+                    "Nothing downloaded. Downloads need the owner's yes on this file and size: run again with --yes."
+                );
                 return Ok(());
             }
             let downloader = curate::PremiumDownloader::from_stored_key()?;
@@ -497,7 +526,83 @@ fn run_curate(action: CurateAction, layout: &Layout) -> Result<()> {
             println!("  blake3  {}", got.blake3);
             print_flags(&got.flags, "  ");
             println!();
-            println!("Install it from MO2's Downloads tab, in the Curation profile (docs/curation/INSTALL.md).");
+            println!(
+                "Install it in the lab with `sovngarde curate install {mod_id} {file_id}` (docs/curation/INSTALL.md)."
+            );
+        }
+        CurateAction::Install { mod_ref, file_ref, name, json } => {
+            let (mod_id, file_id) = (curate::parse_mod_ref(&mod_ref)?, curate::parse_file_ref(&file_ref)?);
+            let ctx = StepContext::new(StepId::Modlist, Arc::new(TerminalReporter), Arc::new(AtomicBool::new(false)));
+            let got = lab::install(&ctx, &nexus, layout, mod_id, file_id, name.as_deref())?;
+            if json {
+                return print_json(&got);
+            }
+            println!("{} {}  →  MO2/mods/{}  ({} files)", got.mod_name, got.version, got.folder, got.files);
+            if got.profile_created {
+                println!("Created the Curation profile from Default.");
+            }
+            for p in &got.plugins {
+                let kind = match (p.header.master, p.header.light) {
+                    (_, true) => "light",
+                    (true, false) => "master",
+                    _ => "plugin",
+                };
+                println!(
+                    "  {}  {kind}, header {:.2}, form {}, masters: {}",
+                    p.name,
+                    p.header.version,
+                    p.header.form_version,
+                    p.header.masters.join(", ")
+                );
+            }
+            for a in &got.archives {
+                println!("  {a}");
+            }
+            for i in &got.inis {
+                println!("  {i}");
+            }
+            print_flags(&got.flags, "  ");
+            println!();
+            println!(
+                "MO2 now opens the Curation profile. Select Default again after the test: `sovngarde curate select Default`."
+            );
+        }
+        CurateAction::Sort { json } => {
+            let ctx = StepContext::new(StepId::Modlist, Arc::new(TerminalReporter), Arc::new(AtomicBool::new(false)));
+            let got = lab::sort(&ctx, layout)?;
+            if json {
+                return print_json(&got);
+            }
+            println!("Load order of the Curation profile, after the base game and Creation Club:");
+            for (i, p) in got.order.iter().enumerate() {
+                println!("  {:>3}  {p}", i + 1);
+            }
+            println!("{}", if got.changed { "The order changed." } else { "The order didn't change." });
+            println!("Masterlist: {}", got.masterlist);
+            for n in &got.general {
+                println!("  {:<5}  {}", n.level, n.text);
+            }
+            for p in &got.plugins {
+                let group = p.group.as_deref().map(|g| format!("  (group: {g})")).unwrap_or_default();
+                println!("{}{group}", p.name);
+                for n in &p.notes {
+                    println!("  {:<5}  {}", n.level, n.text);
+                }
+            }
+            if !got.inactive.is_empty() {
+                println!("Installed but not active ({}): {}", got.inactive.len(), got.inactive.join(", "));
+            }
+            if !got.official_dirty.is_empty() {
+                println!(
+                    "LOOT finds {} of Bethesda's own plugins dirty (base game and Creation Club). Cleaning them is a \
+                     decision for the whole list, not for one mod (--json lists them).",
+                    got.official_dirty.len()
+                );
+            }
+        }
+        CurateAction::Select { profile } => {
+            lab::select_profile(layout, &profile)?;
+            println!("MO2 and Play now open the {profile} profile.");
         }
     }
     Ok(())

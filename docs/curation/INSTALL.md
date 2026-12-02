@@ -42,8 +42,7 @@ you make it.
   associate with "Download with manager" links.
 - **Check each archive:** its size matches the Files tab, and Nexus lists its MD5 for that file. `curate get` does
   both and flags a mismatch. The `md5=` value inside a download link is not the file's hash.
-- **Install from MO2's Downloads tab,** in the `Curation` profile. The archive stays there: it's the lab's record
-  of what was tested.
+- **The archive stays in MO2's downloads:** it's the lab's record of what was tested.
 
 ## 3. Look inside the archive
 
@@ -60,12 +59,18 @@ index (which may be missing or lowercase for some files). After the download, ch
 
 ## 4. Install
 
-- **FOMOD installers:** read every step and the description's advice, then choose each option on purpose. Never
-  accept a default because it's there. Write every choice down as **step / group / option names** exactly as the
-  installer shows them. Those names become the mod's `[[install.choices]]` (see [MANIFEST.md](MANIFEST.md)).
-  Explain any choice that isn't obvious.
-- **Plain archives:** the folder that maps onto `Data` becomes the mod folder. Note when you had to pick a subfolder
-  (that becomes `data = "…"` in the TOML).
+- **Plain archives, with Sovngarde:** `curate install <mod> <file>` (MCP: `curate_install`), with MO2 closed. It
+  creates `Curation` from `Default` if needed, copies the archive's data folder into `MO2/mods/<Nexus mod name>`
+  (`--name` to change it) with MO2's `meta.ini`, enables it on top of `Curation` with its plugins, and selects
+  `Curation`. It finds the data folder like the one-click installer does, so a plain archive that installs here
+  installs the same way from the manifest. Install requirements first, so a mod lands above them.
+- **FOMOD installers:** `curate install` stops on them for now; install them from MO2's Downloads tab. Read every
+  step and the description's advice, then choose each option on purpose. Never accept a default because it's there.
+  Ask the owner only about options that matter to the list. Write every choice down as **step / group / option
+  names** exactly as the installer shows them. Those names become the mod's `[[install.choices]]` (see
+  [MANIFEST.md](MANIFEST.md)). Explain any choice that isn't obvious.
+- **Plain archives by hand:** the folder that maps onto `Data` becomes the mod folder. Note when you had to pick a
+  subfolder (that becomes `data = "…"` in the TOML).
 - **Root files:** put them in the mod's `Root/` folder. Never put a `Data` folder inside `Root/`: Root Builder
   ignores it without a word, and Sovngarde's installer refuses it.
 - **Name the folder after the Nexus mod name.** It becomes the manifest's `name`. It must be unique in the list and
@@ -91,14 +96,14 @@ file conflicts. Place the trial mod in the lab where it will sit in that list.
 
 ## 6. Plugins
 
-- Enable the mod's plugins in the lab. A plugin the installer didn't install stays out.
-- Check each plugin's header in SSEEdit:
+- Enable the mod's plugins in the lab (`curate install` does). A plugin the installer didn't install stays out.
+- Check each plugin's header. `curate install` prints it, and flags missing masters; SSEEdit shows the rest:
   - every master is in the list, or in the game;
   - the ESL flag (a light plugin doesn't use a full slot);
   - the form version: 44 is current. 43 is a reason to look closer, not an error;
   - a 1.71 header needs BEES, which the list has.
 - Count plugins against the budget ([CONFLICTS.md](CONFLICTS.md), "Plugin budget").
-- Leave sorting to LOOT in the review stage.
+- Sort in the review stage, with `curate sort`.
 
 ## 7. Settings
 

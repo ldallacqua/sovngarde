@@ -31,6 +31,8 @@
 //! | [`status`]    | One-call snapshot of everything (used by UI, CLI and MCP)         |
 //! | [`nexus`]     | Nexus Mods API key validation + Windows Credential Manager        |
 //! | [`curate`]    | Curator tools: Nexus search, mod facts, requirements, file previews |
+//! | [`lab`]       | Curation lab: trial installs in the `Curation` profile, LOOT sorting |
+//! | [`plugin`]    | Plugin headers: flags, form version, masters                      |
 //! | [`mcp`]       | MCP server (stdio JSON-RPC): the AI bridge                        |
 
 pub mod archive;
@@ -45,6 +47,7 @@ pub mod error;
 pub mod events;
 pub mod game;
 pub mod ini;
+pub mod lab;
 pub mod launch;
 pub mod manifest;
 pub mod mcp;
@@ -52,6 +55,7 @@ pub mod mo2;
 pub mod modlist;
 pub mod nexus;
 pub mod pipeline;
+pub mod plugin;
 pub mod rootbuilder;
 pub mod settings;
 pub mod skse;

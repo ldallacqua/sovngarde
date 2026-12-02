@@ -24,7 +24,7 @@ A single mod that passes every criterion needs no record. Its TOML comments and 
 
 | # | Decision | Status |
 |---|---|---|
-| | None yet. | |
+| [0001](0001-ussep-version.md) | Pin USSEP 4.2.5b, the last version for Skyrim SE 1.5.97 | accepted |
 
 ## Decided before this folder existed
 

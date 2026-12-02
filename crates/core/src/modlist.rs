@@ -294,14 +294,39 @@ fn install_mod(
     }
 
     ctx.progress(None, format!("Extracting {}", m.name));
-    let staging = layout.downloads().join("_extract").join(&m.id);
+    let target = layout.mo2_mods().join(&m.name);
+    let files = unpack(layout, &archive_path, &m.install, &target, &m.name, &m.id)?;
+    write_meta(&target, manifest, m, &archive_path)?;
+    ctx.success(format!("Installed {} {} ({files} files)", m.name, m.version));
+    Ok(LockedMod {
+        id: m.id.clone(),
+        folder: m.name.clone(),
+        source: m.source,
+        version: m.version.clone(),
+        blake3: hash,
+        files,
+    })
+}
+
+/// Extract `archive_path` and copy its mod files into `target`, replacing what was there:
+/// the data folder, and the `game_root` folder into `Root/`. `label` names the mod in
+/// errors; `staging` names its extraction folder. Returns how many files were copied.
+pub(crate) fn unpack(
+    layout: &Layout,
+    archive_path: &Path,
+    install: &Install,
+    target: &Path,
+    label: &str,
+    staging: &str,
+) -> Result<u64> {
+    let staging = layout.downloads().join("_extract").join(staging);
     let _ = std::fs::remove_dir_all(&staging);
-    archive::extract(&archive_path, &staging)?;
-    let fail = |e: String| Error::Archive(format!("{}: {e}", m.name));
-    let Install::Plain { data, game_root } = &m.install;
+    archive::extract(archive_path, &staging)?;
+    let fail = |e: String| Error::Archive(format!("{label}: {e}"));
+    let Install::Plain { data, game_root } = install;
     // A mod with only `gameRoot` has no data files.
     let data_dir =
-        if data.is_none() && game_root.is_some() { None } else { Some(data_root(&staging, &m.install).map_err(fail)?) };
+        if data.is_none() && game_root.is_some() { None } else { Some(data_root(&staging, install).map_err(fail)?) };
     let game_root_dir = match game_root {
         Some(path) => {
             let dir = staging.join(path);
@@ -313,32 +338,22 @@ fn install_mod(
         None => None,
     };
 
-    let target = layout.mo2_mods().join(&m.name);
     if target.exists() {
-        std::fs::remove_dir_all(&target).at(&target)?;
+        std::fs::remove_dir_all(target).at(target)?;
     }
-    std::fs::create_dir_all(&target).at(&target)?;
+    std::fs::create_dir_all(target).at(target)?;
     let mut files = 0;
     if let Some(dir) = &data_dir {
-        files += archive::copy_dir_filtered(dir, &target, |rel| {
+        files += archive::copy_dir_filtered(dir, target, |rel| {
             !rel.components().next().is_some_and(|c| c.as_os_str().eq_ignore_ascii_case("fomod"))
         })?;
     }
     if let Some(dir) = &game_root_dir {
         files += archive::copy_dir(dir, &target.join(rootbuilder::ROOT_DIR))?;
     }
-    rootbuilder::check_mod(&target).map_err(fail)?;
-    write_meta(&target, manifest, m, &archive_path)?;
+    rootbuilder::check_mod(target).map_err(fail)?;
     let _ = std::fs::remove_dir_all(&staging);
-    ctx.success(format!("Installed {} {} ({files} files)", m.name, m.version));
-    Ok(LockedMod {
-        id: m.id.clone(),
-        folder: m.name.clone(),
-        source: m.source,
-        version: m.version.clone(),
-        blake3: hash,
-        files,
-    })
+    Ok(files)
 }
 
 /// The folder inside an extracted archive that becomes the MO2 mod folder: it maps onto
@@ -438,20 +453,27 @@ fn write_meta(target: &Path, manifest: &Manifest, m: &ManifestMod, archive_path:
     std::fs::write(&path, meta).at(&path)
 }
 
+/// The plugins the game loads by itself, in order: the base masters, then each Creation
+/// Club plugin in `Skyrim.ccc` that the Stock Game has.
+pub fn primary_plugins(layout: &Layout) -> Vec<String> {
+    let stock = layout.stock_game();
+    let mut primary: Vec<String> = BASE_MASTERS.iter().map(|s| s.to_string()).collect();
+    if let Ok(ccc) = std::fs::read_to_string(stock.join("Skyrim.ccc")) {
+        for line in ccc.lines().map(str::trim).filter(|l| !l.is_empty()) {
+            if stock.join("Data").join(line).is_file() && !primary.iter().any(|p| p.eq_ignore_ascii_case(line)) {
+                primary.push(line.to_string());
+            }
+        }
+    }
+    primary
+}
+
 /// Write the profile's `plugins.txt` and `loadorder.txt`: the base game, the Creation
 /// Club plugins in `Skyrim.ccc` order, then the list's plugins exactly as pinned.
 /// Plugins the user added themselves are kept after those.
 pub fn write_load_order(layout: &Layout, plugins: &[String]) -> Result<()> {
     let contains = |list: &[String], name: &str| list.iter().any(|p| p.eq_ignore_ascii_case(name));
-    let stock = layout.stock_game();
-    let mut primary: Vec<String> = BASE_MASTERS.iter().map(|s| s.to_string()).collect();
-    if let Ok(ccc) = std::fs::read_to_string(stock.join("Skyrim.ccc")) {
-        for line in ccc.lines().map(str::trim).filter(|l| !l.is_empty()) {
-            if stock.join("Data").join(line).is_file() && !contains(&primary, line) {
-                primary.push(line.to_string());
-            }
-        }
-    }
+    let primary = primary_plugins(layout);
     let ours = |name: &str| contains(&primary, name) || contains(plugins, name);
     let profile = layout.profile();
 

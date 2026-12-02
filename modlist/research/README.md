@@ -12,4 +12,4 @@ The evidence behind the list's choices, one note per question. Part of the
 
 | Note | Question | Checked |
 |---|---|---|
-| | None yet. | |
+| [alternate-start.md](alternate-start.md) | Install Live Another Life and its requirements on 1.5.97 | 2026-12-02 |

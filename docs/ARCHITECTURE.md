@@ -18,7 +18,7 @@
                            │  copy · downgrade · seal    │
                            │  mo2 · skse · tweaks · ini  │
                            │  nexus · curate · context   │
-                           │  mcp                        │
+                           │  lab · plugin · mcp         │
                            └──────────────┬──────────────┘
                      reads ▲              │ writes
           Steam install ───┘              ▼
@@ -28,9 +28,13 @@
 ## Crates
 
 - **`sovngarde-core`** — everything that touches disk, network or processes. No UI code. Public entry
-  points: `pipeline::run`, `status::collect`, `tweaks::*`, `mo2::*`, `nexus::*`, `curate::*`, `mcp::serve`.
+  points: `pipeline::run`, `status::collect`, `tweaks::*`, `mo2::*`, `nexus::*`, `curate::*`, `lab::*`,
+  `mcp::serve`.
 - **`sovngarde-cli`** — `sovngarde` binary. Human commands (`status`, `setup`, `verify`, `tweaks`, `ini`,
   `modlist`, `curate`, `mods`, `plugins`, `context`, `config`, `play`) and `sovngarde mcp`.
+- **`sovngarde-loot`** (`crates/loot`) — curator-only program for `curate sort`: LOOT's library (libloot) reads a
+  JSON request on stdin and prints the sorted order and LOOT's notes. GPL-3.0-or-later like libloot, so it is a
+  separate process that the MIT crates never link, and it is not bundled with the app.
 - **`sovngarde-desktop`** (`src-tauri`) — Tauri 2 app. Each `#[tauri::command]` calls core on a blocking
   thread. The executable also serves MCP when started with the `mcp` argument, so end users only need one exe.
 

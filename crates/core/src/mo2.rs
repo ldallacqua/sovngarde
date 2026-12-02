@@ -191,7 +191,12 @@ pub struct PluginEntry {
 }
 
 pub fn read_modlist(layout: &Layout) -> Vec<ModEntry> {
-    let Ok(raw) = std::fs::read_to_string(layout.profile().join("modlist.txt")) else { return vec![] };
+    read_modlist_in(&layout.profile())
+}
+
+/// The mods of the profile in `profile` (a folder under `MO2/profiles`), highest priority first.
+pub fn read_modlist_in(profile: &Path) -> Vec<ModEntry> {
+    let Ok(raw) = std::fs::read_to_string(profile.join("modlist.txt")) else { return vec![] };
     let lines: Vec<&str> = raw.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).collect();
     let count = lines.len();
     lines
@@ -211,7 +216,11 @@ pub fn read_modlist(layout: &Layout) -> Vec<ModEntry> {
 }
 
 pub fn read_plugins(layout: &Layout) -> Vec<PluginEntry> {
-    let Ok(raw) = std::fs::read_to_string(layout.profile().join("plugins.txt")) else { return vec![] };
+    read_plugins_in(&layout.profile())
+}
+
+pub fn read_plugins_in(profile: &Path) -> Vec<PluginEntry> {
+    let Ok(raw) = std::fs::read_to_string(profile.join("plugins.txt")) else { return vec![] };
     raw.lines()
         .map(str::trim)
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
@@ -226,7 +235,11 @@ pub fn read_plugins(layout: &Layout) -> Vec<PluginEntry> {
 
 /// Enable a mod in the profile's modlist.txt (added at the highest priority).
 pub fn enable_mod(layout: &Layout, mod_name: &str) -> Result<()> {
-    let path = layout.profile().join("modlist.txt");
+    enable_mod_in(&layout.profile(), mod_name)
+}
+
+pub fn enable_mod_in(profile: &Path, mod_name: &str) -> Result<()> {
+    let path = profile.join("modlist.txt");
     let raw = std::fs::read_to_string(&path).unwrap_or_else(|_| format!("{PROFILE_HEADER}\r\n"));
     let mut lines: Vec<String> = raw
         .lines()

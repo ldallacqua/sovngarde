@@ -75,7 +75,10 @@ it was there.
 the lab, checks the result, and the order is pinned in the manifest (see "Load order" in
 [../MODLIST.md](../MODLIST.md)).
 
-1. **Sort with LOOT,** started through MO2 in the lab, so it sees MO2's virtual Data folder.
+1. **Sort with `curate sort`,** with MO2 closed. It runs LOOT's library on the files MO2's virtual Data folder
+   would show (the game's Data, then `Curation`'s enabled mods in priority order, then Overwrite), with a fresh
+   masterlist, and writes `Curation`'s load order. It lists LOOT's notes, the installed plugins left off, and how
+   many of Bethesda's own plugins LOOT finds dirty (a decision for the whole list, not for one mod).
 2. **Read what moved.** If LOOT moved plugins you didn't touch, find out why (often a masterlist update) before
    accepting it.
 3. **Record every exception as LOOT metadata,** never as a drag:
@@ -83,7 +86,7 @@ the lab, checks the result, and the order is pinned in the manifest (see "Load o
    - a group, for a set of plugins that must sit before or after many others.
 
    Keep the rules in `modlist/loot/userlist.yaml`, so every curator sorts the same way. Create the file with the
-   first rule.
+   first rule, and teach `curate sort` to load it then (it reads only LOOT's masterlist today).
 4. **Check before writing a rule an author asks for.** Look at the actual record overlaps in SSEEdit first. An
    installer's order instructions can fight the list.
 5. **Recheck overlaps after the sort.** LOOT may satisfy a rule by moving a different plugin than the one you

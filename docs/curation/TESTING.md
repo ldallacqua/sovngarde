@@ -3,14 +3,16 @@
 How to test a change in game, judge save safety, and keep the whole list healthy over time. Part of the
 [curation process](README.md).
 
-Launching the game is the owner's action. The curator prepares the test, says exactly what to do, and reads the
-logs afterwards. If the owner asks the curator to launch it, follow the same steps.
+The owner runs the test. The curator leaves `Curation` installed, sorted and selected, says exactly what to try,
+and reads the logs afterwards. The owner's go-ahead after the test is what lets the curator change the manifest.
+If the owner asks the curator to launch the game, follow the same steps.
 
 ## Test protocol
 
 On the `Curation` profile, after the conflict review:
 
-1. **Select `Curation` in MO2,** and start the game through MO2's SKSE entry.
+1. **Start the game** with Sovngarde's Play button or MO2's SKSE entry. `curate install` already selected
+   `Curation`; check MO2's profile box if in doubt.
 2. **Main menu:** no error boxes, no missing-master warnings.
 3. **New game.** Use the list's start. Exercise what the mod changes: the start it adds, the menu it replaces, the
    area it edits.

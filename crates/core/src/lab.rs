@@ -1,0 +1,529 @@
+//! The curation lab: MO2's `Curation` profile, where a curator installs and sorts trial mods
+//! before they go into the list. The process: docs/curation/README.md.
+//!
+//! | Function | What it does |
+//! |---|---|
+//! | [`install`] | Installs a file `curate get` downloaded as an MO2 mod, enabled in `Curation`. |
+//! | [`sort`] | Sorts `Curation`'s plugins with LOOT, through the separate `sovngarde-loot` program. |
+//! | [`select_profile`] | Picks the profile MO2, and so Play, opens next. |
+//!
+//! The `modlist` step owns `Default`; nothing here writes to it. MO2 must be closed: it
+//! rewrites the profile files when it exits.
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use serde::{Deserialize, Serialize};
+
+use crate::constants::{LAB_PROFILE, LOOT_EXE, LOOT_MASTERLIST_URL, LOOT_PRELUDE_URL, USER_AGENT};
+use crate::curate::{self, Flag, GetPlan, Transport, info_flag, warn_flag};
+use crate::error::IoContext;
+use crate::events::StepContext;
+use crate::ini::IniDocument;
+use crate::manifest::{self, Install};
+use crate::workspace::Layout;
+use crate::{Error, Result, launch, mo2, modlist, plugin, rootbuilder};
+
+/// Marks the mod folders [`install`] made, so a re-install may replace them.
+const LAB_NOTE: &str = "Curation trial";
+
+pub fn profile(layout: &Layout) -> PathBuf {
+    layout.mo2().join("profiles").join(LAB_PROFILE)
+}
+
+fn ensure_mo2_closed(layout: &Layout) -> Result<()> {
+    if launch::mo2_running(layout) {
+        return Err(Error::Precondition(
+            "Close Mod Organizer 2 first: it rewrites the profile files when it exits, which would undo this.".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Create `Curation` from `Default` (its files, not its saves) when it doesn't exist yet.
+/// Returns true when it was created.
+pub fn ensure_profile(layout: &Layout) -> Result<bool> {
+    let lab = profile(layout);
+    if lab.join("modlist.txt").is_file() {
+        return Ok(false);
+    }
+    let default = layout.profile();
+    if !default.join("modlist.txt").is_file() {
+        return Err(Error::Precondition("MO2's Default profile isn't set up yet. Run Sovngarde's setup first.".into()));
+    }
+    std::fs::create_dir_all(lab.join("saves")).at(&lab)?;
+    for entry in std::fs::read_dir(&default).at(&default)?.flatten() {
+        let from = entry.path();
+        if from.is_file() {
+            let to = lab.join(entry.file_name());
+            std::fs::copy(&from, &to).at(&to)?;
+        }
+    }
+    Ok(true)
+}
+
+/// Make MO2 open the profile `name` next time. Play starts MO2's selected profile.
+pub fn select_profile(layout: &Layout, name: &str) -> Result<()> {
+    ensure_mo2_closed(layout)?;
+    let dir = layout.mo2().join("profiles").join(name);
+    if !manifest::is_safe_name(name) || !dir.join("modlist.txt").is_file() {
+        return Err(Error::Precondition(format!("MO2 has no profile named '{name}'.")));
+    }
+    let path = layout.mo2_ini();
+    let mut ini = IniDocument::load(&path)?;
+    ini.set("General", "selected_profile", &format!("@ByteArray({name})"));
+    ini.save(&path)
+}
+
+// --- Install -----------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LabInstall {
+    pub mod_id: u64,
+    pub file_id: u64,
+    pub mod_name: String,
+    pub version: String,
+    /// Folder under `MO2/mods/`. It is enabled with the highest priority in `Curation`.
+    pub folder: String,
+    pub files: u64,
+    pub plugins: Vec<PluginCheck>,
+    /// BSA archives. Never extract them.
+    pub archives: Vec<String>,
+    /// INI files at the top of the mod. The game reads `<plugin>.ini` next to its plugin.
+    pub inis: Vec<String>,
+    /// The mod has a `Root/` folder for Root Builder.
+    pub root_files: bool,
+    /// `Curation` didn't exist and was copied from `Default`.
+    pub profile_created: bool,
+    pub flags: Vec<Flag>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginCheck {
+    pub name: String,
+    #[serde(flatten)]
+    pub header: plugin::Header,
+    /// Masters that neither the game nor an enabled mod of `Curation` has.
+    pub missing_masters: Vec<String>,
+}
+
+/// Install file `file_id` of mod `mod_id`, already in MO2's downloads (`curate get`), as the MO2
+/// mod `folder` (default: the Nexus mod name). Enables it on top of `Curation` (created from
+/// `Default` when missing), adds its plugins, checks their headers and selects `Curation`.
+/// FOMOD installers aren't supported yet.
+pub fn install(
+    ctx: &StepContext,
+    t: &dyn Transport,
+    layout: &Layout,
+    mod_id: u64,
+    file_id: u64,
+    folder: Option<&str>,
+) -> Result<LabInstall> {
+    ensure_mo2_closed(layout)?;
+    let plan = curate::plan_get(t, layout, mod_id, file_id)?;
+    if !plan.downloaded {
+        return Err(Error::Precondition(format!(
+            "File {file_id} isn't in MO2's downloads yet. Download it first with `curate get {mod_id} {file_id}`, after \
+             the owner's yes."
+        )));
+    }
+    let folder = folder.map(str::trim).unwrap_or(plan.mod_name.trim()).to_string();
+    if !manifest::is_safe_name(&folder) {
+        return Err(Error::Precondition(format!(
+            "'{folder}' can't be a Windows folder name. Pick one with --name (MCP: name)."
+        )));
+    }
+    if modlist::load_lock(layout).is_some_and(|l| l.mods.iter().any(|m| m.folder.eq_ignore_ascii_case(&folder))) {
+        return Err(Error::Precondition(format!(
+            "'{folder}' is a mod the list already installs. The lab doesn't replace list mods: change it through the \
+             manifest."
+        )));
+    }
+    let target = layout.mo2_mods().join(&folder);
+    if target.exists() && !is_lab_mod(&target) {
+        return Err(Error::Precondition(format!(
+            "MO2 already has a mod folder '{folder}' that `curate install` didn't make. Pick another name with --name, \
+             or remove that folder."
+        )));
+    }
+    let profile_created = ensure_profile(layout)?;
+    let lab = profile(layout);
+
+    ctx.progress(None, format!("Extracting {}", plan.file.file_name));
+    let staging = format!("lab-{mod_id}-{file_id}");
+    let files = modlist::unpack(layout, &plan.destination, &Install::default(), &target, &folder, &staging)?;
+    write_meta(&target, &plan)?;
+    mark_download_installed(&plan.destination);
+    mo2::enable_mod_in(&lab, &folder)?;
+
+    let (mut plugins, mut archives, mut inis) = (Vec::new(), Vec::new(), Vec::new());
+    for entry in std::fs::read_dir(&target).at(&target)?.flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !path.is_file() {
+            continue;
+        } else if plugin::is_plugin(&path) {
+            plugins.push(name);
+        } else if has_ext(&path, "bsa") {
+            archives.push(name);
+        } else if has_ext(&path, "ini") && !name.eq_ignore_ascii_case("meta.ini") {
+            inis.push(name);
+        }
+    }
+    for list in [&mut plugins, &mut archives, &mut inis] {
+        list.sort_by_key(|n| n.to_lowercase());
+    }
+    add_plugins(&lab, &plugins)?;
+
+    let available = available_plugins(layout, &lab);
+    let mut flags = Vec::new();
+    let mut checks = Vec::new();
+    for name in &plugins {
+        let header = plugin::read_header(&target.join(name))?;
+        let missing: Vec<String> = header.masters.iter().filter(|m| !contains(&available, m)).cloned().collect();
+        for m in &missing {
+            flags.push(warn_flag(format!(
+                "{name} needs the master {m}, which neither the game nor an enabled mod in {LAB_PROFILE} has. Install \
+                 that requirement first."
+            )));
+        }
+        if header.version > 1.705 {
+            flags.push(info_flag(format!(
+                "{name} has a 1.71 header (Anniversary Edition Creation Kit): it needs BEES, which the list has."
+            )));
+        }
+        if header.form_version < 44 {
+            flags.push(info_flag(format!(
+                "{name} has form version {}: the old Skyrim format. A reason to look closer in SSEEdit, not an error.",
+                header.form_version
+            )));
+        }
+        if header.light {
+            flags.push(info_flag(format!("{name} is a light plugin: it takes no full load order slot.")));
+        }
+        checks.push(PluginCheck { name: name.clone(), header, missing_masters: missing });
+    }
+    let root_files = target.join(rootbuilder::ROOT_DIR).is_dir();
+    if root_files {
+        flags.push(info_flag(
+            "Has a Root/ folder: Root Builder puts those files next to SkyrimSE.exe while the game runs.",
+        ));
+    }
+    if !archives.is_empty() {
+        flags.push(info_flag(format!("{} BSA archive(s): never extract them.", archives.len())));
+    }
+    for ini in &inis {
+        flags.push(info_flag(format!("{ini}: read it, and note any setting the list should change.")));
+    }
+    if !plugins.is_empty() {
+        flags.push(info_flag("Sort the load order next: `curate sort`."));
+    }
+
+    select_profile(layout, LAB_PROFILE)?;
+    ctx.success(format!("Installed {folder} {} in the {LAB_PROFILE} profile ({files} files)", plan.file.version));
+    Ok(LabInstall {
+        mod_id,
+        file_id,
+        mod_name: plan.mod_name.clone(),
+        version: plan.file.version.clone(),
+        folder,
+        files,
+        plugins: checks,
+        archives,
+        inis,
+        root_files,
+        profile_created,
+        flags,
+    })
+}
+
+fn is_lab_mod(dir: &Path) -> bool {
+    std::fs::read_to_string(dir.join("meta.ini")).is_ok_and(|m| m.contains(&format!("notes={LAB_NOTE}")))
+}
+
+/// MO2's `meta.ini` for the mod folder. No commas in values: QSettings would read a list.
+fn write_meta(target: &Path, plan: &GetPlan) -> Result<()> {
+    let archive = plan.destination.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let meta = format!(
+        "[General]\r\ngameName=SkyrimSE\r\nmodid={mod_id}\r\nversion={version}\r\nnewestVersion={version}\r\n\
+         installationFile={archive}\r\nrepository=Nexus\r\n\
+         url=https://www.nexusmods.com/skyrimspecialedition/mods/{mod_id}\r\n\
+         notes={LAB_NOTE}: file {file_id} (sovngarde curate install)\r\n\r\n\
+         [installedFiles]\r\n1\\modid={mod_id}\r\n1\\fileid={file_id}\r\nsize=1\r\n",
+        mod_id = plan.mod_id,
+        file_id = plan.file.file_id,
+        version = plan.file.version.replace(',', "."),
+    );
+    let path = target.join("meta.ini");
+    std::fs::write(&path, meta).at(&path)
+}
+
+/// Mark the archive installed in its MO2 `.meta`, as MO2's own install does.
+fn mark_download_installed(archive: &Path) {
+    let mut path = archive.as_os_str().to_owned();
+    path.push(".meta");
+    let path = PathBuf::from(path);
+    if let Ok(meta) = std::fs::read_to_string(&path)
+        && meta.contains("installed=false")
+    {
+        let _ = std::fs::write(&path, meta.replacen("\ninstalled=false", "\ninstalled=true", 1));
+    }
+}
+
+/// Enable `names` in the profile: added at the end of `plugins.txt` and `loadorder.txt` until
+/// [`sort`] places them.
+fn add_plugins(lab: &Path, names: &[String]) -> Result<()> {
+    let path = lab.join("plugins.txt");
+    let mut lines = read_lines(&path);
+    for name in names {
+        lines.retain(|l| !l.trim_start_matches('*').eq_ignore_ascii_case(name));
+        lines.push(format!("*{name}"));
+    }
+    write_lines(&path, &lines)?;
+
+    let path = lab.join("loadorder.txt");
+    let mut lines = read_lines(&path);
+    for name in names {
+        if !lines.iter().any(|l| l.eq_ignore_ascii_case(name)) {
+            lines.push(name.clone());
+        }
+    }
+    write_lines(&path, &lines)
+}
+
+/// Plugins the game or an enabled mod of the profile provides.
+fn available_plugins(layout: &Layout, lab: &Path) -> Vec<String> {
+    let mut dirs = vec![layout.stock_game().join("Data")];
+    dirs.extend(data_paths(layout, lab));
+    dirs.iter()
+        .flat_map(|d| std::fs::read_dir(d).into_iter().flatten().flatten())
+        .filter(|e| plugin::is_plugin(&e.path()))
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect()
+}
+
+/// What MO2's virtual Data folder stacks on the game's own: Overwrite first, then the
+/// enabled mods, highest priority first.
+fn data_paths(layout: &Layout, lab: &Path) -> Vec<PathBuf> {
+    let mut paths = vec![layout.mo2().join("overwrite")];
+    paths.extend(
+        mo2::read_modlist_in(lab)
+            .into_iter()
+            .filter(|m| m.enabled && m.managed)
+            .map(|m| layout.mo2_mods().join(m.name)),
+    );
+    paths.retain(|p| p.is_dir());
+    paths
+}
+
+// --- Sort --------------------------------------------------------------------------------
+
+/// LOOT's masterlist groups for Bethesda's own plugins.
+const OFFICIAL_GROUPS: [&str; 2] = ["Main Plugins", "Creation Club"];
+
+/// A LOOT note.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LootNote {
+    /// `info`, `warn` or `error`.
+    pub level: String,
+    /// `message` (from the masterlist), `dirty`, `master`, `requirement` or `incompatibility`.
+    #[serde(default)]
+    pub kind: String,
+    pub text: String,
+}
+
+/// LOOT's notes on one active plugin, and its masterlist group when not `default`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LootPlugin {
+    pub name: String,
+    pub group: Option<String>,
+    pub notes: Vec<LootNote>,
+}
+
+/// What `sovngarde-loot` prints.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LootReport {
+    order: Vec<String>,
+    active: Vec<String>,
+    general: Vec<LootNote>,
+    plugins: Vec<LootPlugin>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LabSort {
+    /// The active plugins after the base game and Creation Club, in their new order.
+    pub order: Vec<String>,
+    /// The order differs from the one before.
+    pub changed: bool,
+    /// Installed plugins the profile leaves off.
+    pub inactive: Vec<String>,
+    pub general: Vec<LootNote>,
+    /// LOOT's notes on the active plugins, except the dirty notes on Bethesda's own.
+    pub plugins: Vec<LootPlugin>,
+    /// Bethesda's own plugins (base game, Creation Club) that LOOT finds dirty. Cleaning them
+    /// is a decision for the whole list, not for one mod.
+    pub official_dirty: Vec<String>,
+    /// Where LOOT's masterlist came from.
+    pub masterlist: String,
+}
+
+/// Sort `Curation`'s plugins with LOOT and write its load order. Downloads LOOT's
+/// masterlist first (an older copy is used, with a warning, when that fails).
+pub fn sort(ctx: &StepContext, layout: &Layout) -> Result<LabSort> {
+    ensure_mo2_closed(layout)?;
+    let lab = profile(layout);
+    if !lab.join("modlist.txt").is_file() {
+        return Err(Error::Precondition(format!(
+            "There's no {LAB_PROFILE} profile yet. Install a trial mod with `curate install` first."
+        )));
+    }
+    let exe = loot_exe()?;
+    let (masterlist, prelude, source) = loot_metadata(ctx, layout)?;
+    let request = serde_json::json!({
+        "gamePath": layout.stock_game(),
+        "localPath": lab,
+        "dataPaths": data_paths(layout, &lab),
+        "masterlist": masterlist,
+        "prelude": prelude,
+    });
+    ctx.progress(None, "Sorting with LOOT");
+    let report = run_loot(&exe, &request)?;
+
+    let primary = modlist::primary_plugins(layout);
+    let before: Vec<String> = mo2::read_plugins_in(&lab).into_iter().filter(|p| p.enabled).map(|p| p.name).collect();
+    write_load_order(&lab, &primary, &report.order, &report.active)?;
+    let order: Vec<String> = report.active.iter().filter(|p| !contains(&primary, p)).cloned().collect();
+    let changed = before != order;
+    let inactive = report.order.iter().filter(|p| !contains(&report.active, p)).cloned().collect();
+    let (official_dirty, plugins) = split_official_dirty(report.plugins);
+    ctx.success(format!(
+        "Sorted {} plugins with LOOT{}",
+        report.order.len(),
+        if changed { "" } else { " (no change)" }
+    ));
+    Ok(LabSort { order, changed, inactive, general: report.general, plugins, official_dirty, masterlist: source })
+}
+
+/// Bethesda's own plugins that LOOT finds dirty, and the plugins' other notes.
+fn split_official_dirty(plugins: Vec<LootPlugin>) -> (Vec<String>, Vec<LootPlugin>) {
+    let mut dirty = Vec::new();
+    let mut rest = Vec::new();
+    for mut p in plugins {
+        if p.group.as_deref().is_some_and(|g| OFFICIAL_GROUPS.contains(&g)) && p.notes.iter().any(|n| n.kind == "dirty")
+        {
+            dirty.push(p.name.clone());
+            p.notes.retain(|n| n.kind != "dirty");
+        }
+        if !p.notes.is_empty() {
+            rest.push(p);
+        }
+    }
+    (dirty, rest)
+}
+
+/// `sovngarde-loot.exe` next to this program (where cargo builds it), or on the PATH.
+fn loot_exe() -> Result<PathBuf> {
+    let beside = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join(LOOT_EXE)));
+    let on_path = std::env::var_os("PATH")
+        .into_iter()
+        .flat_map(|p| std::env::split_paths(&p).collect::<Vec<_>>())
+        .map(|d| d.join(LOOT_EXE));
+    beside.into_iter().chain(on_path).find(|p| p.is_file()).ok_or_else(|| {
+        Error::Precondition(format!(
+            "{LOOT_EXE} isn't built. LOOT's library is GPL, so it's a separate program: build it with `cargo build -p \
+             sovngarde-loot`. It lands next to the sovngarde CLI."
+        ))
+    })
+}
+
+fn loot_metadata(ctx: &StepContext, layout: &Layout) -> Result<(PathBuf, PathBuf, String)> {
+    let dir = layout.internal().join("loot");
+    std::fs::create_dir_all(&dir).at(&dir)?;
+    let mut fresh = true;
+    let mut paths = Vec::new();
+    for (url, name) in [(LOOT_MASTERLIST_URL, "masterlist.yaml"), (LOOT_PRELUDE_URL, "prelude.yaml")] {
+        let path = dir.join(name);
+        match fetch_text(url) {
+            Ok(text) => std::fs::write(&path, text).at(&path)?,
+            Err(e) if path.is_file() => {
+                fresh = false;
+                ctx.warn(format!("Couldn't update LOOT's {name} ({e}): using the copy downloaded before"));
+            }
+            Err(e) => return Err(Error::Other(format!("Couldn't download LOOT's {name}: {e}"))),
+        }
+        paths.push(path);
+    }
+    let source = if fresh {
+        format!("{LOOT_MASTERLIST_URL}, downloaded now")
+    } else {
+        "a copy downloaded before (the update failed)".to_string()
+    };
+    Ok((paths[0].clone(), paths[1].clone(), source))
+}
+
+fn fetch_text(url: &str) -> Result<String> {
+    let mut response = ureq::get(url).header("User-Agent", USER_AGENT).call()?;
+    Ok(response.body_mut().with_config().limit(64 << 20).read_to_string()?)
+}
+
+fn run_loot(exe: &Path, request: &serde_json::Value) -> Result<LootReport> {
+    let mut command = Command::new(exe);
+    command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    let fail = |e: std::io::Error| Error::Other(format!("Couldn't run {}: {e}", exe.display()));
+    let mut child = command.spawn().map_err(fail)?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin.write_all(request.to_string().as_bytes()).map_err(fail)?;
+    }
+    let out = child.wait_with_output().map_err(fail)?;
+    if !out.status.success() {
+        return Err(Error::Other(format!("LOOT couldn't sort: {}", String::from_utf8_lossy(&out.stderr).trim())));
+    }
+    Ok(serde_json::from_slice(&out.stdout)?)
+}
+
+/// `plugins.txt` lists the plugins the game doesn't load by itself, in order, `*` for active;
+/// `loadorder.txt` lists every plugin in order.
+fn write_load_order(lab: &Path, primary: &[String], order: &[String], active: &[String]) -> Result<()> {
+    let mut lines = vec![mo2::PROFILE_HEADER.to_string()];
+    for name in order.iter().filter(|n| !contains(primary, n)) {
+        lines.push(if contains(active, name) { format!("*{name}") } else { name.clone() });
+    }
+    write_lines(&lab.join("plugins.txt"), &lines)?;
+    let mut all = vec![mo2::PROFILE_HEADER.to_string()];
+    all.extend(order.iter().cloned());
+    write_lines(&lab.join("loadorder.txt"), &all)
+}
+
+// --- Helpers -----------------------------------------------------------------------------
+
+fn contains(list: &[String], name: &str) -> bool {
+    list.iter().any(|p| p.eq_ignore_ascii_case(name))
+}
+
+fn has_ext(path: &Path, ext: &str) -> bool {
+    path.extension().is_some_and(|e| e.eq_ignore_ascii_case(ext))
+}
+
+fn read_lines(path: &Path) -> Vec<String> {
+    let raw = std::fs::read_to_string(path).unwrap_or_else(|_| mo2::PROFILE_HEADER.to_string());
+    raw.lines().map(str::trim_end).filter(|l| !l.is_empty()).map(String::from).collect()
+}
+
+fn write_lines(path: &Path, lines: &[String]) -> Result<()> {
+    std::fs::write(path, lines.join("\r\n") + "\r\n").at(path)
+}
+
+#[cfg(test)]
+mod tests;
