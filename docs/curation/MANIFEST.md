@@ -118,7 +118,6 @@ repository's rules for pushing.
 
 - Delete the lab folders of rejected mods, and unused downloads.
 - Delete lab saves you no longer need.
-- Select `Default` in MO2.
 - Refresh `Curation` from `Default` before the next task ([README.md](README.md), "The lab").
 
 ## Releasing (later)

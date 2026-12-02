@@ -158,6 +158,8 @@ export interface StatusReport {
   steamApp: SteamApp | null;
   steamAppFullyInstalled: boolean;
   anniversaryFiles: { present: number; total: number } | null;
+  /** The curation lab's release candidate (`lab::Candidate`): the Curation profile, curators only. */
+  candidate: Candidate | null;
   nexusKeyStored: boolean;
   ready: boolean;
 }
@@ -233,6 +235,17 @@ export interface PlaySession {
   mo2Running: boolean;
   /** The Stock Game's SkyrimSE.exe, or SKSE's loader starting it. */
   gameRunning: boolean;
+  /** The MO2 profile the game runs with, or starts with next. */
+  profile: string | null;
+}
+
+/** The MO2 profile of the release candidate. */
+export const CANDIDATE_PROFILE = "Curation";
+
+/** The release candidate (`lab::Candidate`). */
+export interface Candidate {
+  /** The enabled trial mods, highest MO2 priority first. */
+  trial: string[];
 }
 
 export interface BridgeInfo {

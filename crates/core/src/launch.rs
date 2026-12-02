@@ -7,21 +7,23 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 
 use crate::compat;
-use crate::constants::MO2_SKSE_EXECUTABLE;
+use crate::constants::{LAB_PROFILE, MO2_PROFILE, MO2_SKSE_EXECUTABLE};
 use crate::game::GAME_EXE;
-use crate::skse;
-use crate::steam;
 use crate::workspace::Layout;
 use crate::{Error, Result};
+use crate::{lab, mo2, skse, steam};
 
 /// What runs from this workspace.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlaySession {
     /// Mod Organizer 2 from this workspace.
     pub mo2_running: bool,
     /// The game from the Stock Game, or SKSE's loader starting it.
     pub game_running: bool,
+    /// The MO2 profile the game runs with, or starts with next: `Default` for the list,
+    /// `Curation` for the release candidate.
+    pub profile: Option<String>,
 }
 
 /// Look for this workspace's MO2 and game among the running processes (by full path, so
@@ -30,7 +32,7 @@ pub fn session(layout: &Layout) -> PlaySession {
     let mo2 = layout.mo2_exe();
     let stock = layout.stock_game();
     let game = [stock.join(GAME_EXE), stock.join(skse::ROOT_FILES[0])];
-    let mut session = PlaySession::default();
+    let mut session = PlaySession { profile: mo2::selected_profile(layout), ..PlaySession::default() };
     for (_, path) in win::processes(&[&file_name(&mo2), GAME_EXE, skse::ROOT_FILES[0]]) {
         session.mo2_running |= same_path(&path, &mo2);
         session.game_running |= game.iter().any(|exe| same_path(&path, exe));
@@ -112,14 +114,45 @@ pub fn ensure_steam(timeout: Duration) -> bool {
     false
 }
 
-/// Start Skyrim through MO2's SKSE executable entry.
+/// Start Skyrim with the installed list: MO2's `Default` profile, through its SKSE entry.
 pub fn play(layout: &Layout) -> Result<()> {
+    play_profile(layout, MO2_PROFILE)
+}
+
+/// Start Skyrim with the release candidate: the curation lab's `Curation` profile, where
+/// trial mods wait for the owner's test before they go into the list.
+pub fn play_candidate(layout: &Layout) -> Result<()> {
+    if lab::candidate(layout).is_none() {
+        return Err(Error::Precondition(format!(
+            "There's no release candidate to test: MO2 has no {LAB_PROFILE} profile."
+        )));
+    }
+    play_profile(layout, LAB_PROFILE)
+}
+
+/// How long a running MO2 gets to close before the game starts with another profile.
+const PROFILE_SWITCH_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// Start Skyrim through MO2's SKSE entry with `profile`. MO2 starts the game with the
+/// profile it has open, so a running MO2 with another one is closed first, the way its close
+/// button does (the game isn't running, so nothing loses its mods).
+fn play_profile(layout: &Layout, profile: &str) -> Result<()> {
     let exe = layout.mo2_exe();
     if !exe.is_file() {
         return Err(Error::Precondition("Mod Organizer 2 is not installed yet.".into()));
     }
     if session(layout).game_running {
         return Err(Error::Precondition("Skyrim is already running.".into()));
+    }
+    if mo2::selected_profile(layout).as_deref() != Some(profile) {
+        close_mo2(layout, PROFILE_SWITCH_TIMEOUT);
+        if mo2_running(layout) {
+            return Err(Error::Precondition(format!(
+                "Mod Organizer 2 has another profile open and didn't close. Close it, then start the {profile} profile \
+                 again."
+            )));
+        }
+        mo2::select_profile(layout, profile)?;
     }
     if !ensure_steam(Duration::from_secs(30)) {
         return Err(Error::Precondition("Steam is not running and could not be started.".into()));

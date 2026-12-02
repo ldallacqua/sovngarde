@@ -38,6 +38,8 @@ export interface Backend {
   aiContext(): Promise<string>;
   verifyStock(): Promise<VerifyReport>;
   playGame(): Promise<void>;
+  /** Play the release candidate: the Curation profile. */
+  playCandidate(): Promise<void>;
   openMo2(): Promise<void>;
   playSession(): Promise<PlaySession>;
   /** Minimize the window now; exit and close MO2 once the game has quit. */
@@ -88,6 +90,7 @@ async function createTauriBackend(): Promise<Backend> {
     aiContext: () => invoke("ai_context"),
     verifyStock: () => invoke("verify_stock"),
     playGame: () => invoke("play_game"),
+    playCandidate: () => invoke("play_candidate"),
     openMo2: () => invoke("open_mo2"),
     playSession: () => invoke("play_session"),
     quitAfterGame: () => invoke("quit_after_game"),

@@ -76,6 +76,7 @@ fn has_flag(flags: &[Flag], needle: &str) -> bool {
 #[test]
 fn install_puts_the_mod_on_top_of_curation_and_checks_its_plugins() {
     let (_dir, layout, nexus) = world();
+    assert_eq!(candidate(&layout), None, "no Curation profile, no release candidate");
     let got = install(&ctx(), &nexus, &layout, 9, 90, None).unwrap();
     assert!(got.profile_created);
     assert_eq!(got.folder, "Lab Mod");
@@ -107,7 +108,8 @@ fn install_puts_the_mod_on_top_of_curation_and_checks_its_plugins() {
         std::fs::read_to_string(layout.mo2().join("downloads").join(format!("{ARCHIVE}.meta"))).unwrap();
     assert!(download_meta.contains("installed=true"), "{download_meta}");
     let ini = std::fs::read_to_string(layout.mo2_ini()).unwrap();
-    assert!(ini.contains("selected_profile=@ByteArray(Curation)"), "{ini}");
+    assert!(ini.contains("selected_profile=@ByteArray(Default)"), "MO2 keeps opening the list: {ini}");
+    assert_eq!(candidate(&layout), Some(Candidate { trial: vec!["Lab Mod".into()] }));
 
     // Installing again replaces the lab's own folder and keeps one line per mod and plugin.
     let again = install(&ctx(), &nexus, &layout, 9, 90, None).unwrap();

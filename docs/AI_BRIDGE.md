@@ -36,14 +36,14 @@ command and JSON for the installed executable.
 | `verify_stock` | Hash-check the Stock Game against the sealed manifest. |
 | `update_setting` | Change a setting (preset, display, adult preference, …). |
 | `run_setup_steps` | Run pipeline steps; returns the buffered log. |
-| `launch_game` | Start Skyrim through MO2 + SKSE. |
+| `launch_game` | Start Skyrim through MO2 + SKSE with the installed list, or `candidate: true` for the release candidate (the `Curation` profile). |
 | `curate_search` | Find Skyrim SE mods on Nexus by name; marks mods the list already has. |
 | `curate_info` | A mod's facts, requirements (recursive, with DLC needs), MAIN files and their contents, the newest file from before Skyrim 1.6, and flags. |
 | `curate_files` | Every file of a mod, newest first, with flags (`includeRemoved` adds removed files). |
 | `curate_describe` | A mod's description as plain text (`raw`: the author's BBCode). |
 | `curate_preview` | What one file contains, from Nexus's index; nothing is downloaded. |
 | `curate_get` | Without `confirmSize`: the file, its size and where it would go. With `confirmSize` (the size in bytes the owner said yes to): downloads it into MO2's downloads folder and checks its size and MD5 against Nexus. Needs Nexus Premium. |
-| `curate_install` | Installs a downloaded file as an MO2 mod on top of the `Curation` profile, with its plugins; reports plugin headers, missing masters, BSAs and INIs; selects `Curation`. MO2 must be closed. Plain archives only. |
+| `curate_install` | Installs a downloaded file as an MO2 mod on top of the `Curation` profile, with its plugins; reports plugin headers, missing masters, BSAs and INIs. The owner tests it with "Play release candidate". MO2 must be closed. Plain archives only. |
 | `curate_sort` | Sorts `Curation`'s plugins with LOOT and writes its load order; returns the order and LOOT's notes. MO2 must be closed. Needs the curator-only `sovngarde-loot` program next to the server. |
 
 The research tools (`curate_search` to `curate_preview`) read Nexus's public API without a key. All of them serve

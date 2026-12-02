@@ -70,9 +70,8 @@ bound-hands pose in the race menu.
   vanilla Helgen start ([TESTING.md](../../docs/curation/TESTING.md)).
 - **USCCCP** (Nexus 18975): its current file (8.5) needs USSEP 4.3.9. Its last file before 1.6 (5.22) only covers
   the Creation Club content of 2021, in numbered folders. Which of its patches would fit this list is open.
-- **Anniversary Creation Club plugins left off:** 17 Creation Club plugins the 1.5.97 `Skyrim.ccc` doesn't list
-  (Fishing, Goldbrand, Dwarven Sanctuary, `_ResourcePack.esl`, …) are installed but inactive in `Default`, and so in
-  `Curation`. The list means to load all of the Anniversary content ("Decided before this folder existed" in
-  [../decisions/README.md](../decisions/README.md)), so this is a bug in the `modlist` step's load order, not a
-  choice. LAL doesn't depend on them.
+- **Anniversary Creation Club plugins:** 17 Creation Club plugins the 1.5.97 `Skyrim.ccc` doesn't list (Fishing,
+  Goldbrand, Dwarven Sanctuary, `_ResourcePack.esl`, …) were left off in `Default` and `Curation`. Fixed on
+  2026-12-02: the `modlist` step and `curate sort` enable them. Each needs only the base masters (headers read on
+  the real install). LAL doesn't depend on them; the test runs with them on.
 - **Wabbajack lists on 1.5.97:** which LAL and USSEP files they pin was not checked.

@@ -300,6 +300,16 @@
     "goal": "See that Skyrim is already running and cannot be launched twice."
   },
   {
+    "id": "ready-candidate",
+    "stage": "ready",
+    "goal": "Curator: play the installed list, or test the release candidate and see which trial mods it adds."
+  },
+  {
+    "id": "ready-candidate-playing",
+    "stage": "ready",
+    "goal": "Curator: see that the release candidate, not the list, is running, and that neither can be launched again."
+  },
+  {
     "id": "ready-close-playing",
     "stage": "ready",
     "goal": "Decide what happens to Sovngarde and Mod Organizer 2 when closing the window mid-game."

@@ -7,7 +7,8 @@ the [curation process](README.md).
 
 - **The `modlist` step owns the `Default` profile.** It puts the list's mods on top in manifest order and rewrites
   the load order. Changes made by hand in `Default` don't survive the next run. Curate in `Curation`.
-- **Play starts the profile selected in MO2,** not always `Default`. Select `Default` again after testing.
+- **Play always starts `Default`;** "Play release candidate" starts `Curation`. MO2 started by hand opens the
+  profile it used last.
 - **The installer replaces a mod folder of the same name.** Take a file list of a lab folder before the one-click
   verification ([MANIFEST.md](MANIFEST.md), "Verify the one-click install").
 - **The installer only removes mods it installed** (the ones in `.sovngarde/modlist.lock.json`). A rejected trial
@@ -20,10 +21,10 @@ the [curation process](README.md).
 - **Root files go in `Root/`, and never `Root/Data`.** Root Builder skips `Data` inside `Root/` without a word.
 - **The Stock Game is not the Steam game.** It lives at `<workspace>\Stock Game`, and it's 1.5.97, with the 1.5.97
   master files.
-- **Some Creation Club plugins are off.** The 1.5.97 `Skyrim.ccc` doesn't list the 17 added later (Fishing,
-  Goldbrand, `_ResourcePack.esl`, …), so the game doesn't load them on its own, and `Default` leaves them off until
-  the `modlist` step enables them. `curate sort` lists them under "installed but not active". Don't count on them
-  in a test yet.
+- **1.5.97's `Skyrim.ccc` lists 58 Creation Club files,** not the 17 added later (Fishing, Goldbrand,
+  `_ResourcePack.esl`, …), so the game doesn't load those by itself. The `modlist` step and `curate sort` enable
+  them in every profile, right after the ones the game loads (`modlist::creation_club_extras`). Never disable them:
+  the list keeps all Anniversary content.
 - **`curate install` and `curate sort` refuse while MO2 runs.** MO2 would overwrite their profile changes when it
   exits.
 

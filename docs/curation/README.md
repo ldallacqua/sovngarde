@@ -113,9 +113,11 @@ Curation happens in a test profile. Never in the player's profile.
   still an MO2 executable for record conflicts.
 - **Mod folders are shared** between profiles. A trial mod's folder in `MO2/mods/` shows up in `Default` too,
   disabled. Leave it disabled there. Delete a rejected mod's folder at the end of the task.
-- **Play starts the profile selected in MO2.** Sovngarde's Play button runs `moshortcut://:SKSE`, which uses MO2's
-  selected profile. `curate install` selects `Curation`, so the owner can test with Play. Select `Default` again
-  when the test is over (`curate select Default`), or the player will play the lab.
+- **Two Play buttons.** The Ready stage's gold **Play** always starts the installed list (`Default`). While a
+  `Curation` profile exists, a second button, **Play release candidate**, starts it, with the trial mods listed
+  under it. Each selects its profile first, and closes an MO2 that has the other one open (the game isn't
+  running, so nothing loses its mods). The owner tests with the second button; no profile switching by hand.
+  CLI: `sovngarde play --candidate`; MCP: `launch_game` with `candidate: true`.
 
 ## Tools
 
@@ -138,9 +140,9 @@ its id or its Nexus link.
 | `curate describe <mod>` | The description as plain text (`--raw` gives the author's BBCode). |
 | `curate preview <mod> <file>` | What one file contains, from Nexus's index of archive contents, with flags. |
 | `curate get <mod> <file>` | Without `--yes`: the file, its size in bytes and where it would go. Nothing is downloaded. With `--yes`: downloads it into MO2's downloads folder, checks the size and the MD5 against Nexus, and prints the MD5 and BLAKE3. Needs the owner's yes and their Nexus Premium account. |
-| `curate install <mod> <file>` | Installs a downloaded file as an MO2 mod named after the Nexus mod (`--name` to change it), on top of `Curation`, with its plugins enabled. Prints each plugin's masters, ESL flag and form version, missing masters, BSAs and INIs. Selects `Curation`. Plain archives only: FOMOD installers aren't supported yet. |
+| `curate install <mod> <file>` | Installs a downloaded file as an MO2 mod named after the Nexus mod (`--name` to change it), on top of `Curation`, with its plugins enabled. Prints each plugin's masters, ESL flag and form version, missing masters, BSAs and INIs. Plain archives only: FOMOD installers aren't supported yet. |
 | `curate sort` | Sorts `Curation`'s plugins with LOOT (masterlist downloaded fresh) and writes its `plugins.txt` and `loadorder.txt`. Prints the order and LOOT's notes, the installed plugins left off, and how many of Bethesda's own plugins LOOT finds dirty. |
-| `curate select <profile>` | Picks the profile MO2 and Play open next: `Curation` to test, `Default` after. |
+| `curate select <profile>` | Picks the profile MO2 opens when started by hand. The app's Play buttons pick their own. |
 
 Over MCP the same tools are `curate_search`, `curate_info`, `curate_files`, `curate_describe`,
 `curate_preview`, `curate_get` (its `confirmSize` takes the place of `--yes`: the size in bytes the owner said yes

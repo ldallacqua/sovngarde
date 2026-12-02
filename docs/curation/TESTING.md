@@ -28,7 +28,7 @@ On the `Curation` profile, after the conflict review:
    - For script problems, turn on Papyrus logging in the lab profile's `Skyrim.ini` only, and read
      `Documents\My Games\Skyrim Special Edition\Logs\Script\Papyrus.0.log`.
 7. **Check MO2:** Overwrite is empty, and there are no new warnings (the exclamation icon).
-8. **Select `Default` in MO2 again.** Sovngarde's Play button starts whichever profile is selected.
+8. **Nothing to switch back.** The gold Play starts the list again; only "Play release candidate" starts `Curation`.
 9. **Write the result** in the changelog entry: what was tested, how, and what wasn't.
 
 ### How much to test

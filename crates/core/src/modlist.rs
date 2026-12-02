@@ -20,6 +20,7 @@ use crate::archive;
 use crate::download;
 use crate::error::IoContext;
 use crate::events::StepContext;
+use crate::game;
 use crate::manifest::{self, GameTarget, Install, Manifest, ManifestMod, Source};
 use crate::mo2;
 use crate::nexus;
@@ -468,18 +469,43 @@ pub fn primary_plugins(layout: &Layout) -> Vec<String> {
     primary
 }
 
+/// The Anniversary plugins the game doesn't load by itself: the Creation Club plugins (and
+/// `_ResourcePack.esl`) in the Stock Game that 1.5.97's `Skyrim.ccc` doesn't list. They came
+/// with the Anniversary Upgrade, after 1.5.97. Sovngarde keeps all Anniversary content, so
+/// every profile enables them (BEES lets 1.5.97 load them). Sorted by name: each of them needs
+/// only the base masters.
+pub fn creation_club_extras(layout: &Layout) -> Vec<String> {
+    let primary = primary_plugins(layout);
+    let data = layout.stock_game().join("Data");
+    let mut extras: Vec<String> = std::fs::read_dir(&data)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().is_file())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|name| {
+            let lower = name.to_ascii_lowercase();
+            game::is_plugin_name(&lower) && (game::is_creation_club_file(&lower) || lower == "_resourcepack.esl")
+        })
+        .filter(|name| !primary.iter().any(|p| p.eq_ignore_ascii_case(name)))
+        .collect();
+    extras.sort_by_key(|name| name.to_ascii_lowercase());
+    extras
+}
+
 /// Write the profile's `plugins.txt` and `loadorder.txt`: the base game, the Creation
-/// Club plugins in `Skyrim.ccc` order, then the list's plugins exactly as pinned.
-/// Plugins the user added themselves are kept after those.
+/// Club plugins in `Skyrim.ccc` order, the other Anniversary plugins, then the list's
+/// plugins exactly as pinned. Plugins the user added themselves are kept after those.
 pub fn write_load_order(layout: &Layout, plugins: &[String]) -> Result<()> {
     let contains = |list: &[String], name: &str| list.iter().any(|p| p.eq_ignore_ascii_case(name));
     let primary = primary_plugins(layout);
-    let ours = |name: &str| contains(&primary, name) || contains(plugins, name);
+    let extras = creation_club_extras(layout);
+    let ours = |name: &str| contains(&primary, name) || contains(&extras, name) || contains(plugins, name);
     let profile = layout.profile();
 
     // plugins.txt lists what is enabled (`*`); the game loads the primary plugins by itself.
     let mut lines = vec![mo2::PROFILE_HEADER.to_string()];
-    lines.extend(plugins.iter().map(|p| format!("*{p}")));
+    lines.extend(extras.iter().chain(plugins).map(|p| format!("*{p}")));
     for entry in mo2::read_plugins(layout).into_iter().filter(|e| !ours(&e.name)) {
         lines.push(if entry.enabled { format!("*{}", entry.name) } else { entry.name });
     }
@@ -490,6 +516,7 @@ pub fn write_load_order(layout: &Layout, plugins: &[String]) -> Result<()> {
     let previous = std::fs::read_to_string(&path).unwrap_or_default();
     let mut order = vec![mo2::PROFILE_HEADER.to_string()];
     order.extend(primary.iter().cloned());
+    order.extend(extras.iter().cloned());
     order.extend(plugins.iter().cloned());
     order.extend(
         previous.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#') && !ours(l)).map(String::from),
@@ -599,19 +626,33 @@ mod tests {
         let layout = Layout::new(dir.path());
         std::fs::create_dir_all(layout.profile()).unwrap();
         touch(&layout.stock_game().join("Data/ccBGSSSE001-Fish.esm"));
+        // Anniversary plugins 1.5.97's Skyrim.ccc doesn't list; the BSA isn't a plugin.
+        touch(&layout.stock_game().join("Data/ccbgssse005-goldbrand.esl"));
+        touch(&layout.stock_game().join("Data/ccbgssse005-goldbrand.bsa"));
+        touch(&layout.stock_game().join("Data/_ResourcePack.esl"));
         std::fs::write(layout.stock_game().join("Skyrim.ccc"), "ccBGSSSE001-Fish.esm\r\nccMissing.esl\r\n").unwrap();
-        std::fs::write(layout.profile().join("plugins.txt"), "*Mine.esp\r\n*SkyUI_SE.esp\r\nOff.esp\r\n").unwrap();
+        std::fs::write(
+            layout.profile().join("plugins.txt"),
+            "*Mine.esp\r\n*SkyUI_SE.esp\r\nOff.esp\r\nccbgssse005-goldbrand.esl\r\n",
+        )
+        .unwrap();
 
+        assert_eq!(creation_club_extras(&layout), ["_ResourcePack.esl", "ccbgssse005-goldbrand.esl"]);
         write_load_order(&layout, &["SkyUI_SE.esp".to_string()]).unwrap();
         let plugins = std::fs::read_to_string(layout.profile().join("plugins.txt")).unwrap();
         let lines: Vec<&str> = plugins.lines().skip(1).collect();
-        assert_eq!(lines, ["*SkyUI_SE.esp", "*Mine.esp", "Off.esp"]);
+        assert_eq!(
+            lines,
+            ["*_ResourcePack.esl", "*ccbgssse005-goldbrand.esl", "*SkyUI_SE.esp", "*Mine.esp", "Off.esp"]
+        );
         let order = std::fs::read_to_string(layout.profile().join("loadorder.txt")).unwrap();
         let order: Vec<&str> = order.lines().skip(1).collect();
-        assert_eq!(
-            order[..7],
-            BASE_MASTERS.iter().copied().chain(["ccBGSSSE001-Fish.esm", "SkyUI_SE.esp"]).collect::<Vec<_>>()[..]
-        );
+        let expected: Vec<&str> = BASE_MASTERS
+            .iter()
+            .copied()
+            .chain(["ccBGSSSE001-Fish.esm", "_ResourcePack.esl", "ccbgssse005-goldbrand.esl", "SkyUI_SE.esp"])
+            .collect();
+        assert_eq!(order[..expected.len()], expected[..]);
         assert!(!order.contains(&"ccMissing.esl"));
     }
 

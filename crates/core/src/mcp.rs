@@ -38,7 +38,8 @@ To research a mod for the curated list, follow docs/curation in the Sovngarde re
 (curate_search, curate_info, curate_files, curate_describe, curate_preview; curate_get downloads one file for the \
 lab, only after the owner's yes on its exact size). The research tools read Nexus without an API key and \
 download nothing. Their flags are leads, not verdicts. curate_install and curate_sort set up the Curation profile for \
-the owner's in-game test; ask them to close MO2 first. The owner launches the game.";
+the owner's in-game test; ask them to close MO2 first. The owner launches the game, with the app's \"Play release candidate\" \
+button.";
 
 pub fn serve(workspace: Option<PathBuf>) -> Result<()> {
     let stdin = std::io::stdin();
@@ -177,7 +178,13 @@ fn tool_definitions() -> Vec<Value> {
             json!({ "steps": { "type": "array", "items": { "type": "string", "enum": steps } } }),
             &["steps"],
         ),
-        tool("launch_game", "Start Skyrim through MO2 + SKSE (starts Steam if needed).", json!({}), &[]),
+        tool(
+            "launch_game",
+            "Start Skyrim through MO2 + SKSE (starts Steam if needed), with the installed list. candidate: true starts \
+             the release candidate (the curation lab's Curation profile) instead.",
+            json!({ "candidate": { "type": "boolean", "description": "Default: false" } }),
+            &[],
+        ),
         tool(
             "curate_search",
             "Find Skyrim Special Edition mods on Nexus by name (stemmed words). Marks mods the list already has.",
@@ -242,8 +249,8 @@ fn tool_definitions() -> Vec<Value> {
             "curate_install",
             "Install a file curate_get downloaded as an MO2 mod in the Curation profile (created from Default when \
              missing), on top of its mods, with its plugins enabled. Reports each plugin's masters, ESL flag and \
-             form version, missing masters, BSAs and INIs, and selects Curation so MO2 and Play open it. MO2 must \
-             be closed. FOMOD installers aren't supported yet.",
+             form version, missing masters, BSAs and INIs. The owner tests it with the app's \"Play release \
+             candidate\" button. MO2 must be closed. FOMOD installers aren't supported yet.",
             json!({
                 "mod": mod_schema(),
                 "file": { "type": ["integer", "string"], "description": "File id, or a link with file_id=" },
@@ -364,8 +371,13 @@ fn run_tool(workspace: &Option<PathBuf>, name: &str, args: &Value) -> Result<Val
             json!({ "ok": result.is_ok(), "error": result.err().map(|e| e.to_string()), "log": log })
         }
         "launch_game" => {
-            launch::play(&layout)?;
-            json!({ "ok": true, "message": "Skyrim is launching through MO2 + SKSE" })
+            if args.get("candidate").and_then(Value::as_bool).unwrap_or(false) {
+                launch::play_candidate(&layout)?;
+                json!({ "ok": true, "message": "The release candidate (Curation profile) is launching through MO2 + SKSE" })
+            } else {
+                launch::play(&layout)?;
+                json!({ "ok": true, "message": "Skyrim is launching through MO2 + SKSE" })
+            }
         }
         "curate_search" => {
             let sort = match args.get("sort").and_then(Value::as_str) {

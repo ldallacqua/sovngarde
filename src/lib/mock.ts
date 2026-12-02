@@ -28,7 +28,7 @@ import type {
   StepStatus,
   TweakState,
 } from "./types";
-import { STEP_IDS } from "./types";
+import { CANDIDATE_PROFILE, STEP_IDS } from "./types";
 import { formatBytes } from "./format";
 
 const STEP_TITLES: Record<StepId, string> = {
@@ -103,7 +103,13 @@ export function createMockBackend(): Backend {
   let cancelled = false;
   let running = false;
   // Scenarios with the game already running through MO2 (and one with the close prompt open).
-  const playingScenario = scenarioId === "ready-playing" || scenarioId === "ready-close-playing" || scenarioId === "ready-quit-pending";
+  const playingScenario =
+    scenarioId === "ready-playing" || scenarioId === "ready-close-playing" || scenarioId === "ready-quit-pending" || scenarioId === "ready-candidate-playing";
+  // Curator scenarios: a Curation profile with trial mods (the release candidate), and one with it running.
+  const candidate = scenarioId === "ready-candidate" || scenarioId === "ready-candidate-playing"
+    ? { trial: ["Alternate Start - Live Another Life - SSE", "Unofficial Skyrim Special Edition Patch - USSEP"] }
+    : null;
+  let mo2Profile = scenarioId === "ready-candidate-playing" ? CANDIDATE_PROFILE : "Default";
   // The mock game: MO2 opens on Play, the game shows up a few seconds later and quits after a while.
   let mo2Open = playingScenario;
   let gameFrom = playingScenario ? 0 : Infinity;
@@ -242,6 +248,7 @@ export function createMockBackend(): Backend {
     },
     steamAppFullyInstalled: !sourceMissing && !steamBusy,
     anniversaryFiles: sourceMissing || special ? null : { present: aeDownloading ? 7 : 75, total: 75 },
+    candidate,
     nexusKeyStored: settings.nexus !== null,
     ready: Boolean(state.stock?.isTargetVersion && state.mo2 && state.skse && state.profile && modlistInstalled()),
   });
@@ -522,7 +529,7 @@ export function createMockBackend(): Backend {
     const stageIndex = STAGES.findIndex((entry) => entry.id === stage);
     const earlier = STAGES.slice(0, stageIndex);
     const ownSteps = STAGES[stageIndex]!.steps;
-    const done = id.endsWith("-done") || playingScenario;
+    const done = id.endsWith("-done") || playingScenario || id === "ready-candidate";
     const failed = id.endsWith("-failed") && id !== "ready-stale-failure";
     const working = id.endsWith("-running") || id.startsWith("console-");
     const consoleFlow = id.startsWith("console-");
@@ -676,13 +683,23 @@ export function createMockBackend(): Backend {
       if (gameRunning()) throw new Error("Skyrim is already running.");
       await sleep(400);
       mo2Open = true;
+      mo2Profile = "Default";
+      gameFrom = Date.now() + 3500;
+      gameUntil = gameFrom + 45_000;
+    },
+    playCandidate: async () => {
+      if (!candidate) throw new Error("There's no release candidate to test: MO2 has no Curation profile.");
+      if (gameRunning()) throw new Error("Skyrim is already running.");
+      await sleep(400);
+      mo2Open = true;
+      mo2Profile = CANDIDATE_PROFILE;
       gameFrom = Date.now() + 3500;
       gameUntil = gameFrom + 45_000;
     },
     openMo2: async () => {
       mo2Open = true;
     },
-    playSession: async () => ({ mo2Running: mo2Open, gameRunning: gameRunning() }),
+    playSession: async () => ({ mo2Running: mo2Open, gameRunning: gameRunning(), profile: mo2Profile }),
     quitAfterGame: async () => {},
     cancelQuitAfterGame: async () => {},
     openFolder: async () => {},

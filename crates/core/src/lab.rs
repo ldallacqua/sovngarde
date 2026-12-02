@@ -5,7 +5,8 @@
 //! |---|---|
 //! | [`install`] | Installs a file `curate get` downloaded as an MO2 mod, enabled in `Curation`. |
 //! | [`sort`] | Sorts `Curation`'s plugins with LOOT, through the separate `sovngarde-loot` program. |
-//! | [`select_profile`] | Picks the profile MO2, and so Play, opens next. |
+//! | [`candidate`] | The release candidate: `Curation` and its trial mods, for the app's second Play button. |
+//! | [`select_profile`] | Picks the profile MO2 opens when started by hand. |
 //!
 //! The `modlist` step owns `Default`; nothing here writes to it. MO2 must be closed: it
 //! rewrites the profile files when it exits.
@@ -20,7 +21,6 @@ use crate::constants::{LAB_PROFILE, LOOT_EXE, LOOT_MASTERLIST_URL, LOOT_PRELUDE_
 use crate::curate::{self, Flag, GetPlan, Transport, info_flag, warn_flag};
 use crate::error::IoContext;
 use crate::events::StepContext;
-use crate::ini::IniDocument;
 use crate::manifest::{self, Install};
 use crate::workspace::Layout;
 use crate::{Error, Result, launch, mo2, modlist, plugin, rootbuilder};
@@ -63,17 +63,34 @@ pub fn ensure_profile(layout: &Layout) -> Result<bool> {
     Ok(true)
 }
 
-/// Make MO2 open the profile `name` next time. Play starts MO2's selected profile.
+/// Make MO2 open the profile `name` next time it starts. Sovngarde's Play buttons pick their
+/// own profile, so this only matters for MO2 started by hand.
 pub fn select_profile(layout: &Layout, name: &str) -> Result<()> {
     ensure_mo2_closed(layout)?;
-    let dir = layout.mo2().join("profiles").join(name);
-    if !manifest::is_safe_name(name) || !dir.join("modlist.txt").is_file() {
-        return Err(Error::Precondition(format!("MO2 has no profile named '{name}'.")));
+    mo2::select_profile(layout, name)
+}
+
+/// The release candidate: the `Curation` profile, which Sovngarde's "Play release candidate"
+/// button starts.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Candidate {
+    /// The enabled trial mods ([`install`] made them), highest MO2 priority first.
+    pub trial: Vec<String>,
+}
+
+/// The release candidate, or `None` when there's no `Curation` profile.
+pub fn candidate(layout: &Layout) -> Option<Candidate> {
+    let lab = profile(layout);
+    if !lab.join("modlist.txt").is_file() {
+        return None;
     }
-    let path = layout.mo2_ini();
-    let mut ini = IniDocument::load(&path)?;
-    ini.set("General", "selected_profile", &format!("@ByteArray({name})"));
-    ini.save(&path)
+    let trial = mo2::read_modlist_in(&lab)
+        .into_iter()
+        .filter(|m| m.enabled && m.managed && is_lab_mod(&layout.mo2_mods().join(&m.name)))
+        .map(|m| m.name)
+        .collect();
+    Some(Candidate { trial })
 }
 
 // --- Install -----------------------------------------------------------------------------
@@ -222,7 +239,6 @@ pub fn install(
         flags.push(info_flag("Sort the load order next: `curate sort`."));
     }
 
-    select_profile(layout, LAB_PROFILE)?;
     ctx.success(format!("Installed {folder} {} in the {LAB_PROFILE} profile ({files} files)", plan.file.version));
     Ok(LabInstall {
         mod_id,
@@ -396,11 +412,15 @@ pub fn sort(ctx: &StepContext, layout: &Layout) -> Result<LabSort> {
     let report = run_loot(&exe, &request)?;
 
     let primary = modlist::primary_plugins(layout);
+    // The list keeps all Anniversary content, so its plugins stay on whatever the profile said.
+    let mut active = report.active.clone();
+    active.extend(modlist::creation_club_extras(layout).into_iter().filter(|p| !contains(&report.active, p)));
     let before: Vec<String> = mo2::read_plugins_in(&lab).into_iter().filter(|p| p.enabled).map(|p| p.name).collect();
-    write_load_order(&lab, &primary, &report.order, &report.active)?;
-    let order: Vec<String> = report.active.iter().filter(|p| !contains(&primary, p)).cloned().collect();
+    write_load_order(&lab, &primary, &report.order, &active)?;
+    let order: Vec<String> =
+        report.order.iter().filter(|p| contains(&active, p) && !contains(&primary, p)).cloned().collect();
     let changed = before != order;
-    let inactive = report.order.iter().filter(|p| !contains(&report.active, p)).cloned().collect();
+    let inactive = report.order.iter().filter(|p| !contains(&active, p)).cloned().collect();
     let (official_dirty, plugins) = split_official_dirty(report.plugins);
     ctx.success(format!(
         "Sorted {} plugins with LOOT{}",

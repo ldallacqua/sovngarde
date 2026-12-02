@@ -92,7 +92,7 @@ the manifest entry, a check that the one-click install matches the lab, and a ch
 - **The curator does the lab work; the owner tests.** Install the mod and its requirements with `curate install`,
   sort with `curate sort`, review conflicts, and leave `Curation` ready to play, with what to try. Ask about FOMOD
   options only when a choice matters. The owner launches the game, tests, and gives the go-ahead; only then change
-  the manifest. Afterwards, `curate select Default`.
+  the manifest. The owner tests with the app's "Play release candidate" button; the gold Play stays on the list.
 - Never curate in the `Default` profile: the `modlist` step rewrites it.
 - Downloads need the owner's yes on the exact files and sizes.
 - Use the owner's Nexus key only through `nexus::stored_key()`. Never print or log it, or a signed download link.

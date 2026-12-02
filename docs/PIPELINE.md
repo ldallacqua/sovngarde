@@ -180,6 +180,12 @@ another Skyrim or MO2 on the machine does not count; the game is the Stock Game'
 `play` refuses to start a second copy. "Open MO2" brings an MO2 that is already open to the front instead of
 starting another.
 
+Play always starts the installed list: `launch::play` selects MO2's `Default` profile first. A curator with a
+`Curation` profile also gets "Play release candidate" (`launch::play_candidate`), which selects `Curation`. MO2
+starts the game with the profile it has open, so when an MO2 with the other profile runs, both close it first the
+way its close button does (the game isn't running, so nothing loses its mods). `PlaySession.profile` tells the
+Ready stage which build runs.
+
 Closing Sovngarde closes this workspace's MO2 (`launch::close_mo2`: `WM_CLOSE` to its windows, ended after
 15 s). While the game runs through MO2 that would take the game's mods away, so the window's close asks first
 (`sovngarde://close-requested`): stay open, or "close when I quit the game", which minimizes the window and

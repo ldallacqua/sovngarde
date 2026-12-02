@@ -209,6 +209,12 @@ async fn play_game() -> CommandResult<()> {
     blocking(|| launch::play(&layout())).await
 }
 
+/// Play the release candidate: the curation lab's Curation profile.
+#[tauri::command]
+async fn play_candidate() -> CommandResult<()> {
+    blocking(|| launch::play_candidate(&layout())).await
+}
+
 #[tauri::command]
 async fn open_mo2() -> CommandResult<()> {
     blocking(|| launch::open_mo2(&layout())).await
@@ -420,6 +426,7 @@ pub fn run() {
             ai_context,
             verify_stock,
             play_game,
+            play_candidate,
             open_mo2,
             play_session,
             quit_after_game,

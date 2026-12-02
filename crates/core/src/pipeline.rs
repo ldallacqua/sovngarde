@@ -421,6 +421,9 @@ fn step_modlist(settings: &Settings, layout: &Layout, ctx: &StepContext) -> Resu
     let manifest = manifest::bundled()?;
     let status = modlist::status(layout, &manifest);
     if status.up_to_date {
+        // The load order is still rewritten, so a fix to it reaches workspaces already on this list version
+        // (2026-12-02: the Anniversary plugins that 1.5.97's Skyrim.ccc doesn't list were left off).
+        modlist::write_load_order(layout, &manifest.plugins)?;
         return skipped(format!(
             "{} {} is already installed ({} mods)",
             manifest.name,

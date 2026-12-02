@@ -81,8 +81,12 @@ enum Command {
     },
     /// Print the Markdown briefing for AI agents (also written to AI_CONTEXT.md).
     Context,
-    /// Launch Skyrim through MO2 + SKSE.
-    Play,
+    /// Launch Skyrim through MO2 + SKSE, with the installed list (MO2's Default profile).
+    Play {
+        /// Play the release candidate instead: the curation lab's Curation profile.
+        #[arg(long)]
+        candidate: bool,
+    },
     /// Show or change settings.
     Config {
         #[command(subcommand)]
@@ -216,7 +220,8 @@ enum CurateAction {
         #[arg(long)]
         json: bool,
     },
-    /// Pick the MO2 profile that MO2 and Play open next: Curation for a test, Default after.
+    /// Pick the profile MO2 opens when started by hand. The app's Play buttons pick their own:
+    /// Play starts Default, "Play release candidate" starts Curation.
     Select {
         #[arg(value_name = "PROFILE")]
         profile: String,
@@ -564,7 +569,8 @@ fn run_curate(action: CurateAction, layout: &Layout) -> Result<()> {
             print_flags(&got.flags, "  ");
             println!();
             println!(
-                "MO2 now opens the Curation profile. Select Default again after the test: `sovngarde curate select Default`."
+                "Test it in the app with \"Play release candidate\" (or `sovngarde play --candidate`). Play still starts \
+                 the list."
             );
         }
         CurateAction::Sort { json } => {
@@ -602,7 +608,7 @@ fn run_curate(action: CurateAction, layout: &Layout) -> Result<()> {
         }
         CurateAction::Select { profile } => {
             lab::select_profile(layout, &profile)?;
-            println!("MO2 and Play now open the {profile} profile.");
+            println!("MO2 now opens the {profile} profile when started by hand.");
         }
     }
     Ok(())
@@ -785,9 +791,14 @@ fn main() -> Result<()> {
             let report = status::collect(&settings);
             print!("{}", context::markdown(&report));
         }
-        Command::Play => {
-            launch::play(&layout)?;
-            println!("Launching Skyrim through Mod Organizer 2…");
+        Command::Play { candidate } => {
+            if candidate {
+                launch::play_candidate(&layout)?;
+                println!("Launching the release candidate (Curation profile) through Mod Organizer 2…");
+            } else {
+                launch::play(&layout)?;
+                println!("Launching Skyrim through Mod Organizer 2…");
+            }
         }
         Command::Config { action } => match action {
             ConfigAction::Show => print_json(&settings)?,

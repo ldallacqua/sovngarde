@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { AppWindow, BrainCircuit, Check, FastForward, Play, Rocket, ShieldCheck, X } from "lucide-react";
+import { AppWindow, BrainCircuit, Check, FastForward, FlaskConical, Play, Rocket, ShieldCheck, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { Button, SectionLabel, StageBlock } from "@/components/ui";
@@ -7,12 +7,15 @@ import { useT } from "@/lib/i18n";
 import { currentStage } from "@/lib/journey";
 import { EASE_OUT_EXPO, bouncy } from "@/lib/motion";
 import { useStore } from "@/lib/store";
+import { CANDIDATE_PROFILE, type Candidate } from "@/lib/types";
 import { StageShell, useStage } from "./StageShell";
 
 /** Give up waiting for the game to appear after this long (MO2's first launch builds Root Builder's backup). */
 const LAUNCH_TIMEOUT_MS = 90_000;
 
 type PlayState = "idle" | "launching" | "playing";
+/** What a Play button starts: the installed list, or the curation lab's release candidate. */
+type Build = "release" | "candidate";
 
 export function ReadyStage() {
   const t = useT();
@@ -23,20 +26,23 @@ export function ReadyStage() {
   const run = useStore((s) => s.run);
   const running = useStore((s) => s.running);
   const toast = useStore((s) => s.toast);
-  const [launching, setLaunching] = useState(false);
+  const [launching, setLaunching] = useState<Build | null>(null);
   const session = useStore((s) => s.session);
   const pollSession = useStore((s) => s.pollSession);
   const ready = state === "done";
   const playing = session?.gameRunning === true;
-  const playState: PlayState = playing ? "playing" : launching ? "launching" : "idle";
+  const candidate = status.candidate;
+  const candidateRunning = playing && session?.profile === CANDIDATE_PROFILE;
+  const playState: PlayState = playing ? "playing" : launching === "release" ? "launching" : "idle";
+  const candidateState: PlayState = candidateRunning ? "playing" : launching === "candidate" ? "launching" : "idle";
 
   // Launching ends once the game shows up, or after a generous timeout.
   useEffect(() => {
-    if (playing) setLaunching(false);
+    if (playing) setLaunching(null);
   }, [playing]);
   useEffect(() => {
     if (!launching) return;
-    const timer = setTimeout(() => setLaunching(false), LAUNCH_TIMEOUT_MS);
+    const timer = setTimeout(() => setLaunching(null), LAUNCH_TIMEOUT_MS);
     return () => clearTimeout(timer);
   }, [launching]);
 
@@ -49,14 +55,14 @@ export function ReadyStage() {
     { key: "modlist", ok: status.modlistUpToDate },
   ];
 
-  const play = async () => {
-    if (!backend || playState !== "idle") return;
-    setLaunching(true);
+  const play = async (build: Build) => {
+    if (!backend || playing || launching) return;
+    setLaunching(build);
     try {
-      await backend.playGame();
+      await (build === "candidate" ? backend.playCandidate() : backend.playGame());
       void pollSession();
     } catch (e) {
-      setLaunching(false);
+      setLaunching(null);
       toast("error", e instanceof Error ? e.message : String(e));
     }
   };
@@ -78,12 +84,18 @@ export function ReadyStage() {
             <Embers />
             <PlayButton
               state={playState}
-              onClick={() => void play()}
+              blocked={launching === "candidate"}
+              onClick={() => void play("release")}
               label={t(playState === "playing" ? "ready.playing" : playState === "launching" ? "ready.launching" : "ready.play")}
             />
+            {candidate && !candidateRunning && status.modlistInstalledVersion && (
+              <p className="relative -mt-1 font-display text-[12px] font-semibold tracking-[0.12em] text-gold-200/80 uppercase">
+                {t("ready.candidate.release", { version: status.modlistInstalledVersion })}
+              </p>
+            )}
             <AnimatePresence mode="wait" initial={false}>
               <motion.p
-                key={playing ? "playing" : "steam"}
+                key={candidateRunning ? "candidate" : playing ? "playing" : "steam"}
                 aria-live="polite"
                 initial={{ opacity: 0, y: 4 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -91,10 +103,18 @@ export function ReadyStage() {
                 transition={{ duration: 0.25 }}
                 className="relative max-w-[440px] text-center text-[12.5px] text-snow-300"
               >
-                {t(playing ? "ready.playingHint" : "ready.steam")}
+                {t(candidateRunning ? "ready.candidate.runningHint" : playing ? "ready.playingHint" : "ready.steam")}
               </motion.p>
             </AnimatePresence>
-            <div className="relative flex gap-3">
+            {candidate && (
+              <CandidatePlay
+                candidate={candidate}
+                state={candidateState}
+                blocked={(playing && !candidateRunning) || launching === "release"}
+                onClick={() => void play("candidate")}
+              />
+            )}
+            <div className={clsx("relative flex gap-3", candidate && "mt-2")}>
               <Button variant="secondary" icon={session?.mo2Running ? AppWindow : Rocket} onClick={() => void backend?.openMo2()}>
                 {t(session?.mo2Running ? "ready.showMo2" : "ready.openMo2")}
               </Button>
@@ -159,9 +179,12 @@ export function ReadyStage() {
   );
 }
 
-/** The big gold button. While the game runs it turns into a calm, dark "running" plate. */
-function PlayButton({ onClick, label, state }: { onClick: () => void; label: string; state: PlayState }) {
-  const idle = state === "idle";
+/**
+ * The big gold button: the installed list. While the game runs it turns into a calm, dark "running" plate;
+ * while the release candidate launches it waits, dimmed (`blocked`).
+ */
+function PlayButton({ onClick, label, state, blocked }: { onClick: () => void; label: string; state: PlayState; blocked: boolean }) {
+  const idle = state === "idle" && !blocked;
   const playing = state === "playing";
   return (
     <motion.button
@@ -170,13 +193,13 @@ function PlayButton({ onClick, label, state }: { onClick: () => void; label: str
       disabled={!idle}
       aria-busy={state === "launching"}
       initial={{ scale: 0.8, opacity: 0 }}
-      animate={{ scale: 1, opacity: 1 }}
+      animate={{ scale: 1, opacity: blocked ? 0.5 : 1 }}
       whileHover={idle ? { scale: 1.04 } : undefined}
       whileTap={idle ? { scale: 0.96 } : undefined}
       transition={bouncy}
       className={clsx(
         "group relative isolate rounded-[26px] p-[2px]",
-        playing && "cursor-not-allowed",
+        (playing || blocked) && "cursor-not-allowed",
         state === "launching" && "cursor-progress",
       )}
     >
@@ -248,6 +271,108 @@ function PlayButton({ onClick, label, state }: { onClick: () => void; label: str
         </span>
       </span>
     </motion.button>
+  );
+}
+
+/**
+ * The release candidate's button: frost instead of gold and quieter than Play, so the installed list stays the
+ * main action. Under it, the trial mods the candidate adds. Only curators have a candidate (the Curation profile).
+ */
+function CandidatePlay({ candidate, state, blocked, onClick }: { candidate: Candidate; state: PlayState; blocked: boolean; onClick: () => void }) {
+  const t = useT();
+  const idle = state === "idle" && !blocked;
+  const running = state === "playing";
+  const launching = state === "launching";
+  const count = candidate.trial.length;
+  const summary =
+    count === 0 ? t("ready.candidate.trialNone") : count === 1 ? t("ready.candidate.trialOne") : t("ready.candidate.trialMany", { n: count });
+  const label = t(running ? "ready.candidate.running" : launching ? "ready.candidate.launching" : "ready.candidate.play");
+  const shown = candidate.trial.slice(0, 3);
+  const more = count - shown.length;
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: 0.25, duration: 0.6, ease: EASE_OUT_EXPO }}
+      className="relative flex w-full max-w-[440px] flex-col items-center gap-2.5"
+    >
+      <span aria-hidden className="h-px w-48 bg-gradient-to-r from-transparent via-frost-300/30 to-transparent" />
+      <motion.button
+        type="button"
+        onClick={onClick}
+        disabled={!idle}
+        aria-busy={launching}
+        animate={{ opacity: blocked ? 0.45 : 1 }}
+        whileHover={idle ? { y: -2 } : undefined}
+        whileTap={idle ? { scale: 0.98 } : undefined}
+        transition={bouncy}
+        className={clsx(
+          "group relative isolate flex w-full items-center gap-4 overflow-hidden rounded-2xl border px-4 py-3 text-left transition-[border-color,background-color,box-shadow] duration-500",
+          running
+            ? "border-moss-400/30 bg-[linear-gradient(180deg,var(--color-ink-700),var(--color-ink-850))]"
+            : "border-frost-300/25 bg-[linear-gradient(180deg,rgb(143_223_251/0.11),rgb(143_223_251/0.03))] shadow-[inset_0_1px_0_rgb(255_255_255/0.07)]",
+          idle && "hover:border-frost-300/55 hover:shadow-[0_0_36px_-10px_rgb(111_211_247/0.7),inset_0_1px_0_rgb(255_255_255/0.1)]",
+          (running || blocked) && "cursor-not-allowed",
+          launching && "cursor-progress",
+        )}
+      >
+        {launching && (
+          <span aria-hidden className="pointer-events-none absolute inset-y-0 left-0 w-1/3 animate-sheen bg-gradient-to-r from-transparent via-frost-200/25 to-transparent" />
+        )}
+        <span
+          className={clsx(
+            "relative grid size-10 shrink-0 place-items-center rounded-xl ring-1 transition-colors duration-500",
+            running ? "bg-moss-400/10 ring-moss-400/25" : "bg-frost-300/12 text-frost-200 ring-frost-300/25 group-hover:text-frost-100",
+          )}
+        >
+          <AnimatePresence mode="popLayout" initial={false}>
+            {running ? (
+              <motion.span key="live" initial={{ opacity: 0, scale: 0.4 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.4 }} transition={bouncy} className="relative grid place-items-center">
+                <span className="absolute size-4 animate-ping-soft rounded-full bg-moss-400/60" />
+                <span className="relative size-2.5 rounded-full bg-moss-400 shadow-[0_0_10px_rgb(74_222_128/0.8)]" />
+              </motion.span>
+            ) : (
+              <motion.span
+                key="flask"
+                initial={{ opacity: 0, scale: 0.4 }}
+                animate={launching ? { opacity: 1, scale: 1, rotate: [0, -12, 10, 0] } : { opacity: 1, scale: 1, rotate: 0 }}
+                exit={{ opacity: 0, scale: 0.4 }}
+                transition={launching ? { rotate: { repeat: Infinity, duration: 0.9 } } : bouncy}
+              >
+                <FlaskConical className="size-5" strokeWidth={1.75} />
+              </motion.span>
+            )}
+          </AnimatePresence>
+        </span>
+        <span className="relative flex min-w-0 flex-1 flex-col">
+          <span className={clsx("truncate text-[15px] font-semibold", running ? "text-moss-300" : "text-snow-50")}>{label}</span>
+          <span className="truncate text-[12px] text-frost-200/80">
+            {t("ready.candidate.profile")} · {summary}
+          </span>
+        </span>
+        <span className="relative rounded-md border border-frost-300/30 bg-frost-300/[0.06] px-1.5 py-0.5 font-display text-[11px] font-bold tracking-[0.16em] text-frost-200">
+          RC
+        </span>
+      </motion.button>
+      {count > 0 && (
+        <div className="flex max-w-full flex-col items-center gap-1.5">
+          <span aria-hidden className="text-[10.5px] font-semibold tracking-[0.14em] text-snow-400 uppercase">{t("ready.candidate.trialLabel")}</span>
+          <ul aria-label={t("ready.candidate.trialLabel")} className="flex max-w-full flex-wrap justify-center gap-1.5">
+            {shown.map((name) => (
+              <li key={name} title={name} className="max-w-full truncate rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-[11.5px] text-snow-300">
+                {name}
+              </li>
+            ))}
+            {more > 0 && (
+              <li title={candidate.trial.slice(shown.length).join("\n")} className="rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-[11.5px] text-snow-400">
+                +{more}
+              </li>
+            )}
+          </ul>
+        </div>
+      )}
+    </motion.div>
   );
 }
 

@@ -68,6 +68,8 @@ pub struct StatusReport {
     pub steam_app_fully_installed: bool,
     /// Presence of the files listed in the source game's Skyrim.ccc.
     pub anniversary_files: Option<game::AnniversaryFiles>,
+    /// The curation lab's release candidate, when there is one (curators only).
+    pub candidate: Option<crate::lab::Candidate>,
     /// A Nexus Mods API key is stored in Windows Credential Manager.
     pub nexus_key_stored: bool,
     pub ready: bool,
@@ -154,6 +156,7 @@ pub fn collect(settings: &Settings) -> StatusReport {
         steam_app_fully_installed: steam_app.as_ref().is_some_and(|a| a.is_fully_installed()),
         steam_app,
         anniversary_files,
+        candidate: crate::lab::candidate(&layout),
         nexus_key_stored: crate::nexus::has_stored_key(),
         ready,
     }

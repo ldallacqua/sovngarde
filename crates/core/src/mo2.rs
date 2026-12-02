@@ -171,6 +171,28 @@ pub fn configure(ctx: &StepContext, layout: &Layout, game_dir: &Path, version: &
     Ok(())
 }
 
+/// The profile MO2 opens when it starts (`selected_profile` in `ModOrganizer.ini`). A
+/// running MO2 writes the profile it has open there.
+pub fn selected_profile(layout: &Layout) -> Option<String> {
+    let ini = IniDocument::load(&layout.mo2_ini()).ok()?;
+    let value = ini.get("General", "selected_profile")?;
+    let name = value.strip_prefix("@ByteArray(").and_then(|v| v.strip_suffix(')')).unwrap_or(value);
+    (!name.is_empty()).then(|| name.to_string())
+}
+
+/// Make MO2 open the profile `name` next time it starts. MO2 must be closed: a running MO2
+/// keeps its own profile and writes it back when it exits.
+pub fn select_profile(layout: &Layout, name: &str) -> Result<()> {
+    let dir = layout.mo2().join("profiles").join(name);
+    if !crate::manifest::is_safe_name(name) || !dir.join("modlist.txt").is_file() {
+        return Err(Error::Precondition(format!("MO2 has no profile named '{name}'.")));
+    }
+    let path = layout.mo2_ini();
+    let mut ini = IniDocument::load(&path)?;
+    ini.set("General", "selected_profile", &format!("@ByteArray({name})"));
+    ini.save(&path)
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModEntry {

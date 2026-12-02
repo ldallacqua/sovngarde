@@ -77,10 +77,6 @@ changes. It needs five guard rails:
 
 - Install BEES from Nexus (Premium download) — the first real use of the downloader below. Check its
   requirements (for example Address Library for SKSE Plugins).
-- **Enable the Anniversary Creation Club plugins that `Skyrim.ccc` doesn't list.** Found on a real install on
-  2026-12-02: the 1.5.97 `Skyrim.ccc` lists 58 files, so 17 Creation Club plugins added later (Fishing, Goldbrand,
-  Dwarven Sanctuary, `_ResourcePack.esl`, …) are not loaded by the game on its own, and `Default`'s `plugins.txt`
-  leaves them off. The `modlist` step should write them as active, in a fixed order.
 - **Master files:** checked on a real install on 2026-12-02. The depot downgrade writes the 1.5.97 masters
   (`Skyrim.esm`, `Update.esm`, the DLC masters), not the 1.6 ones some community guides ("Best of Both Worlds")
   keep. The list's mods target those masters ([decision 0001](../modlist/decisions/0001-ussep-version.md)).
