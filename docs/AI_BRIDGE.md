@@ -34,7 +34,7 @@ command and JSON for the installed executable.
 | `list_mods` | MO2 mods, highest priority first. Entries with `separator: true` are the list's sections (MO2 separators), each just below its mods. |
 | `list_plugins` | Plugins in load order. |
 | `verify_stock` | Hash-check the Stock Game against the sealed manifest. |
-| `update_setting` | Change a setting: preset, resolution, window mode, VSync, frame cap, upscaler, upscale quality, DLSS preset, frame generation, adult preference, language. The display and upscaling keys apply the next time Sovngarde starts the game. |
+| `update_setting` | Change a setting: graphics preset (`auto` picks from the graphics card's memory), resolution, window mode, VSync, frame cap, upscaler, upscale quality, DLSS preset, frame generation, adult preference, language. The preset, display and upscaling keys apply the next time Sovngarde starts the game. |
 | `get_graphics` | This PC (monitor, GPU, DLSS support), what the game will run with (upscaler, quality, render resolution, frame generation, frame cap, and notes on why it differs from the settings), and which profiles have Display Tweaks and Community Shaders. |
 | `run_setup_steps` | Run pipeline steps; returns the buffered log. |
 | `launch_game` | Start Skyrim through MO2 + SKSE with the installed list, or `candidate: true` for the release candidate (the `Curation` profile). |

@@ -1,10 +1,12 @@
 import type { LucideIcon } from "lucide-react";
 import {
   Archive,
+  ArrowRight,
   Boxes,
   Download,
   FileCog,
   FolderOpen,
+  FolderSearch,
   FolderTree,
   Gamepad2,
   Info,
@@ -19,7 +21,7 @@ import {
 } from "lucide-react";
 import { motion } from "motion/react";
 import type { ReactNode } from "react";
-import { Button, Card, SectionLabel, Segmented, Switch } from "@/components/ui";
+import { Button, Card, SectionLabel, Segmented } from "@/components/ui";
 import { shortPath } from "@/lib/format";
 import { useT } from "@/lib/i18n";
 import { EASE_OUT_EXPO, stageItem } from "@/lib/motion";
@@ -43,6 +45,7 @@ export function SettingsView() {
   const status = useStore((s) => s.status);
   const backend = useStore((s) => s.backend);
   const saveSettings = useStore((s) => s.saveSettings);
+  const setView = useStore((s) => s.setView);
   const setLanguage = useStore((s) => s.setLanguage);
   const running = useStore((s) => s.running);
   if (!status) return null;
@@ -79,7 +82,7 @@ export function SettingsView() {
             {t("common.change")}
           </Button>
         </Row>
-        <Row icon={Gamepad2} title={t("settings.gamePath")} body={t("settings.gamePathBody")}>
+        <Row icon={FolderSearch} title={t("settings.gamePath")} body={t("settings.gamePathBody")}>
           <PathValue path={settings.gamePathOverride ?? status.sourceGame?.path ?? null} fallback={t("settings.gamePathAuto")} />
           {settings.gamePathOverride && (
             <Button size="sm" variant="ghost" icon={RotateCcw} disabled={running} onClick={() => void saveSettings({ gamePathOverride: null })}>
@@ -101,13 +104,11 @@ export function SettingsView() {
             ]}
           />
         </Row>
-        <Row icon={ShieldAlert} title={t("settings.adult")}>
-          <Switch
-            checked={settings.allowAdultContent}
-            onChange={(v) => void saveSettings({ allowAdultContent: v })}
-            tone="ember"
-            label={t("settings.adult")}
-          />
+        {/* The game's own options (graphics, tweaks, adult content) live in the Game tab. */}
+        <Row icon={Gamepad2} title={t("settings.gameOptions")} body={t("settings.gameOptionsBody")}>
+          <Button size="sm" variant="secondary" trailingIcon={ArrowRight} onClick={() => setView("game")}>
+            {t("settings.openGame")}
+          </Button>
         </Row>
       </Card>
 

@@ -1,8 +1,8 @@
 import clsx from "clsx";
-import { FileCode2, SlidersHorizontal } from "lucide-react";
+import { ArrowRight, FileCode2, SlidersHorizontal } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
-import { Badge, Card, SectionLabel, Segmented, Switch } from "@/components/ui";
+import { Badge, Card, LinkButton, SectionLabel, Segmented, Switch } from "@/components/ui";
 import { useT, tweakText } from "@/lib/i18n";
 import { EASE_OUT_EXPO } from "@/lib/motion";
 import { useStore } from "@/lib/store";
@@ -12,12 +12,24 @@ import { EmptyState, ViewHeader, ViewShell } from "./ViewShell";
 export function IniStudioView() {
   const t = useT();
   const status = useStore((s) => s.status);
+  const setView = useStore((s) => s.setView);
   const [tab, setTab] = useState<"tweaks" | "files">("tweaks");
   const ready = status?.profileReady === true;
 
   return (
     <ViewShell>
-      <ViewHeader icon={SlidersHorizontal} title={t("studio.title")} lead={t("studio.lead")}>
+      <ViewHeader
+        icon={SlidersHorizontal}
+        title={t("studio.title")}
+        lead={
+          <>
+            {t("studio.lead")}{" "}
+            <LinkButton trailingIcon={ArrowRight} onClick={() => setView("game")}>
+              {t("studio.gameLink")}
+            </LinkButton>
+          </>
+        }
+      >
         <Segmented
           value={tab}
           onChange={setTab}
@@ -99,7 +111,7 @@ function TweakList() {
                     <div className="text-[14px] font-semibold text-snow-50">{text.title}</div>
                     <p className="mt-1 text-[12.5px] leading-relaxed text-snow-400">{text.description}</p>
                     <div className="mt-2.5 flex flex-wrap gap-1.5">
-                      <Badge tone="muted">{t("studio.changes", { n: tw.settings.length })}</Badge>
+                      <Badge tone="muted">{tw.settings.length === 1 ? t("studio.changesOne") : t("studio.changes", { n: tw.settings.length })}</Badge>
                       {[...new Set(tw.settings.map((s) => s.file))].map((f) => (
                         <Badge key={f} tone="frost">
                           {f}

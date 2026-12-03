@@ -63,6 +63,12 @@ pub fn detect() -> Hardware {
     Hardware { monitor: primary_monitor(), gpu: gpu() }
 }
 
+/// The graphics card, read once per run: it doesn't change while Sovngarde runs.
+pub fn gpu_cached() -> Option<&'static Gpu> {
+    static GPU: std::sync::OnceLock<Option<Gpu>> = std::sync::OnceLock::new();
+    GPU.get_or_init(gpu).as_ref()
+}
+
 #[cfg(windows)]
 pub fn primary_monitor() -> Option<Monitor> {
     use windows_sys::Win32::Graphics::Gdi::{DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplaySettingsW};

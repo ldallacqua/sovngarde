@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::constants::APP_NAME;
 use crate::error::IoContext;
+use crate::hardware::{self, Gpu};
 use crate::nexus::NexusAccount;
 use crate::{Error, Result};
 
@@ -49,7 +50,7 @@ impl Default for Settings {
             game_path_override: None,
             steam_login: SteamLogin::SteamConsole,
             steam_username: None,
-            graphics_preset: GraphicsPreset::High,
+            graphics_preset: GraphicsPreset::Auto,
             display: DisplaySettings::default(),
             upscaling: UpscalingSettings::default(),
             allow_adult_content: false,
@@ -74,23 +75,58 @@ pub enum SteamLogin {
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub enum GraphicsPreset {
+    /// Picked from the graphics card's memory: see [`GraphicsPreset::for_gpu`].
+    #[default]
+    Auto,
     Low,
     Medium,
-    #[default]
     High,
     Ultra,
 }
 
 impl GraphicsPreset {
-    /// Name of the preset INI shipped in the game folder.
+    /// The preset Auto picks for a card. The game's own presets are light for today's cards, so
+    /// the rule only steps down on cards with little memory. No card read: High.
+    pub fn for_gpu(gpu: Option<&Gpu>) -> GraphicsPreset {
+        match gpu.map(|g| g.vram_mb) {
+            None => GraphicsPreset::High,
+            Some(mb) if mb >= 7000 => GraphicsPreset::Ultra,
+            Some(mb) if mb >= 3500 => GraphicsPreset::High,
+            Some(mb) if mb >= 1800 => GraphicsPreset::Medium,
+            Some(_) => GraphicsPreset::Low,
+        }
+    }
+
+    /// The preset itself, or for Auto the one it picks for `gpu`.
+    pub fn resolve(self, gpu: Option<&Gpu>) -> GraphicsPreset {
+        match self {
+            GraphicsPreset::Auto => GraphicsPreset::for_gpu(gpu),
+            other => other,
+        }
+    }
+
+    /// The preset itself, or for Auto the one it picks for this PC's card.
+    pub fn concrete(self) -> GraphicsPreset {
+        match self {
+            GraphicsPreset::Auto => GraphicsPreset::for_gpu(hardware::gpu_cached()),
+            other => other,
+        }
+    }
+
+    /// Name of the preset INI shipped in the game folder (Auto: the one it picks for this PC).
     pub fn ini_file_name(self) -> &'static str {
         match self {
+            GraphicsPreset::Auto => self.concrete().ini_file_name(),
             GraphicsPreset::Low => "Low.ini",
             GraphicsPreset::Medium => "Medium.ini",
             GraphicsPreset::High => "High.ini",
             GraphicsPreset::Ultra => "Ultra.ini",
         }
     }
+
+    /// The four presets the game ships, from lowest to highest.
+    pub const CONCRETE: [GraphicsPreset; 4] =
+        [GraphicsPreset::Low, GraphicsPreset::Medium, GraphicsPreset::High, GraphicsPreset::Ultra];
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -274,11 +310,12 @@ pub fn apply_key(settings: &mut Settings, key: &str, value: &str) -> Result<()> 
         "steam-username" => settings.steam_username = optional(value),
         "graphics-preset" => {
             settings.graphics_preset = match value.to_ascii_lowercase().as_str() {
+                "auto" => GraphicsPreset::Auto,
                 "low" => GraphicsPreset::Low,
                 "medium" => GraphicsPreset::Medium,
                 "high" => GraphicsPreset::High,
                 "ultra" => GraphicsPreset::Ultra,
-                _ => return Err(Error::Other("graphics-preset expects Low, Medium, High or Ultra".into())),
+                _ => return Err(Error::Other("graphics-preset expects Auto, Low, Medium, High or Ultra".into())),
             }
         }
         "display-width" => settings.display.width = dimension(value)?,
@@ -401,5 +438,26 @@ mod tests {
         assert!(apply_key(&mut s, "upscale-quality", "ultra-quality").is_err());
         assert!(apply_key(&mut s, "fps-limit", "5").is_err());
         assert!(apply_key(&mut s, "nope", "1").is_err());
+        apply_key(&mut s, "graphics-preset", "Auto").unwrap();
+        assert_eq!(s.graphics_preset, GraphicsPreset::Auto);
+    }
+
+    #[test]
+    fn auto_preset_follows_the_cards_memory() {
+        let card = |mb| Gpu::from_adapter("Some card", 0x10DE, mb);
+        let auto = |mb| GraphicsPreset::Auto.resolve(Some(&card(mb)));
+        assert_eq!(auto(24_560), GraphicsPreset::Ultra);
+        assert_eq!(auto(8_192), GraphicsPreset::Ultra);
+        assert_eq!(auto(6_144), GraphicsPreset::High);
+        assert_eq!(auto(4_096), GraphicsPreset::High);
+        assert_eq!(auto(2_048), GraphicsPreset::Medium);
+        assert_eq!(auto(128), GraphicsPreset::Low);
+        assert_eq!(GraphicsPreset::Auto.resolve(None), GraphicsPreset::High);
+        assert_eq!(GraphicsPreset::Low.resolve(Some(&card(24_560))), GraphicsPreset::Low);
+        assert_ne!(GraphicsPreset::Auto.concrete(), GraphicsPreset::Auto);
+        // Settings saved before Auto existed keep their preset; new ones start on Auto.
+        let old: Settings = serde_json::from_str(r#"{"graphicsPreset":"Ultra"}"#).unwrap();
+        assert_eq!(old.graphics_preset, GraphicsPreset::Ultra);
+        assert_eq!(Settings::default().graphics_preset, GraphicsPreset::Auto);
     }
 }

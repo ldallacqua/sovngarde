@@ -331,6 +331,11 @@
     "goal": "Launch Skyrim with the configured mod list."
   },
   {
+    "id": "ready-preset-pending",
+    "stage": "ready",
+    "goal": "Player back on the Ready screen after picking Low in the Game tab: see that the new preset applies when they press Play."
+  },
+  {
     "id": "ready-playing",
     "stage": "ready",
     "goal": "See that Skyrim is already running and cannot be launched twice."
@@ -367,6 +372,55 @@
     "stage": "ready",
     "view": "mods",
     "goal": "Curator (Mods view, a list of about 150 mods in 13 sections): see at once what the release candidate tests, and find any mod, without scrolling through every section."
+  },
+  {
+    "id": "game",
+    "stage": "ready",
+    "view": "game",
+    "goal": "Player (Game tab), after setup: change the graphics quality, the display, upscaling, tweaks or adult content without going back through the journey."
+  },
+  {
+    "id": "game-preset-pending",
+    "stage": "ready",
+    "view": "game",
+    "goal": "Player (Game tab): picked Low after setup on Ultra; see when the new preset applies and what it changes and keeps."
+  },
+  {
+    "id": "game-lower",
+    "stage": "ready",
+    "view": "game",
+    "scroll": "[data-review=tweaks]",
+    "goal": "Player (Game tab): turn a recommended tweak on, find the full list, and set the adult-content choice."
+  },
+  {
+    "id": "game-amd",
+    "stage": "ready",
+    "view": "game",
+    "goal": "Player (Game tab) with an AMD card on a 165 Hz monitor Windows runs at 60 Hz: see what Auto picks and why frame generation is off."
+  },
+  {
+    "id": "game-unknown",
+    "stage": "ready",
+    "view": "game",
+    "goal": "Player (Game tab) when Sovngarde couldn't read the graphics card or the monitor: see what Auto falls back to."
+  },
+  {
+    "id": "game-before-setup",
+    "stage": "welcome",
+    "view": "game",
+    "goal": "Player (Game tab) before setup: choose game options early, and understand they are saved and used later."
+  },
+  {
+    "id": "settings-app",
+    "stage": "ready",
+    "view": "settings",
+    "goal": "Player (Settings): change an app setting, and find where the game options (graphics, tweaks, adult content) went."
+  },
+  {
+    "id": "studio-tweaks",
+    "stage": "ready",
+    "view": "studio",
+    "goal": "Player (INI Studio): browse every tweak, and find the way back to the Game tab's graphics options."
   },
   {
     "id": "ready-close-playing",

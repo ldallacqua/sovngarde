@@ -100,6 +100,59 @@ pub fn base_template(layout: &Layout, preset: GraphicsPreset, file: &str) -> Ini
     }
 }
 
+/// The graphics values of one of the game's presets (`Low.ini` … `Ultra.ini` in the game folder),
+/// as `(section, key, value)`. `None` when the game folder doesn't have it.
+fn preset_values(layout: &Layout, preset: GraphicsPreset) -> Option<Vec<(String, String, String)>> {
+    let doc = IniDocument::load(&layout.stock_game().join(preset.ini_file_name())).ok()?;
+    let values: Vec<_> = doc
+        .sections()
+        .into_iter()
+        .flat_map(|section| doc.pairs(&section).into_iter().map(move |(k, v)| (section.clone(), k, v)))
+        .collect();
+    (!values.is_empty()).then_some(values)
+}
+
+/// The game preset a `SkyrimPrefs.ini` is closest to: the one it shares the most values with.
+/// For profiles set up before Sovngarde recorded the preset it used. `None` when the game folder
+/// has no preset INIs or nothing matches.
+pub fn closest_preset(layout: &Layout, doc: &IniDocument) -> Option<GraphicsPreset> {
+    let mut best: Option<(GraphicsPreset, usize)> = None;
+    for preset in GraphicsPreset::CONCRETE {
+        let Some(values) = preset_values(layout, preset) else { continue };
+        let shared = values.iter().filter(|(s, k, v)| doc.get(s, k).is_some_and(|x| x.eq_ignore_ascii_case(v))).count();
+        if shared > 0 && best.is_none_or(|(_, n)| shared > n) {
+            best = Some((preset, shared));
+        }
+    }
+    best.map(|(preset, _)| preset)
+}
+
+/// Switch a `SkyrimPrefs.ini` to another game preset: every value the preset sets, except those of
+/// the tweaks that are on. Resolution and window mode aren't in the presets, so they stay too.
+/// `None` when the game folder doesn't have the preset; otherwise whether a value changed.
+pub fn rebase_prefs(layout: &Layout, doc: &mut IniDocument, preset: GraphicsPreset) -> Option<bool> {
+    let values = preset_values(layout, preset)?;
+    let prefs = |s: &&TweakSetting| s.file.eq_ignore_ascii_case("SkyrimPrefs.ini");
+    let kept: Vec<&TweakSetting> = catalog()
+        .iter()
+        .filter(|t| {
+            let mut settings = t.settings.iter().filter(prefs).peekable();
+            settings.peek().is_some()
+                && settings.all(|s| doc.get(&s.section, &s.key).is_some_and(|v| v.eq_ignore_ascii_case(&s.on)))
+        })
+        .flat_map(|t| t.settings.iter().filter(prefs))
+        .collect();
+    let mut changed = false;
+    for (section, key, value) in values {
+        let keep = kept.iter().any(|s| s.section.eq_ignore_ascii_case(&section) && s.key.eq_ignore_ascii_case(&key));
+        if !keep && doc.get(&section, &key) != Some(value.as_str()) {
+            doc.set(&section, &key, &value);
+            changed = true;
+        }
+    }
+    Some(changed)
+}
+
 /// Copy the current profile INIs into `Backups/ini/<timestamp>/`.
 pub fn backup_profile_inis(layout: &Layout) -> Result<Option<PathBuf>> {
     backup_inis_in(layout, &layout.profile())

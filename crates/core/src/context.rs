@@ -65,7 +65,14 @@ pub fn markdown(status: &StatusReport) -> String {
 
     let s = &status.settings;
     let _ = writeln!(md, "## Player preferences\n");
-    let _ = writeln!(md, "- Graphics preset: {:?}", s.graphics_preset);
+    match s.graphics_preset {
+        crate::settings::GraphicsPreset::Auto => {
+            let _ = writeln!(md, "- Graphics preset: Auto ({:?} for this graphics card)", s.graphics_preset.concrete());
+        }
+        preset => {
+            let _ = writeln!(md, "- Graphics preset: {preset:?}");
+        }
+    }
     let _ = writeln!(
         md,
         "- Display: {} × {} ({:?})",

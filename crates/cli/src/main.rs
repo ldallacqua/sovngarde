@@ -357,6 +357,7 @@ fn print_graphics_plan(plan: &graphics::Plan) {
         println!("DLSS preset {preset:?}");
     }
     println!("Frame gen   {}", if plan.frame_generation { "on" } else { "off" });
+    println!("Preset      {:?}", plan.preset);
     for note in &plan.notes {
         println!("  note: {}", note.message());
     }
@@ -872,6 +873,9 @@ fn main() -> Result<()> {
                 if applied.closed_mo2 {
                     println!("Closed Mod Organizer 2 first.");
                 }
+                if let Some(preset) = applied.rebased_preset {
+                    println!("Switched SkyrimPrefs.ini to the {preset:?} preset (tweaks, resolution and window kept).");
+                }
                 if applied.written.is_empty() {
                     println!("{profile}: every file already matched.");
                 } else {
@@ -903,8 +907,13 @@ fn main() -> Result<()> {
                 println!();
                 for p in &info.profiles {
                     let has = |yes: bool| if yes { "yes" } else { "no" };
+                    let preset = match p.applied_preset {
+                        Some(now) if now != info.plan.preset => format!("{now:?}, {:?} at the next Play", info.plan.preset),
+                        Some(now) => format!("{now:?}"),
+                        None => "none yet".into(),
+                    };
                     println!(
-                        "{:<10}  Display Tweaks {}, Community Shaders {}, Upscaling {}",
+                        "{:<10}  Display Tweaks {}, Community Shaders {}, Upscaling {}, preset {preset}",
                         p.profile,
                         has(p.display_tweaks),
                         has(p.community_shaders),

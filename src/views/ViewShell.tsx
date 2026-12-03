@@ -11,7 +11,7 @@ export function ViewShell({ children }: { children: ReactNode }) {
   );
 }
 
-export function ViewHeader({ icon: Icon, title, lead, children }: { icon: LucideIcon; title: string; lead: string; children?: ReactNode }) {
+export function ViewHeader({ icon: Icon, title, lead, children }: { icon: LucideIcon; title: string; lead: ReactNode; children?: ReactNode }) {
   return (
     <motion.header variants={stageItem} className="flex items-end gap-6">
       <div className="flex min-w-0 flex-1 items-start gap-5">

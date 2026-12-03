@@ -15,12 +15,14 @@ import { useT } from "@/lib/i18n";
 import { EASE_OUT_EXPO, viewPage } from "@/lib/motion";
 import { useStore, type View } from "@/lib/store";
 import { BridgeView } from "@/views/BridgeView";
+import { GameView } from "@/views/GameView";
 import { IniStudioView } from "@/views/IniStudioView";
 import { JourneyView } from "@/views/JourneyView";
 import { ModsView } from "@/views/ModsView";
 import { SettingsView } from "@/views/SettingsView";
 
 const VIEWS: Record<Exclude<View, "journey">, ComponentType> = {
+  game: GameView,
   studio: IniStudioView,
   mods: ModsView,
   bridge: BridgeView,

@@ -1,10 +1,10 @@
-// The Community Shaders upscaler and the Display Tweaks frame rate settings.
+// The Community Shaders upscaler and the Display Tweaks frame rate settings, in the Game options.
 // Sovngarde resolves them against this PC (`graphics::plan`) and writes them at every Play.
 
 import clsx from "clsx";
 import { Cpu, Info, Keyboard, MonitorCog, SquareDashed, TriangleAlert } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Badge, Button, Kbd, SectionLabel, Segmented, StageBlock, Switch, inputClass } from "@/components/ui";
 import { useT, type Translate } from "@/lib/i18n";
 import { EASE_OUT_EXPO } from "@/lib/motion";
@@ -34,7 +34,7 @@ const reveal = {
 };
 
 /** "NVIDIA GeForce RTX 4090" → "RTX 4090". */
-function shortGpu(name: string): string {
+export function shortGpu(name: string): string {
   return name
     .replace(/\((TM|R)\)/gi, "")
     .replace(/^NVIDIA\s+(GeForce\s+)?/i, "")
@@ -107,7 +107,7 @@ function Row({
   );
 }
 
-function Note({ tone, children, action }: { tone: "amber" | "frost"; children: ReactNode; action?: ReactNode }) {
+export function Note({ tone, children, action }: { tone: "amber" | "frost"; children: ReactNode; action?: ReactNode }) {
   const Icon = tone === "amber" ? TriangleAlert : Info;
   return (
     <div
@@ -123,35 +123,14 @@ function Note({ tone, children, action }: { tone: "amber" | "frost"; children: R
   );
 }
 
-export function GraphicsSettings({ settings }: { settings: Settings }) {
+/** `info`: the plan for `settings` ([`useGraphicsInfo`]), null while it loads. */
+export function GraphicsSettings({ settings, info }: { settings: Settings; info: GraphicsInfo | null }) {
   const t = useT();
   const backend = useStore((s) => s.backend);
   const saveSettings = useStore((s) => s.saveSettings);
   const toast = useStore((s) => s.toast);
-  const [info, setInfo] = useState<GraphicsInfo | null>(null);
-  const request = useRef(0);
   const { display, upscaling } = settings;
   const [fps, setFps] = useState(String(display.fpsLimit ?? ""));
-
-  // The plan depends on the settings: resolve the ones on screen (they may not be saved yet) after every change,
-  // and again when the window gets focus (the player may have changed the monitor's refresh rate meanwhile).
-  // Only the newest answer counts.
-  const key = JSON.stringify([display, upscaling]);
-  const [focusCount, setFocusCount] = useState(0);
-  useEffect(() => {
-    const onFocus = () => setFocusCount((n) => n + 1);
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
-  }, []);
-  useEffect(() => {
-    if (!backend) return;
-    const id = ++request.current;
-    backend
-      .graphicsInfo(settings)
-      .then((next) => id === request.current && setInfo(next))
-      .catch(() => id === request.current && setInfo(null));
-    // `key` stands for the parts of `settings` the plan reads.
-  }, [backend, key, focusCount]);
 
   useEffect(() => setFps(String(display.fpsLimit ?? "")), [display.fpsLimit]);
 

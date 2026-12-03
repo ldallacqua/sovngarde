@@ -1,6 +1,6 @@
 // The browser mock of `graphics::info`: the same rules as crates/core/src/graphics.rs, on fake hardware.
 
-import type { GraphicsInfo, GraphicsMethod, GraphicsNote, Hardware, ProfileSupport, Settings, UpscaleQuality } from "./types";
+import type { GamePreset, Gpu, GraphicsInfo, GraphicsMethod, GraphicsNote, GraphicsPreset, Hardware, ProfileSupport, Settings, UpscaleQuality } from "./types";
 
 /** Frame generation needs at least this refresh rate (`graphics::FRAME_GEN_MIN_HZ`). */
 const FRAME_GEN_MIN_HZ = 120;
@@ -26,12 +26,20 @@ export const MOCK_HARDWARE: Record<"rtx" | "amd" | "unknown", Hardware> = {
   unknown: { monitor: null, gpu: null },
 };
 
+/** `GraphicsPreset::resolve`: Auto picks from the card's memory; no card read gets High. */
+export function resolvePreset(preset: GraphicsPreset, gpu: Gpu | null): GamePreset {
+  if (preset !== "Auto") return preset;
+  if (!gpu) return "High";
+  return gpu.vramMb >= 7000 ? "Ultra" : gpu.vramMb >= 3500 ? "High" : gpu.vramMb >= 1800 ? "Medium" : "Low";
+}
+
 const fullSupport = (profile: string, candidate: boolean): ProfileSupport => ({
   profile,
   candidate,
   displayTweaks: true,
   communityShaders: true,
   upscaling: true,
+  appliedPreset: null,
 });
 
 const noSupport = (profile: string, candidate: boolean): ProfileSupport => ({
@@ -40,6 +48,7 @@ const noSupport = (profile: string, candidate: boolean): ProfileSupport => ({
   displayTweaks: false,
   communityShaders: false,
   upscaling: false,
+  appliedPreset: null,
 });
 
 export const MOCK_PROFILES = {
@@ -104,8 +113,10 @@ export function mockGraphicsInfo(settings: Settings, hardware: Hardware, profile
       renderHeight: render(height),
       dlssPreset: method === "dlss" ? upscaling.dlssPreset : null,
       frameGeneration,
+      preset: resolvePreset(settings.graphicsPreset, hardware.gpu),
       notes,
     },
     profiles,
+    autoPreset: resolvePreset("Auto", hardware.gpu),
   };
 }

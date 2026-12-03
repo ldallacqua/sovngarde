@@ -211,7 +211,8 @@ fn apply_writes_the_settings_once_and_absorbs_what_the_game_saved() {
             candidate: true,
             display_tweaks: true,
             community_shaders: true,
-            upscaling: true
+            upscaling: true,
+            applied_preset: None,
         }
     );
     assert_eq!(
@@ -263,6 +264,8 @@ fn a_profile_without_the_mods_only_gets_its_resolution() {
     assert!(!layout.mo2_mods().join(PLAYER_MOD).exists());
     assert!(!mo2::read_modlist_in(&layout.profile()).iter().any(|m| m.name == PLAYER_MOD));
     assert!(apply(&layout, "Missing", &Settings::default(), &rtx_4k()).is_err());
+    // Without the game's preset INIs there is no preset to record or switch.
+    assert!(applied.rebased_preset.is_none() && recorded_presets(&layout).is_empty());
 }
 
 #[test]
@@ -286,4 +289,103 @@ fn info_lists_the_profiles_and_what_they_have() {
     let info = info(&layout, &Settings::default());
     let profiles: Vec<_> = info.profiles.iter().map(|p| (p.profile.as_str(), p.candidate, p.upscaling)).collect();
     assert_eq!(profiles, [("Default", false, false), ("Curation", true, true)]);
+}
+
+/// The game's preset INIs, each with its own shadow, grass and decal values.
+fn stock_presets(layout: &Layout) {
+    let stock = layout.stock_game();
+    std::fs::create_dir_all(&stock).unwrap();
+    for (file, shadows, grass, decals) in
+        [("Low.ini", 512, 2000, 10), ("Medium.ini", 1024, 3000, 50), ("High.ini", 2048, 3500, 100), ("Ultra.ini", 4096, 7000, 1000)]
+    {
+        let text = format!(
+            "[Display]
+iShadowMapResolution={shadows}
+fShadowDistance={}.0000
+[Grass]
+fGrassStartFadeDistance={grass}.0000
+[Decals]
+uMaxDecals={decals}
+",
+            shadows * 2
+        );
+        std::fs::write(stock.join(file), text).unwrap();
+    }
+}
+
+#[test]
+fn a_new_preset_is_applied_when_the_game_starts() {
+    let (_dir, layout) = workspace();
+    stock_presets(&layout);
+    // Built from High by the ini step, with the high-quality shadows tweak on and mouse acceleration off.
+    let path = layout.profile().join("SkyrimPrefs.ini");
+    std::fs::write(
+        &path,
+        "[Display]
+iSize W=1920
+iSize H=1080
+iShadowMapResolution=4096
+fShadowDistance=8000.0000
+[Grass]
+         fGrassStartFadeDistance=3500.0000
+[Decals]
+uMaxDecals=100
+[Controls]
+bMouseAcceleration=0
+",
+    )
+    .unwrap();
+    record_preset(&layout, "Default", GraphicsPreset::High).unwrap();
+    let low = Settings { graphics_preset: GraphicsPreset::Low, ..Settings::default() };
+
+    // Picked, not applied yet: the screen says it applies at the next start.
+    let pending = info(&layout, &low);
+    assert_eq!((pending.plan.preset, pending.profiles[0].applied_preset), (GraphicsPreset::Low, Some(GraphicsPreset::High)));
+
+    let applied = apply(&layout, "Default", &low, &rtx_4k()).unwrap();
+    assert_eq!(applied.rebased_preset, Some(GraphicsPreset::Low));
+    assert_eq!(applied.written, ["profiles/Default/SkyrimPrefs.ini"]);
+    let prefs = IniDocument::load(&path).unwrap();
+    assert_eq!(prefs.get("Grass", "fGrassStartFadeDistance"), Some("2000.0000"));
+    assert_eq!(prefs.get("Decals", "uMaxDecals"), Some("10"));
+    // The tweak that is on keeps its values; so do the resolution and the other settings.
+    assert_eq!(prefs.get("Display", "iShadowMapResolution"), Some("4096"));
+    assert_eq!(prefs.get("Display", "fShadowDistance"), Some("8000.0000"));
+    assert_eq!(prefs.get("Display", "iSize W"), Some("3840"));
+    assert_eq!(prefs.get("Controls", "bMouseAcceleration"), Some("0"));
+    assert_eq!(applied_preset(&layout, "Default"), Some(GraphicsPreset::Low));
+
+    // Applied once: the next start changes nothing.
+    let again = apply(&layout, "Default", &low, &rtx_4k()).unwrap();
+    assert!(again.written.is_empty() && again.rebased_preset.is_none(), "{:?}", again.written);
+
+    // Auto follows the card: 16 GB gets Ultra.
+    let auto = apply(&layout, "Default", &Settings::default(), &rtx_4k()).unwrap();
+    assert_eq!((auto.plan.preset, auto.rebased_preset), (GraphicsPreset::Ultra, Some(GraphicsPreset::Ultra)));
+    assert_eq!(IniDocument::load(&path).unwrap().get("Decals", "uMaxDecals"), Some("1000"));
+}
+
+#[test]
+fn a_profile_from_before_the_record_is_matched_by_its_values() {
+    let (_dir, layout) = workspace();
+    stock_presets(&layout);
+    // Curation's SkyrimPrefs.ini has Medium's values, and nothing is recorded.
+    let path = layout.mo2().join("profiles/Curation/SkyrimPrefs.ini");
+    std::fs::write(
+        &path,
+        "[Display]
+iShadowMapResolution=1024
+fShadowDistance=2048.0000
+[Grass]
+fGrassStartFadeDistance=3000.0000
+",
+    )
+    .unwrap();
+    assert_eq!(applied_preset(&layout, "Curation"), Some(GraphicsPreset::Medium));
+
+    let medium = Settings { graphics_preset: GraphicsPreset::Medium, ..Settings::default() };
+    let applied = apply(&layout, "Curation", &medium, &rtx_4k()).unwrap();
+    assert_eq!(applied.rebased_preset, None);
+    assert_eq!(recorded_presets(&layout).get("Curation"), Some(&GraphicsPreset::Medium));
+    assert_eq!(IniDocument::load(&path).unwrap().get("Grass", "fGrassStartFadeDistance"), Some("3000.0000"));
 }

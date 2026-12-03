@@ -105,9 +105,15 @@ holds only vanilla files. See `crates/core/src/rootbuilder.rs`.
 
 ## ini
 
-Writes `Skyrim.ini` / `SkyrimPrefs.ini` from the preset templates (`data/templates/`), applies display
+Writes `Skyrim.ini` / `SkyrimPrefs.ini` from the game's own defaults (`Skyrim_Default.ini` and the preset INIs
+`Low.ini` … `Ultra.ini` in the game folder; `data/templates/` when the game folder lacks them), applies display
 settings (resolution from settings or the primary monitor, window mode) and, the first time, the default-on
 tweaks from `data/ini-tweaks.json`. Existing files get a timestamped backup in `Backups/ini/` before any write.
+
+The preset `Auto` (the default) picks one from the graphics card's dedicated memory: Ultra from 7 GB, High from
+3.5 GB, Medium from 1.8 GB, Low below; High when the card can't be read (`GraphicsPreset::for_gpu`). The step
+records which preset it built `SkyrimPrefs.ini` from in `.sovngarde/applied-presets.json`. A preset picked later
+is applied by Play (below).
 
 Tweaks can be chosen before this step runs (the Game options stage shows them right away; the CLI and MCP
 `list_tweaks` / `set_tweaks` work too). Until the profile INIs exist, choices are kept in
@@ -165,7 +171,10 @@ profile ready. Writes
 Before it starts anything, Play writes the player's graphics settings into the profile it launches
 (`graphics::apply`):
 
-- `SkyrimPrefs.ini`: resolution and window mode, backed up first.
+- `SkyrimPrefs.ini`: resolution and window mode, backed up first. When the player picked another preset since
+  the file was made, Play first switches it: every value the new preset INI sets, except those of the tweaks that
+  are on (`tweaks::rebase_prefs`). The preset in use comes from `.sovngarde/applied-presets.json`; for a profile
+  made before that file existed, from the preset INI whose values it shares most (`tweaks::closest_preset`).
 - Where the profile has SSE Display Tweaks: `SKSE/Plugins/SSEDisplayTweaks_Custom.ini`, which overrides the
   mod's INI key by key: window mode, resolution, VSync (and `EnableTearing` to turn it off in borderless) and the
   frame cap.

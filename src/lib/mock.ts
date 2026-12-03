@@ -8,7 +8,7 @@ import prefsIni from "../../crates/core/data/templates/SkyrimPrefs.ini?raw";
 import tweakCatalog from "../../crates/core/data/ini-tweaks.json";
 import modlistManifest from "../../modlist/manifest.json";
 import { largeBuilds, mockBuilds } from "./mockBuilds";
-import { MOCK_HARDWARE, MOCK_PROFILES, mockGraphicsInfo } from "./mockGraphics";
+import { MOCK_HARDWARE, MOCK_PROFILES, mockGraphicsInfo, resolvePreset } from "./mockGraphics";
 import type { Backend } from "./backend";
 import { STAGES, type StageId } from "./journey";
 import reviewScenarios from "./review-scenarios.json";
@@ -16,6 +16,7 @@ import type {
   ConsoleDepot,
   ProgressPhase,
   GameInstall,
+  GamePreset,
   Language,
   LogLevel,
   Builds,
@@ -91,7 +92,7 @@ export interface MockPreview {
   /** "Close when I quit the game" was chosen. */
   quitPending: boolean;
   /** The view the scenario opens on (the journey by default). */
-  view?: "journey" | "studio" | "mods" | "bridge" | "settings";
+  view?: "journey" | "game" | "studio" | "mods" | "bridge" | "settings";
   /** The journey rail starts hidden. */
   railHidden?: boolean;
 }
@@ -134,7 +135,7 @@ export function createMockBackend(): Backend {
     gamePathOverride: null,
     steamLogin: "steam-console",
     steamUsername: null,
-    graphicsPreset: "High",
+    graphicsPreset: "Auto",
     display: { width: null, height: null, mode: "borderless", vsync: true, fpsLimit: null },
     upscaling: { upscaler: "auto", quality: null, dlssPreset: "default", frameGeneration: true },
     allowAdultContent: false,
@@ -155,17 +156,18 @@ export function createMockBackend(): Backend {
   if (scenarioId === "skyrim-failed") settings.gamePathOverride = "C:\\Games\\Wrong folder";
 
   // The PC and the profiles' graphics mods the graphics settings resolve against.
-  const hardware = scenarioId === "options-graphics-amd"
+  const hardware = scenarioId?.endsWith("-amd")
     ? MOCK_HARDWARE.amd
-    : scenarioId === "options-graphics-unknown"
+    : scenarioId?.endsWith("-unknown")
       ? MOCK_HARDWARE.unknown
       : MOCK_HARDWARE.rtx;
   const graphicsProfiles = () =>
-    scenarioId === "options-graphics-candidate"
+    (scenarioId === "options-graphics-candidate"
       ? MOCK_PROFILES.candidate
       : scenarioId?.startsWith("options-graphics") || state.mods.length > 0
         ? MOCK_PROFILES.list
-        : MOCK_PROFILES.none;
+        : MOCK_PROFILES.none
+    ).map((p) => ({ ...p, appliedPreset: p.profile === "Default" ? state.appliedPreset : resolvePreset(settings.graphicsPreset, hardware.gpu) }));
 
   // Steam console route: depots the simulated Steam client "downloads".
   const consoleDepots: ConsoleDepot[] = [
@@ -212,6 +214,8 @@ export function createMockBackend(): Backend {
     mo2: false,
     skse: false,
     profile: false,
+    /** The preset the Default profile's SkyrimPrefs.ini was built from (`graphics::applied_preset`). */
+    appliedPreset: null as GamePreset | null,
     sealed: false,
     /** Ids of installed mods from the curated list. */
     mods: [] as string[],
@@ -496,11 +500,12 @@ export function createMockBackend(): Backend {
       }
       case "ini": {
         await sleep(400);
-        for (const f of ["Skyrim.ini", "SkyrimPrefs.ini", "SkyrimCustom.ini"]) log(step, "info", `Created ${f} from the ${settings.graphicsPreset} preset`);
+        for (const f of ["Skyrim.ini", "SkyrimPrefs.ini", "SkyrimCustom.ini"]) log(step, "info", `Created ${f} from the ${resolvePreset(settings.graphicsPreset, hardware.gpu)} preset`);
         const w = settings.display.width ?? window.screen.width * window.devicePixelRatio;
         const h = settings.display.height ?? window.screen.height * window.devicePixelRatio;
         log(step, "info", `Display: ${Math.round(w)}x${Math.round(h)}, ${settings.display.mode}`);
         state.profile = true;
+        state.appliedPreset = resolvePreset(settings.graphicsPreset, hardware.gpu);
         const active = state.tweaks.filter((t) => t.enabled).length;
         log(step, "info", `Applied ${active} tweaks (the recommended set, with your choices)`);
         return { status: "done", message: `INIs configured — ${active} tweaks active` };
@@ -557,7 +562,10 @@ export function createMockBackend(): Backend {
     const stageIndex = STAGES.findIndex((entry) => entry.id === stage);
     const earlier = STAGES.slice(0, stageIndex);
     const ownSteps = STAGES[stageIndex]!.steps;
-    const done = id.endsWith("-done") || playingScenario || id === "ready-candidate" || id.startsWith("mods-") || id === "rail-hidden";
+    // Scenarios of a view other than the journey: setup finished, unless the name says otherwise.
+    const viewScenario = /^(game|settings|studio)(?=-|$)/.exec(id)?.[1] as "game" | "settings" | "studio" | undefined;
+    const done = id.endsWith("-done") || playingScenario || id === "ready-candidate" || id.startsWith("mods-") || id === "rail-hidden" ||
+      (viewScenario !== undefined && !id.endsWith("-before-setup")) || id === "ready-preset-pending";
     const failed = id.endsWith("-failed") && id !== "ready-stale-failure";
     const working = id.endsWith("-running") || id.startsWith("console-");
     const consoleFlow = id.startsWith("console-");
@@ -601,6 +609,10 @@ export function createMockBackend(): Backend {
       settings.display = { ...settings.display, vsync: false, fpsLimit: 120 };
       settings.upscaling = { upscaler: "dlss", quality: "balanced", dlssPreset: "k", frameGeneration: true };
     }
+    // Low picked after setup on Ultra: Play will switch the preset.
+    const presetPending = id.endsWith("preset-pending");
+    if (presetPending) settings.graphicsPreset = "Low";
+    if (state.profile) state.appliedPreset = presetPending ? "Ultra" : resolvePreset(settings.graphicsPreset, hardware.gpu);
     if (id.startsWith("depots-qr") || id === "depots-failed") settings.steamLogin = "qr";
     if (id === "depots-console" || id === "depots-user-running") {
       settings.steamLogin = "username";
@@ -655,7 +667,7 @@ export function createMockBackend(): Backend {
       } : null,
       qrRows: id === "depots-qr-running" ? fakeQrRows(42) : null,
       quitPending: id === "ready-quit-pending",
-      view: id.startsWith("mods-") ? "mods" : undefined,
+      view: id.startsWith("mods-") ? "mods" : viewScenario,
       railHidden: id === "rail-hidden",
     };
   }
@@ -715,6 +727,7 @@ export function createMockBackend(): Backend {
       await sleep(400);
       mo2Open = true;
       mo2Profile = "Default";
+      if (state.profile) state.appliedPreset = resolvePreset(settings.graphicsPreset, hardware.gpu);
       gameFrom = Date.now() + 3500;
       gameUntil = gameFrom + 45_000;
     },

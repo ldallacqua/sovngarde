@@ -17,6 +17,7 @@ use crate::downgrade::{self, LoginSurface};
 use crate::download::human_bytes;
 use crate::events::{Reporter, StepContext, StepId, StepStatus};
 use crate::game::{self, Edition, GameInstall, GameStore};
+use crate::graphics;
 use crate::manifest;
 use crate::mo2;
 use crate::modlist;
@@ -461,9 +462,14 @@ fn step_ini(
         return Err(Error::Precondition("Install Mod Organizer 2 first (INIs live in its profile).".into()));
     }
     tweaks::backup_profile_inis(layout)?;
-    let created = tweaks::ensure_profile_inis(layout, settings.graphics_preset)?;
+    // Auto resolved for this PC's card. A preset picked later is applied when the game starts.
+    let preset = settings.graphics_preset.concrete();
+    let created = tweaks::ensure_profile_inis(layout, preset)?;
     for file in &created {
-        ctx.info(format!("Created {file} from the {:?} preset", settings.graphics_preset));
+        ctx.info(format!("Created {file} from the {preset:?} preset"));
+    }
+    if created.contains(&"SkyrimPrefs.ini") {
+        graphics::record_preset(layout, MO2_PROFILE, preset)?;
     }
     let resolution = options
         .screen_resolution
@@ -479,7 +485,7 @@ fn step_ini(
     }
 
     if !state.ini_initialized {
-        let applied = tweaks::apply_initial(layout, settings.graphics_preset)?;
+        let applied = tweaks::apply_initial(layout, preset)?;
         ctx.info(format!("Applied {applied} tweaks (the recommended set, with your choices)"));
         state.ini_initialized = true;
     }

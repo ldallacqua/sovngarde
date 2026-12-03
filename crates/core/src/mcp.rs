@@ -168,13 +168,15 @@ fn tool_definitions() -> Vec<Value> {
         tool("verify_stock", "Hash-check the Stock Game against its sealed 1.5.97 manifest.", json!({}), &[]),
         tool(
             "update_setting",
-            "Change a Sovngarde setting. Values are strings. graphics-preset: Low|Medium|High|Ultra; window-mode: \
+            "Change a Sovngarde setting. Values are strings. graphics-preset: Auto|Low|Medium|High|Ultra (Auto picks \
+             from the graphics card's memory); window-mode: \
              fullscreen|borderless|windowed; display-width/height: pixels or 'auto'; fps-limit: 30-500 or 'auto'; \
              upscaler: auto|dlss|fsr|taa|off; upscale-quality: auto|native-aa|quality|balanced|performance|\
              ultra-performance; dlss-preset: default|j|k|l|m; booleans (vsync, frame-generation, \
              allow-adult-content): true|false; language: en-US|pt-BR|auto. Resolution, window mode, VSync, the frame \
              rate cap and the upscaling keys apply the next time Sovngarde starts the game (get_graphics shows the \
-             result); run the 'ini' step to apply a preset change.",
+             result). So does a preset change: Play rewrites the graphics values in SkyrimPrefs.ini and keeps the \
+             tweaks, resolution and window mode.",
             json!({
                 "key": { "type": "string", "enum": settings::KEYS },
                 "value": { "type": "string" }

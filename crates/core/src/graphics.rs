@@ -22,6 +22,7 @@
 //! J, K, L, M); `frameGenerationMode` (0 or 1). Frame generation only starts in a windowed swap chain
 //! (borderless or windowed) on a monitor at 120 Hz or more; Community Shaders checks both at launch.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -32,7 +33,7 @@ use crate::constants::{LAB_PROFILE, MO2_PROFILE};
 use crate::error::IoContext;
 use crate::hardware::{self, Hardware};
 use crate::ini::IniDocument;
-use crate::settings::{DlssPreset, Settings, UpscaleQuality, Upscaler, WindowMode};
+use crate::settings::{DlssPreset, GraphicsPreset, Settings, UpscaleQuality, Upscaler, WindowMode};
 use crate::workspace::Layout;
 use crate::{Error, Result, launch, mo2, tweaks};
 
@@ -136,6 +137,8 @@ pub struct Plan {
     pub dlss_preset: Option<DlssPreset>,
     /// Frame generation will run: wanted, not exclusive fullscreen, and 120 Hz or more.
     pub frame_generation: bool,
+    /// The game preset `SkyrimPrefs.ini` is built from (Auto resolved for the card).
+    pub preset: GraphicsPreset,
     pub notes: Vec<Note>,
 }
 
@@ -224,8 +227,49 @@ pub fn plan(settings: &Settings, hardware: &Hardware) -> Plan {
         render_height: render(height),
         dlss_preset: (method == Method::Dlss).then_some(upscaling.dlss_preset),
         frame_generation,
+        preset: settings.graphics_preset.resolve(hardware.gpu.as_ref()),
         notes,
     }
+}
+
+/// The game preset each profile's `SkyrimPrefs.ini` was last built from (profile → preset), so a
+/// new choice is applied the next time the game starts.
+fn presets_file(layout: &Layout) -> PathBuf {
+    layout.internal().join("applied-presets.json")
+}
+
+fn recorded_presets(layout: &Layout) -> BTreeMap<String, GraphicsPreset> {
+    std::fs::read_to_string(presets_file(layout))
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default()
+}
+
+/// Remember that `profile`'s `SkyrimPrefs.ini` is built from `preset`.
+pub fn record_preset(layout: &Layout, profile: &str, preset: GraphicsPreset) -> Result<()> {
+    let mut presets = recorded_presets(layout);
+    if presets.get(profile) == Some(&preset) {
+        return Ok(());
+    }
+    presets.insert(profile.to_string(), preset);
+    let path = presets_file(layout);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).at(parent)?;
+    }
+    std::fs::write(&path, serde_json::to_string_pretty(&presets)? + "\n").at(&path)
+}
+
+/// The game preset a profile's `SkyrimPrefs.ini` uses: as recorded, or else the one its values are
+/// closest to. `None` when it has no `SkyrimPrefs.ini` or the game folder has no preset INIs.
+pub fn applied_preset(layout: &Layout, profile: &str) -> Option<GraphicsPreset> {
+    let path = profile_dir(layout, profile).join("SkyrimPrefs.ini");
+    if !path.is_file() {
+        return None;
+    }
+    if let Some(preset) = recorded_presets(layout).get(profile) {
+        return Some(*preset);
+    }
+    tweaks::closest_preset(layout, &IniDocument::load(&path).ok()?)
 }
 
 /// The mods a profile has that the graphics settings configure.
@@ -238,6 +282,9 @@ pub struct ProfileSupport {
     pub display_tweaks: bool,
     pub community_shaders: bool,
     pub upscaling: bool,
+    /// The game preset its `SkyrimPrefs.ini` uses now. When it isn't the plan's, the plan's is
+    /// applied the next time the game starts.
+    pub applied_preset: Option<GraphicsPreset>,
 }
 
 fn profile_dir(layout: &Layout, profile: &str) -> PathBuf {
@@ -257,6 +304,7 @@ pub fn support(layout: &Layout, profile: &str) -> ProfileSupport {
         display_tweaks: has(DISPLAY_TWEAKS_DLL),
         community_shaders: has(COMMUNITY_SHADERS_DLL),
         upscaling: has(UPSCALING_INI),
+        applied_preset: applied_preset(layout, profile),
     }
 }
 
@@ -268,6 +316,8 @@ pub struct GraphicsInfo {
     pub plan: Plan,
     /// The installed list, then the release candidate when there is one. Profiles MO2 doesn't have yet are left out.
     pub profiles: Vec<ProfileSupport>,
+    /// The game preset Auto picks for this card, whichever preset is chosen.
+    pub auto_preset: GraphicsPreset,
 }
 
 pub fn info(layout: &Layout, settings: &Settings) -> GraphicsInfo {
@@ -278,7 +328,8 @@ pub fn info(layout: &Layout, settings: &Settings) -> GraphicsInfo {
         .filter(|p| profile_dir(layout, p).join("modlist.txt").is_file())
         .map(|p| support(layout, p))
         .collect();
-    GraphicsInfo { hardware, plan, profiles }
+    let auto_preset = GraphicsPreset::for_gpu(hardware.gpu.as_ref());
+    GraphicsInfo { hardware, plan, profiles, auto_preset }
 }
 
 /// `SSEDisplayTweaks_Custom.ini` for a plan.
@@ -356,6 +407,8 @@ pub struct Applied {
     pub written: Vec<String>,
     /// Mod Organizer 2 was open and closed first.
     pub closed_mo2: bool,
+    /// `SkyrimPrefs.ini` was switched to this game preset (the player picked another one).
+    pub rebased_preset: Option<GraphicsPreset>,
 }
 
 /// `Ok(None)` for a missing file; `Err` for one that isn't a JSON object.
@@ -384,9 +437,25 @@ pub fn apply(layout: &Layout, profile: &str, settings: &Settings, hardware: &Har
 
     let prefs_path = dir.join("SkyrimPrefs.ini");
     let mut prefs = None;
+    let mut rebased_preset = None;
+    let mut record = None;
     if prefs_path.is_file() {
         let mut doc = IniDocument::load(&prefs_path)?;
-        if tweaks::set_display(&mut doc, plan.width, plan.height, plan.mode) {
+        let mut changed = false;
+        // A preset picked after the INIs were made: switch the graphics values now.
+        match support.applied_preset {
+            Some(current) if current != plan.preset => {
+                if let Some(rebased) = tweaks::rebase_prefs(layout, &mut doc, plan.preset) {
+                    changed |= rebased;
+                    rebased_preset = Some(plan.preset);
+                    record = Some(plan.preset);
+                }
+            }
+            Some(current) => record = Some(current),
+            None => {}
+        }
+        changed |= tweaks::set_display(&mut doc, plan.width, plan.height, plan.mode);
+        if changed {
             prefs = Some(doc);
         }
     }
@@ -466,7 +535,10 @@ pub fn apply(layout: &Layout, profile: &str, settings: &Settings, hardware: &Har
     if enable && mo2::ensure_enabled_at_bottom(&dir, PLAYER_MOD)? {
         written.push(rel(&dir.join("modlist.txt")));
     }
-    Ok(Applied { profile: profile.to_string(), plan, support, written, closed_mo2 })
+    if let Some(preset) = record {
+        record_preset(layout, profile, preset)?;
+    }
+    Ok(Applied { profile: profile.to_string(), plan, support, written, closed_mo2, rebased_preset })
 }
 
 #[cfg(test)]

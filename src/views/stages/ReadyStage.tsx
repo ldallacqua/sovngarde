@@ -8,6 +8,7 @@ import { currentStage } from "@/lib/journey";
 import { EASE_OUT_EXPO, bouncy } from "@/lib/motion";
 import { useStore } from "@/lib/store";
 import { CANDIDATE_PROFILE, type Candidate } from "@/lib/types";
+import { GameSummaryLine } from "../game/GameSummary";
 import { StageShell, useStage } from "./StageShell";
 
 /** Give up waiting for the game to appear after this long (MO2's first launch builds Root Builder's backup). */
@@ -106,6 +107,7 @@ export function ReadyStage() {
                 {t(candidateRunning ? "ready.candidate.runningHint" : playing ? "ready.playingHint" : "ready.steam")}
               </motion.p>
             </AnimatePresence>
+            <GameSummaryLine settings={status.settings} />
             {candidate && (
               <CandidatePlay
                 candidate={candidate}

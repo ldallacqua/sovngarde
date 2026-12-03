@@ -3,7 +3,7 @@
 
 import clsx from "clsx";
 import type { LucideIcon } from "lucide-react";
-import { BrainCircuit, Minus, Puzzle, Route, Settings2, SlidersHorizontal, Square, X } from "lucide-react";
+import { BrainCircuit, Gamepad2, Minus, Puzzle, Route, Settings2, SlidersHorizontal, Square, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import type { ReactNode } from "react";
 import { useT } from "@/lib/i18n";
@@ -15,6 +15,7 @@ import { Emblem } from "./Emblem";
 
 const NAV: { id: View; icon: LucideIcon }[] = [
   { id: "journey", icon: Route },
+  { id: "game", icon: Gamepad2 },
   { id: "studio", icon: SlidersHorizontal },
   { id: "mods", icon: Puzzle },
   { id: "bridge", icon: BrainCircuit },
@@ -45,7 +46,7 @@ export function TitleBar() {
           <div data-tauri-drag-region className="text-gilded font-display text-[15px] font-bold tracking-[0.32em]">
             SOVNGARDE
           </div>
-          <div data-tauri-drag-region className="mt-1 hidden text-[10.5px] tracking-[0.08em] text-snow-400 xl:block">
+          <div data-tauri-drag-region className="mt-1 hidden text-[10.5px] tracking-[0.08em] whitespace-nowrap text-snow-400 2xl:block">
             {t("app.tagline")}
           </div>
         </div>
@@ -60,7 +61,7 @@ export function TitleBar() {
               type="button"
               onClick={() => setView(id)}
               className={clsx(
-                "relative flex h-8 items-center gap-2 rounded-xl px-3 text-[12.5px] font-medium transition-colors duration-200",
+                "relative flex h-8 items-center gap-2 rounded-xl px-3 text-[12.5px] font-medium whitespace-nowrap transition-colors duration-200",
                 active ? "text-snow-50" : "text-snow-400 hover:text-snow-100",
               )}
             >
@@ -128,7 +129,7 @@ function ReadinessPill() {
       whileHover={{ y: -1 }}
       whileTap={{ scale: 0.97 }}
       className={clsx(
-        "flex h-8 items-center gap-2 rounded-full border px-3 text-[12px] font-medium transition-colors duration-500",
+        "flex h-8 shrink-0 items-center gap-2 rounded-full border px-3 text-[12px] font-medium whitespace-nowrap transition-colors duration-500",
         playing
           ? "border-moss-400/30 bg-moss-400/10 text-moss-300"
           : ready

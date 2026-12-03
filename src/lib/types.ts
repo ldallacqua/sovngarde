@@ -50,7 +50,10 @@ export interface RunFinished {
 }
 
 export type SteamLogin = "steam-console" | "qr" | "username";
-export type GraphicsPreset = "Low" | "Medium" | "High" | "Ultra";
+/** "Auto": picked from the graphics card's memory (`GraphicsPreset::for_gpu`). */
+export type GraphicsPreset = "Auto" | "Low" | "Medium" | "High" | "Ultra";
+/** One of the game's own presets: what Auto resolves to. */
+export type GamePreset = Exclude<GraphicsPreset, "Auto">;
 export type WindowMode = "fullscreen" | "borderless" | "windowed";
 export type Language = "en-US" | "pt-BR";
 
@@ -125,6 +128,8 @@ export interface GraphicsPlan {
   dlssPreset: DlssPreset | null;
   /** Frame generation can run with this plan. */
   frameGeneration: boolean;
+  /** The game preset SkyrimPrefs.ini is built from (Auto resolved for the card). */
+  preset: GamePreset;
   notes: GraphicsNote[];
 }
 
@@ -135,12 +140,16 @@ export interface ProfileSupport {
   displayTweaks: boolean;
   communityShaders: boolean;
   upscaling: boolean;
+  /** The preset its SkyrimPrefs.ini uses now; when it isn't the plan's, Play switches it. */
+  appliedPreset: GamePreset | null;
 }
 
 export interface GraphicsInfo {
   hardware: Hardware;
   plan: GraphicsPlan;
   profiles: ProfileSupport[];
+  /** The game preset Auto picks for this card, whichever preset is chosen. */
+  autoPreset: GamePreset;
 }
 
 export interface NexusAccount {

@@ -356,6 +356,37 @@ export function CopyButton({ text, label, accessibleLabel, size = "sm" }: { text
   );
 }
 
+/** A link-styled button that leads to another place in the app: in a line of text, or under a block. */
+export function LinkButton({
+  children,
+  onClick,
+  label,
+  trailingIcon: Trailing,
+  className,
+}: {
+  children: ReactNode;
+  onClick: () => void;
+  /** Accessible name, when the text alone is too short to say where it goes. */
+  label?: string;
+  trailingIcon?: LucideIcon;
+  className?: string;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className={clsx(
+        "inline-flex items-center gap-1 rounded font-medium text-frost-300 underline-offset-4 outline-none transition-colors hover:text-frost-200 hover:underline focus-visible:ring-2 focus-visible:ring-frost-400/60",
+        className,
+      )}
+    >
+      {children}
+      {Trailing && <Trailing className="size-3.5 shrink-0" strokeWidth={2.2} />}
+    </button>
+  );
+}
+
 export function Kbd({ children }: { children: ReactNode }) {
   return (
     <kbd className="rounded-md border border-white/12 bg-white/[0.06] px-1.5 py-0.5 font-mono text-[11px] text-snow-200">{children}</kbd>

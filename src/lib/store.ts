@@ -9,7 +9,7 @@ import type { StageId } from "./journey";
 import { STAGES, currentStage, hasAnniversary, isStageComplete, loadAcknowledged, saveAcknowledged, stageForStep } from "./journey";
 import type { PlaySession, ProgressPhase, Language, LogLevel, PipelineEvent, Settings, StatusReport, StepId, StepStatus } from "./types";
 
-export type View = "journey" | "studio" | "mods" | "bridge" | "settings";
+export type View = "journey" | "game" | "studio" | "mods" | "bridge" | "settings";
 
 export interface LogEntry {
   id: number;

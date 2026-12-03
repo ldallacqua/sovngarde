@@ -23,7 +23,7 @@ Sovngarde walks you through a guided journey, and you can watch every action liv
 | 5 | **1.5.97 depots** | Downloads the official 1.5.97 depots through the Steam app you already use — **no sign-in**: paste three commands into the Steam console and Sovngarde does the rest. Alternative: DepotDownloader with a QR sign-in, which downloads only what differs. |
 | 6 | **Replace & verify** | Confirms `SkyrimSE.exe` is 1.5.97, moves leftover mod files to `Quarantine/` (never deleted; Anniversary content stays), seals a BLAKE3 manifest. |
 | 7 | **Mod Organizer 2** | Downloads portable MO2, points it at the Stock Game, creates the `Default` profile with local INIs and saves, and adds the Root Builder plugin. |
-| 8 | **Game options** | Graphics preset, resolution, window mode, curated INI tweaks and the NSFW switch. Comes before the mod list because what it installs depends on these choices. |
+| 8 | **Game options** | Graphics preset (Auto picks one for your card), resolution, window mode, upscaling, curated INI tweaks and the NSFW switch. Comes before the mod list because what it installs depends on these choices. All of it stays in the **Game** tab, to change at any time. |
 | 9 | **Nexus Mods** | Paste your personal API key (Premium needed for automatic downloads); stored in Windows Credential Manager, optionally shared with MO2. |
 | 10 | **Mod list** | Downloads SKSE 2.0.20 and the curated list from Nexus Mods. SKSE goes in as an MO2 mod (Root Builder puts its loader next to the game only while you play); then each mod is installed into MO2 and the list's pinned load order is written. Today: a small starter list (Address Library, BEES, SkyUI). |
 | 11 | **Ready** | Final checks, then **Play** (MO2 + SKSE). |
