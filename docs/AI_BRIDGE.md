@@ -38,6 +38,7 @@ command and JSON for the installed executable.
 | `get_graphics` | This PC (monitor, GPU, DLSS support), what the game will run with (upscaler, quality, render resolution, frame generation, frame cap, and notes on why it differs from the settings), and which profiles have Display Tweaks and Community Shaders. |
 | `run_setup_steps` | Run pipeline steps; returns the buffered log. |
 | `launch_game` | Start Skyrim through MO2 + SKSE with the installed list, or `candidate: true` for the release candidate (the `Curation` profile). |
+| `test_game` | The startup test: start the list (or `candidate: true`), wait for the main menu, close the game, and report the outcome, seconds to the menu, SKSE plugins loaded or not, log errors and warnings, crash logs and new files in Overwrite, with a verdict. Takes 1 to 20 minutes and opens the game on screen, so the PC must be free. Doesn't enter the world. |
 | `curate_search` | Find Skyrim SE mods on Nexus by name; marks mods the list already has. |
 | `curate_info` | A mod's facts, requirements (recursive, with DLC needs), MAIN files and their contents, the newest file from before Skyrim 1.6, and flags. |
 | `curate_files` | Every file of a mod, newest first, with flags (`includeRemoved` adds removed files). |

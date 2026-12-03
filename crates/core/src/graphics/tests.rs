@@ -295,9 +295,12 @@ fn info_lists_the_profiles_and_what_they_have() {
 fn stock_presets(layout: &Layout) {
     let stock = layout.stock_game();
     std::fs::create_dir_all(&stock).unwrap();
-    for (file, shadows, grass, decals) in
-        [("Low.ini", 512, 2000, 10), ("Medium.ini", 1024, 3000, 50), ("High.ini", 2048, 3500, 100), ("Ultra.ini", 4096, 7000, 1000)]
-    {
+    for (file, shadows, grass, decals) in [
+        ("Low.ini", 512, 2000, 10),
+        ("Medium.ini", 1024, 3000, 50),
+        ("High.ini", 2048, 3500, 100),
+        ("Ultra.ini", 4096, 7000, 1000),
+    ] {
         let text = format!(
             "[Display]
 iShadowMapResolution={shadows}
@@ -340,7 +343,10 @@ bMouseAcceleration=0
 
     // Picked, not applied yet: the screen says it applies at the next start.
     let pending = info(&layout, &low);
-    assert_eq!((pending.plan.preset, pending.profiles[0].applied_preset), (GraphicsPreset::Low, Some(GraphicsPreset::High)));
+    assert_eq!(
+        (pending.plan.preset, pending.profiles[0].applied_preset),
+        (GraphicsPreset::Low, Some(GraphicsPreset::High))
+    );
 
     let applied = apply(&layout, "Default", &low, &rtx_4k()).unwrap();
     assert_eq!(applied.rebased_preset, Some(GraphicsPreset::Low));

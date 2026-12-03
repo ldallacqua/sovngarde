@@ -50,6 +50,7 @@ pub mod download;
 pub mod error;
 pub mod events;
 pub mod game;
+pub mod gametest;
 pub mod graphics;
 pub mod hardware;
 pub mod ini;

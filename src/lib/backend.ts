@@ -9,6 +9,8 @@ import type {
   ModlistStatus,
   Builds,
   FolderId,
+  GameTestPhase,
+  GameTestReport,
   GraphicsInfo,
   NexusAccount,
   PipelineEvent,
@@ -40,12 +42,19 @@ export interface Backend {
   playGame(): Promise<void>;
   /** Play the release candidate: the Curation profile. */
   playCandidate(): Promise<void>;
+  /** The startup test: start a build, wait for the main menu, close the game, report. Phases come on onGameTestPhase. */
+  testGame(candidate: boolean): Promise<GameTestReport>;
+  /** Stop the startup test: the game closes and testGame fails with "Operation cancelled". */
+  cancelGameTest(): Promise<void>;
+  lastGameTest(candidate: boolean): Promise<GameTestReport | null>;
   openMo2(): Promise<void>;
   playSession(): Promise<PlaySession>;
   /** Minimize the window now; exit and close MO2 once the game has quit. */
   quitAfterGame(): Promise<void>;
   cancelQuitAfterGame(): Promise<void>;
   openFolder(which: FolderId): Promise<void>;
+  /** Open a log a startup test report names (relative to SKSE's log folder). */
+  openGameLog(name: string): Promise<void>;
   openSteam(action: SteamAction): Promise<void>;
   steamConsoleStatus(): Promise<ConsoleStatus>;
   modlistStatus(): Promise<ModlistStatus>;
@@ -63,6 +72,7 @@ export interface Backend {
   onRunFinished(handler: (event: RunFinished) => void): Promise<() => void>;
   /** The window was closed while the game runs through MO2: ask before closing MO2. */
   onCloseRequested(handler: () => void): Promise<() => void>;
+  onGameTestPhase(handler: (phase: GameTestPhase) => void): Promise<() => void>;
   window: {
     minimize(): Promise<void>;
     toggleMaximize(): Promise<void>;
@@ -94,11 +104,15 @@ async function createTauriBackend(): Promise<Backend> {
     verifyStock: () => invoke("verify_stock"),
     playGame: () => invoke("play_game"),
     playCandidate: () => invoke("play_candidate"),
+    testGame: (candidate) => invoke("test_game", { candidate }),
+    cancelGameTest: () => invoke("cancel_game_test"),
+    lastGameTest: (candidate) => invoke("last_game_test", { candidate }),
     openMo2: () => invoke("open_mo2"),
     playSession: () => invoke("play_session"),
     quitAfterGame: () => invoke("quit_after_game"),
     cancelQuitAfterGame: () => invoke("cancel_quit_after_game"),
     openFolder: (which) => invoke("open_folder", { which }),
+    openGameLog: (name) => invoke("open_game_log", { name }),
     openSteam: (action) => invoke("open_steam", { action }),
     steamConsoleStatus: () => invoke("steam_console_status"),
     modlistStatus: () => invoke("modlist_status"),
@@ -116,6 +130,7 @@ async function createTauriBackend(): Promise<Backend> {
     onEvent: (handler) => listen<PipelineEvent>("sovngarde://event", (e) => handler(e.payload)),
     onRunFinished: (handler) => listen<RunFinished>("sovngarde://run-finished", (e) => handler(e.payload)),
     onCloseRequested: (handler) => listen("sovngarde://close-requested", () => handler()),
+    onGameTestPhase: (handler) => listen<GameTestPhase>("sovngarde://game-test", (e) => handler(e.payload)),
     window: {
       minimize: () => win.minimize(),
       toggleMaximize: () => win.toggleMaximize(),

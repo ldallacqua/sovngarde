@@ -115,12 +115,13 @@ function ReadinessPill() {
   const goToStage = useStore((s) => s.goToStage);
   const followLive = useStore((s) => s.followLive);
   const gameRunning = useStore((s) => s.session?.gameRunning === true);
+  const testing = useStore((s) => s.gameTest.running);
   if (!status) return null;
   const done = STAGES.filter((s) => isStageComplete(s.id, status, ack, live)).length;
   // A re-run of a finished setup is still "in progress" until it ends.
   const ready = isStageComplete("ready", status, ack, live) && !running;
-  const playing = ready && gameRunning;
-  const label = playing ? "playing" : ready ? "ready" : "notReady";
+  const playing = ready && gameRunning && !testing;
+  const label = testing ? "testing" : playing ? "playing" : ready ? "ready" : "notReady";
   return (
     <motion.button
       type="button"
@@ -130,9 +131,11 @@ function ReadinessPill() {
       whileTap={{ scale: 0.97 }}
       className={clsx(
         "flex h-8 shrink-0 items-center gap-2 rounded-full border px-3 text-[12px] font-medium whitespace-nowrap transition-colors duration-500",
-        playing
-          ? "border-moss-400/30 bg-moss-400/10 text-moss-300"
-          : ready
+        testing
+          ? "border-frost-300/30 bg-frost-300/10 text-frost-200"
+          : playing
+            ? "border-moss-400/30 bg-moss-400/10 text-moss-300"
+            : ready
             ? "border-gold-400/35 bg-gold-400/10 text-gold-100"
             : "border-white/10 bg-white/[0.04] text-snow-200",
       )}
@@ -140,13 +143,16 @@ function ReadinessPill() {
       <span className="relative flex size-2">
         {(ready || running) && (
           <span
-            className={clsx("absolute inset-0 animate-ping-soft rounded-full", playing ? "bg-moss-400" : ready ? "bg-gold-300" : "bg-aurora-teal")}
+            className={clsx(
+              "absolute inset-0 animate-ping-soft rounded-full",
+              testing ? "bg-frost-300" : playing ? "bg-moss-400" : ready ? "bg-gold-300" : "bg-aurora-teal",
+            )}
           />
         )}
         <span
           className={clsx(
             "relative size-2 rounded-full",
-            playing ? "bg-moss-400" : ready ? "bg-gold-300" : running ? "bg-aurora-teal" : "bg-snow-400",
+            testing ? "bg-frost-300" : playing ? "bg-moss-400" : ready ? "bg-gold-300" : running ? "bg-aurora-teal" : "bg-snow-400",
           )}
         />
       </span>

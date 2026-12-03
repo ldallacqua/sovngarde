@@ -7,6 +7,11 @@ The owner runs the test. The curator leaves `Curation` installed, sorted and sel
 and reads the logs afterwards. The owner's go-ahead after the test is what lets the curator change the manifest.
 If the owner asks the curator to launch the game, follow the same steps.
 
+Before the owner's test, the curator runs the **startup test** (`sovngarde test --candidate`, MCP `test_game`): it
+covers steps 1, 2 and 6 below on its own, from Play to the main menu and back, and reads the logs. Its report lists
+SKSE plugins that didn't load, log errors, crash logs and new files in Overwrite (step 7). Fix what it finds first.
+It needs the PC free, since the game opens on screen. It can't play: steps 3 to 5 stay with the owner.
+
 ## Test protocol
 
 On the `Curation` profile, after the conflict review:

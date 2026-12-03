@@ -374,6 +374,56 @@ export interface Candidate {
   trial: string[];
 }
 
+/** Where a startup test is (`gametest::Phase`). */
+export type GameTestPhase = "launching" | "loading" | "shaders" | "settling" | "closing";
+/** How the game's run went (`gametest::Outcome`). */
+export type GameTestOutcome = "mainMenu" | "notStarted" | "quitBeforeMenu" | "quitAtMenu" | "noMenu";
+export type GameTestVerdict = "passed" | "warnings" | "failed";
+
+/** One SKSE plugin from `skse64.log` (`gametest::PluginLoad`). */
+export interface PluginLoad {
+  file: string;
+  name: string | null;
+  loaded: boolean;
+  message: string | null;
+}
+
+/** An error or warning line in a plugin's log, with how many times it appeared. */
+export interface LogIssue {
+  log: string;
+  level: "error" | "warning";
+  text: string;
+  count: number;
+}
+
+/** Files a startup test's run wrote to MO2's Overwrite, by folder (`gametest::OverwriteGroup`). */
+export interface OverwriteGroup {
+  path: string;
+  new: number;
+  changed: number;
+  bytes: number;
+  /** A cache a mod rebuilds on its own: new files there are expected. */
+  cache: boolean;
+}
+
+/** A startup test's report (`gametest::Report`). */
+export interface GameTestReport {
+  build: "list" | "candidate";
+  profile: string;
+  startedAt: string;
+  outcome: GameTestOutcome;
+  verdict: GameTestVerdict;
+  mainMenuSecs: number | null;
+  shadersSecs: number | null;
+  settled: boolean;
+  forcedClose: boolean;
+  totalSecs: number;
+  plugins: PluginLoad[];
+  issues: LogIssue[];
+  crashLogs: string[];
+  overwrite: OverwriteGroup[];
+}
+
 export interface BridgeInfo {
   executable: string;
   claudeCommand: string;
@@ -381,7 +431,7 @@ export interface BridgeInfo {
   contextFile: string;
 }
 
-export type FolderId = "workspace" | "stock" | "mo2" | "profile" | "downloads" | "quarantine" | "backups" | "source";
+export type FolderId = "workspace" | "stock" | "mo2" | "profile" | "downloads" | "quarantine" | "backups" | "source" | "overwrite" | "skseLogs";
 export type SteamAction =
   | "install"
   | "run"

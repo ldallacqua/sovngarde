@@ -7,9 +7,30 @@ import { getBackend } from "./backend";
 import { detectLanguage, translator } from "./i18n";
 import type { StageId } from "./journey";
 import { STAGES, currentStage, hasAnniversary, isStageComplete, loadAcknowledged, saveAcknowledged, stageForStep } from "./journey";
-import type { PlaySession, ProgressPhase, Language, LogLevel, PipelineEvent, Settings, StatusReport, StepId, StepStatus } from "./types";
+import type {
+  GameTestPhase,
+  GameTestReport,
+  PlaySession,
+  ProgressPhase,
+  Language,
+  LogLevel,
+  PipelineEvent,
+  Settings,
+  StatusReport,
+  StepId,
+  StepStatus,
+} from "./types";
 
 export type View = "journey" | "game" | "studio" | "mods" | "bridge" | "settings";
+
+/** The release candidate's startup test: the one running, and the latest report. */
+export interface GameTestState {
+  running: boolean;
+  phase: GameTestPhase | null;
+  /** When the running test started (ms since the epoch). */
+  startedAt: number | null;
+  report: GameTestReport | null;
+}
 
 export interface LogEntry {
   id: number;
@@ -59,6 +80,7 @@ interface StoreState {
   session: PlaySession | null;
   /** The player hid the journey rail. It only stays hidden while every stage is done. */
   railHidden: boolean;
+  gameTest: GameTestState;
 
   init(): Promise<void>;
   refresh(quiet?: boolean): Promise<void>;
@@ -79,6 +101,11 @@ interface StoreState {
   cancelQuit(): Promise<void>;
   pollSession(): Promise<void>;
   setRailHidden(hidden: boolean): void;
+  /** Read the release candidate's latest startup test. */
+  loadGameTest(): Promise<void>;
+  /** Run the release candidate's startup test. */
+  startGameTest(): Promise<void>;
+  cancelGameTest(): Promise<void>;
 }
 
 let logId = 0;
@@ -128,6 +155,7 @@ export const useStore = create<StoreState>((set, get) => ({
   quitPending: false,
   session: null,
   railHidden: loadRailHidden(),
+  gameTest: { running: false, phase: null, startedAt: null, report: null },
 
   async init() {
     try {
@@ -135,6 +163,7 @@ export const useStore = create<StoreState>((set, get) => ({
       set({ backend });
       await backend.onEvent((event) => handleEvent(event));
       await backend.onCloseRequested(() => set({ closePrompt: true }));
+      await backend.onGameTestPhase((phase) => set((s) => ({ gameTest: { ...s.gameTest, phase } })));
       await backend.onRunFinished((finished) => {
         const { toast, runningStep, language } = get();
         set({ running: false, runningStep: null });
@@ -167,7 +196,11 @@ export const useStore = create<StoreState>((set, get) => ({
         quitPending: preview?.quitPending ?? false,
         ...(preview?.view && { view: preview.view }),
         ...(preview && { railHidden: preview.railHidden === true }),
+        ...(preview?.gameTest && {
+          gameTest: { running: true, phase: preview.gameTest.phase, startedAt: Date.now() - preview.gameTest.elapsedSecs * 1000, report: null },
+        }),
       });
+      if (status.candidate) void get().loadGameTest();
       void get().pollSession();
       setInterval(() => void get().pollSession(), SESSION_POLL_MS);
     } catch (e) {
@@ -346,6 +379,38 @@ export const useStore = create<StoreState>((set, get) => ({
     } catch {
       /* keep the last answer */
     }
+  },
+
+  async loadGameTest() {
+    const backend = get().backend;
+    if (!backend) return;
+    try {
+      const report = await backend.lastGameTest(true);
+      set((s) => ({ gameTest: { ...s.gameTest, report: s.gameTest.report ?? report } }));
+    } catch {
+      /* no report to show */
+    }
+  },
+
+  async startGameTest() {
+    const { backend, gameTest } = get();
+    if (!backend || gameTest.running) return;
+    set({ gameTest: { ...gameTest, running: true, phase: "launching", startedAt: Date.now() } });
+    try {
+      const report = await backend.testGame(true);
+      set({ gameTest: { running: false, phase: null, startedAt: null, report } });
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      set((s) => ({ gameTest: { ...s.gameTest, running: false, phase: null, startedAt: null } }));
+      const { toast, language } = get();
+      if (message === "Operation cancelled") toast("info", translator(language)("test.cancelled"));
+      else toast("error", message);
+    }
+    void get().pollSession();
+  },
+
+  async cancelGameTest() {
+    await get().backend?.cancelGameTest();
   },
 
   setRailHidden(hidden) {

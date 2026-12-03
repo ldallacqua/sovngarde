@@ -30,8 +30,7 @@ pub struct PlaySession {
 /// another Skyrim or MO2 on the machine does not count).
 pub fn session(layout: &Layout) -> PlaySession {
     let mo2 = layout.mo2_exe();
-    let stock = layout.stock_game();
-    let game = [stock.join(GAME_EXE), stock.join(skse::ROOT_FILES[0])];
+    let game = game_exes(layout);
     let mut session = PlaySession { profile: mo2::selected_profile(layout), ..PlaySession::default() };
     for (_, path) in win::processes(&[&file_name(&mo2), GAME_EXE, skse::ROOT_FILES[0]]) {
         session.mo2_running |= same_path(&path, &mo2);
@@ -40,13 +39,31 @@ pub fn session(layout: &Layout) -> PlaySession {
     session
 }
 
+/// The game from the Stock Game, and SKSE's loader that starts it.
+fn game_exes(layout: &Layout) -> [std::path::PathBuf; 2] {
+    let stock = layout.stock_game();
+    [stock.join(GAME_EXE), stock.join(skse::ROOT_FILES[0])]
+}
+
+/// Close this workspace's game the way its window's close button does, then end it if it still
+/// runs after `timeout`. Returns true when it had to be ended.
+pub fn close_game(layout: &Layout, timeout: Duration) -> bool {
+    let game = game_exes(layout);
+    let pids: Vec<u32> = win::processes(&[GAME_EXE, skse::ROOT_FILES[0]])
+        .into_iter()
+        .filter(|(_, path)| game.iter().any(|exe| same_path(path, exe)))
+        .map(|(pid, _)| pid)
+        .collect();
+    !pids.is_empty() && win::close(&pids, timeout)
+}
+
 /// Close every MO2 of this workspace the way its close button does, then end any still
 /// running after `timeout`. Returns how many were running. Closing MO2 while the game runs
 /// takes the game's mods away, so callers check [`session`] first.
 pub fn close_mo2(layout: &Layout, timeout: Duration) -> usize {
     let pids = mo2_processes(layout);
     if !pids.is_empty() {
-        win::close(&pids, timeout);
+        let _ = win::close(&pids, timeout);
     }
     pids.len()
 }
@@ -399,7 +416,9 @@ mod win {
     }
 
     /// Ask the processes' windows to close, then end the processes still running after `timeout`.
-    pub fn close(pids: &[u32], timeout: Duration) {
+    /// Returns true when one had to be ended.
+    pub fn close(pids: &[u32], timeout: Duration) -> bool {
+        let mut ended = false;
         // SAFETY: handles are checked, waited on and closed; messages go to windows EnumWindows found.
         unsafe {
             let handles: Vec<HANDLE> = pids
@@ -415,10 +434,12 @@ mod win {
                 let left = deadline.saturating_duration_since(Instant::now()).as_millis() as u32;
                 if WaitForSingleObject(handle, left) == WAIT_TIMEOUT {
                     TerminateProcess(handle, 1);
+                    ended = true;
                 }
                 CloseHandle(handle);
             }
         }
+        ended
     }
 }
 
@@ -435,7 +456,9 @@ mod win {
         false
     }
 
-    pub fn close(_pids: &[u32], _timeout: Duration) {}
+    pub fn close(_pids: &[u32], _timeout: Duration) -> bool {
+        false
+    }
 }
 
 #[cfg(test)]

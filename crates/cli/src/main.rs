@@ -16,7 +16,9 @@ use sovngarde_core::manifest::{self, ResolvedFile};
 use sovngarde_core::pipeline::{self, RunOptions};
 use sovngarde_core::settings::{self, Settings};
 use sovngarde_core::workspace::Layout;
-use sovngarde_core::{context, curate, graphics, hardware, lab, launch, mo2, modlist, nexus, snapshot, status, tweaks};
+use sovngarde_core::{
+    context, curate, gametest, graphics, hardware, lab, launch, mo2, modlist, nexus, snapshot, status, tweaks,
+};
 
 #[derive(Parser)]
 #[command(name = "sovngarde", version, about = "Skyrim SE 1.5.97 + Mod Organizer 2 setup, for humans and AI agents")]
@@ -87,6 +89,15 @@ enum Command {
         /// Play the release candidate instead: the curation lab's Curation profile.
         #[arg(long)]
         candidate: bool,
+    },
+    /// Start the list the way Play does, wait for the main menu, close the game and report what the logs
+    /// and MO2's Overwrite show. The game opens on screen; it doesn't enter the world.
+    Test {
+        /// Test the release candidate instead: the curation lab's Curation profile.
+        #[arg(long)]
+        candidate: bool,
+        #[arg(long)]
+        json: bool,
     },
     /// Show the graphics settings the game gets (resolution, frame rate, upscaler, frame generation) and
     /// what this PC offers. Play writes them; --apply writes them now, without starting the game.
@@ -328,6 +339,69 @@ fn truncate(s: &str, max: usize) -> String {
 fn print_json(value: &impl serde::Serialize) -> Result<()> {
     println!("{}", serde_json::to_string_pretty(value)?);
     Ok(())
+}
+
+fn print_test_report(report: &gametest::Report) {
+    use gametest::{Level, Outcome, Verdict};
+    let outcome = match report.outcome {
+        Outcome::MainMenu => "reached the main menu",
+        Outcome::NotStarted => "the game didn't start",
+        Outcome::QuitBeforeMenu => "the game quit on its own while loading (a crash)",
+        Outcome::QuitAtMenu => "the game quit on its own at the main menu (a crash)",
+        Outcome::NoMenu => "no main menu in time",
+    };
+    println!("\nGame         {outcome}");
+    if let Some(secs) = report.main_menu_secs {
+        println!("Main menu    {secs} s after Play");
+    }
+    if let Some(secs) = report.shaders_secs {
+        println!("Shaders      compiled in {} min {} s (Community Shaders)", secs / 60, secs % 60);
+    }
+    if !report.settled && report.outcome == Outcome::MainMenu {
+        println!("Settle       the logs were still busy at the limit");
+    }
+    if report.forced_close {
+        println!("Closing      the game didn't quit when asked; it was ended");
+    }
+    let loaded = report.plugins.iter().filter(|p| p.loaded).count();
+    println!("SKSE         {loaded} of {} plugins loaded", report.plugins.len());
+    for plugin in report.plugins.iter().filter(|p| !p.loaded) {
+        println!("  not loaded {}  {}", plugin.file, plugin.message.as_deref().unwrap_or("(no result in skse64.log)"));
+    }
+    for name in &report.crash_logs {
+        println!("Crash log    {name}");
+    }
+    let errors: Vec<_> = report.issues.iter().filter(|i| i.level == Level::Error).collect();
+    let warnings = report.issues.iter().filter(|i| i.level == Level::Warning).map(|i| i.count).sum::<usize>();
+    println!(
+        "Log errors   {}{}",
+        errors.len(),
+        if warnings > 0 { format!(" (and {warnings} warnings)") } else { String::new() }
+    );
+    for issue in errors {
+        let times = if issue.count > 1 { format!(" (x{})", issue.count) } else { String::new() };
+        println!("  {}  {}{times}", issue.log, truncate(&issue.text, 140));
+    }
+    if report.overwrite.is_empty() {
+        println!("Overwrite    nothing written");
+    } else {
+        let new: usize = report.overwrite.iter().map(|g| g.new).sum();
+        let changed: usize = report.overwrite.iter().map(|g| g.changed).sum();
+        let bytes: u64 = report.overwrite.iter().map(|g| g.bytes).sum();
+        println!("Overwrite    {new} new and {changed} rewritten files, {}", human_bytes(bytes));
+        for group in &report.overwrite {
+            let (path, new, changed) = (&group.path, group.new, group.changed);
+            let cache = if group.cache { "  (a cache, expected)" } else { "" };
+            println!("  {path:<44} {new:>5} new {changed:>5} rewritten  {}{cache}", human_bytes(group.bytes));
+        }
+    }
+    let verdict = match report.verdict {
+        Verdict::Passed => "PASSED",
+        Verdict::Warnings => "PASSED, WITH THINGS TO LOOK AT",
+        Verdict::Failed => "FAILED",
+    };
+    println!("\nResult       {verdict}  ({} min {} s)", report.total_secs / 60, report.total_secs % 60);
+    println!("Not covered  a new game, the world, saves: the test stops at the main menu.");
 }
 
 fn print_graphics_plan(plan: &graphics::Plan) {
@@ -862,6 +936,29 @@ fn main() -> Result<()> {
                 println!("Launching Skyrim through Mod Organizer 2…");
             }
         }
+        Command::Test { candidate, json } => {
+            let build = if candidate { gametest::Build::Candidate } else { gametest::Build::List };
+            let progress = |phase: gametest::Phase| {
+                let text = match phase {
+                    gametest::Phase::Launching => "Starting through Mod Organizer 2",
+                    gametest::Phase::Loading => "Loading, up to the main menu",
+                    gametest::Phase::Shaders => "Main menu. Community Shaders is compiling its shaders",
+                    gametest::Phase::Settling => "Main menu. Waiting for the plugins' logs to go quiet",
+                    gametest::Phase::Closing => "Closing the game",
+                };
+                eprintln!("  … {text}");
+            };
+            eprintln!(
+                "Startup test: {} ({} profile)",
+                if candidate { "release candidate" } else { "installed list" },
+                build.profile()
+            );
+            let report = gametest::run(&layout, build, &progress, &AtomicBool::new(false))?;
+            if json {
+                return print_json(&report);
+            }
+            print_test_report(&report);
+        }
         Command::Graphics { apply, candidate, json } => {
             if apply {
                 let profile = if candidate { LAB_PROFILE } else { MO2_PROFILE };
@@ -908,7 +1005,9 @@ fn main() -> Result<()> {
                 for p in &info.profiles {
                     let has = |yes: bool| if yes { "yes" } else { "no" };
                     let preset = match p.applied_preset {
-                        Some(now) if now != info.plan.preset => format!("{now:?}, {:?} at the next Play", info.plan.preset),
+                        Some(now) if now != info.plan.preset => {
+                            format!("{now:?}, {:?} at the next Play", info.plan.preset)
+                        }
                         Some(now) => format!("{now:?}"),
                         None => "none yet".into(),
                     };

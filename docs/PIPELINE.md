@@ -230,3 +230,32 @@ Closing Sovngarde closes this workspace's MO2 (`launch::close_mo2`: `WM_CLOSE` t
 (`sovngarde://close-requested`): stay open, or "close when I quit the game", which minimizes the window and
 exits, closing MO2, once `launch::wait_for_game_exit` sees the game gone. Back in the window, a bar says so and
 can cancel it (`cancel_quit_after_game`).
+
+### The startup test
+
+`gametest::run` checks that a build starts, with no input and no extra mods, so an AI agent can run it on a free
+PC. It starts the list or the release candidate the way Play does (`launch::play` or `play_candidate`), then:
+
+1. Waits for the game to show up (2 minutes), then for the main menu: SKSE writes `dispatch message (8)`
+   (data loaded) to `skse64.log` (10 minutes). The game gone for 3 looks in a row before that is a crash while
+   loading.
+2. At the main menu, waits until Community Shaders has saved its shader cache (its log says "Disk cache
+   outdated" until "Saved disk cache info") and no log in `DocumentsMy GamesSkyrim Special EditionSKSE` has
+   changed for 20 s. It gives up waiting after 20 minutes.
+3. Closes the game the way its close button does (`launch::close_game`, ended after 30 s), and waits for MO2 to
+   tidy up and quit.
+4. Reports (`gametest::Report`): the outcome, seconds to the main menu, the shader compile time, each SKSE
+   plugin from `skse64.log` (loaded, or SKSE's line about it), the error and warning lines of every plugin log
+   written during the run (each text once, with a count; known harmless lines are left out), new `crash-*.log`
+   files, and the files the run wrote to MO2's Overwrite, new or rewritten, by folder. `ShaderCache/` and
+   `SKSE/Plugins/CommunityShaders/` are caches: new files there are expected.
+
+The verdict is **failed** without a main menu, with a plugin that didn't load, or with a crash log; **warnings**
+with a log error, new files in Overwrite outside the caches, or a game that had to be ended; **passed** otherwise.
+Reports are kept in `.sovngarde/game-tests/`, the 20 newest per profile. It doesn't enter the world: a new game,
+places and saves are still a person's test.
+
+CLI: `sovngarde test [--candidate] [--json]`. MCP: `test_game`. The app: a "Startup test" panel on the Ready
+screen while a release candidate exists (`test_game`, `cancel_game_test`, `last_game_test`; phases on
+`sovngarde://game-test`). While it runs, the Play buttons wait and the top-bar pill says "Testing". Each finding
+opens its log (`open_game_log`, only files in SKSE's log folder) or Overwrite.

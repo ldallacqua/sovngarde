@@ -351,6 +351,36 @@
     "goal": "Curator: see that the release candidate, not the list, is running, and that neither can be launched again."
   },
   {
+    "id": "ready-test-idle",
+    "stage": "ready",
+    "goal": "Curator: the release candidate's startup test, never run yet: what it does, how long it takes, what it leaves out.",
+    "scroll": "[data-review=startup-test]"
+  },
+  {
+    "id": "ready-test-live",
+    "stage": "ready",
+    "goal": "The startup test running: Community Shaders compiling at the main menu, the elapsed time, Cancel, and the Play buttons waiting.",
+    "scroll": "[data-review=startup-test]"
+  },
+  {
+    "id": "ready-test-passed",
+    "stage": "ready",
+    "goal": "A passed startup test: the verdict, the four facts and no findings.",
+    "scroll": "[data-review=startup-test]"
+  },
+  {
+    "id": "ready-test-warnings",
+    "stage": "ready",
+    "goal": "A startup test with things to look at: a log error and new files in Overwrite, with the caches set apart.",
+    "scroll": "[data-review=startup-test]"
+  },
+  {
+    "id": "ready-test-crash",
+    "stage": "ready",
+    "goal": "A failed startup test: a crash while loading, a plugin that didn't load, and the crash log.",
+    "scroll": "[data-review=startup-test]"
+  },
+  {
     "id": "rail-hidden",
     "stage": "ready",
     "goal": "Setup is complete and the journey rail is hidden: get more room, and bring the rail back."

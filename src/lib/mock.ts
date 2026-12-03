@@ -14,6 +14,8 @@ import { STAGES, type StageId } from "./journey";
 import reviewScenarios from "./review-scenarios.json";
 import type {
   ConsoleDepot,
+  GameTestPhase,
+  GameTestReport,
   ProgressPhase,
   GameInstall,
   GamePreset,
@@ -95,6 +97,86 @@ export interface MockPreview {
   view?: "journey" | "game" | "studio" | "mods" | "bridge" | "settings";
   /** The journey rail starts hidden. */
   railHidden?: boolean;
+  /** A startup test is running, in this phase, started this long ago. */
+  gameTest?: { phase: GameTestPhase; elapsedSecs: number };
+}
+
+/** A sample startup test of the release candidate: passed, with things to look at, or a crash. */
+function sampleGameTest(kind: "passed" | "warnings" | "crash", startedAt = new Date(Date.now() - 42 * 60_000)): GameTestReport {
+  const plugins = [
+    ["BackportedESLSupport.dll", "BackportedESLSupport"],
+    ["CommunityShaders.dll", "CommunityShaders"],
+    ["EngineFixes.dll", "EngineFixes"],
+    ["NGIO-NG.dll", "NGIO-NG"],
+    ["po3_Tweaks.dll", "powerofthree's Tweaks"],
+    ["SSEDisplayTweaks.dll", "SSEDisplayTweaks"],
+    ["TerrainHelper.dll", "TerrainHelper"],
+  ].map(([file, name]) => ({ file: file!, name: name!, loaded: true, message: null }));
+  const base: GameTestReport = {
+    build: "candidate",
+    profile: CANDIDATE_PROFILE,
+    startedAt: startedAt.toISOString(),
+    outcome: "mainMenu",
+    verdict: "passed",
+    mainMenuSecs: 11,
+    shadersSecs: null,
+    settled: true,
+    forcedClose: false,
+    totalSecs: 33,
+    plugins,
+    issues: [
+      { log: "CommunityShaders.log", level: "warning", text: "[I18n] No supplemental CJK font path candidates for locale display 'es': Español", count: 1 },
+    ],
+    crashLogs: [],
+    overwrite: [{ path: "ShaderCache/", new: 1, changed: 231, bytes: 7_969_177, cache: true }],
+  };
+  if (kind === "passed") return base;
+  if (kind === "warnings") {
+    return {
+      ...base,
+      verdict: "warnings",
+      mainMenuSecs: 17,
+      shadersSecs: 134,
+      totalSecs: 176,
+      issues: [
+        {
+          log: "CommunityShaders.log",
+          level: "error",
+          text: "Legacy FullScreenBlur stage-count opcode contexts do not match the verified 1.5.97/1.6.1170 sequences; no blur adapters installed",
+          count: 1,
+        },
+        ...base.issues,
+        { log: "CommunityShaders.log", level: "warning", text: "Failed to dispatch message to devbench", count: 2 },
+      ],
+      overwrite: [
+        { path: "ShaderCache/", new: 4551, changed: 0, bytes: 340_787_200, cache: true },
+        { path: "SKSE/Plugins/CommunityShaders/", new: 47, changed: 0, bytes: 1_843_200, cache: true },
+        { path: "SKSE/Plugins/po3_Tweaks.ini", new: 1, changed: 0, bytes: 1_434, cache: false },
+        { path: "SKSE/Plugins/CommunityShaders_ImGui.ini", new: 1, changed: 0, bytes: 612, cache: false },
+        { path: "Root/", new: 1, changed: 0, bytes: 1_024, cache: false },
+      ],
+    };
+  }
+  return {
+    ...base,
+    outcome: "quitBeforeMenu",
+    verdict: "failed",
+    mainMenuSecs: null,
+    totalSecs: 26,
+    plugins: [
+      ...plugins.slice(0, 4),
+      {
+        file: "ConsoleUtilSSE.dll",
+        name: null,
+        loaded: false,
+        message: "plugin ConsoleUtilSSE.dll (00000001 ConsoleUtilSSE 01040001) reported as incompatible during query",
+      },
+      ...plugins.slice(4),
+    ],
+    issues: [],
+    crashLogs: ["crash-2026-12-03-17-52-04.log"],
+    overwrite: [],
+  };
 }
 
 export function createMockBackend(): Backend {
@@ -108,14 +190,24 @@ export function createMockBackend(): Backend {
   const language: Language | null = requestedLanguage === "pt-BR" || requestedLanguage === "en-US" ? requestedLanguage : null;
   let cancelled = false;
   let running = false;
+  // The release candidate's startup test: never run, running, and three reports.
+  const testScenario = scenarioId?.startsWith("ready-test-") === true;
+  const testLive = scenarioId === "ready-test-live";
   // Scenarios with the game already running through MO2 (and one with the close prompt open).
   const playingScenario =
-    scenarioId === "ready-playing" || scenarioId === "ready-close-playing" || scenarioId === "ready-quit-pending" || scenarioId === "ready-candidate-playing";
+    scenarioId === "ready-playing" || scenarioId === "ready-close-playing" || scenarioId === "ready-quit-pending" || scenarioId === "ready-candidate-playing" || testLive;
   // Curator scenarios: a Curation profile with trial mods (the release candidate), and one with it running.
-  const candidate = scenarioId === "ready-candidate" || scenarioId === "ready-candidate-playing" || scenarioId === "mods-candidate"
+  const candidate = scenarioId === "ready-candidate" || scenarioId === "ready-candidate-playing" || scenarioId === "mods-candidate" || testScenario
     ? { trial: ["Static Mesh Improvement Mod - SMIM", "Immersive Citizens - AI Overhaul SSE"] }
     : null;
-  let mo2Profile = scenarioId === "ready-candidate-playing" ? CANDIDATE_PROFILE : "Default";
+  let mo2Profile = scenarioId === "ready-candidate-playing" || testLive ? CANDIDATE_PROFILE : "Default";
+  let lastGameTest: GameTestReport | null =
+    scenarioId === "ready-test-passed" ? sampleGameTest("passed")
+      : scenarioId === "ready-test-warnings" ? sampleGameTest("warnings")
+        : scenarioId === "ready-test-crash" ? sampleGameTest("crash")
+          : null;
+  const testPhaseHandlers = new Set<(phase: GameTestPhase) => void>();
+  let testCancelled = false;
   // The mock game: MO2 opens on Play, the game shows up a few seconds later and quits after a while.
   let mo2Open = playingScenario;
   let gameFrom = playingScenario ? 0 : Infinity;
@@ -564,7 +656,7 @@ export function createMockBackend(): Backend {
     const ownSteps = STAGES[stageIndex]!.steps;
     // Scenarios of a view other than the journey: setup finished, unless the name says otherwise.
     const viewScenario = /^(game|settings|studio)(?=-|$)/.exec(id)?.[1] as "game" | "settings" | "studio" | undefined;
-    const done = id.endsWith("-done") || playingScenario || id === "ready-candidate" || id.startsWith("mods-") || id === "rail-hidden" ||
+    const done = id.endsWith("-done") || playingScenario || id === "ready-candidate" || testScenario || id.startsWith("mods-") || id === "rail-hidden" ||
       (viewScenario !== undefined && !id.endsWith("-before-setup")) || id === "ready-preset-pending";
     const failed = id.endsWith("-failed") && id !== "ready-stale-failure";
     const working = id.endsWith("-running") || id.startsWith("console-");
@@ -669,6 +761,7 @@ export function createMockBackend(): Backend {
       quitPending: id === "ready-quit-pending",
       view: id.startsWith("mods-") ? "mods" : viewScenario,
       railHidden: id === "rail-hidden",
+      ...(testLive && { gameTest: { phase: "shaders" as const, elapsedSecs: 74 } }),
     };
   }
 
@@ -740,6 +833,38 @@ export function createMockBackend(): Backend {
       gameFrom = Date.now() + 3500;
       gameUntil = gameFrom + 45_000;
     },
+    // The mock test walks through the phases in about 15 s and reports things to look at.
+    testGame: async (forCandidate) => {
+      if (forCandidate && !candidate) throw new Error("There's no release candidate to test: MO2 has no Curation profile.");
+      if (gameRunning()) throw new Error("Skyrim is already running.");
+      testCancelled = false;
+      const startedAt = new Date();
+      const phase = async (next: GameTestPhase, ms: number) => {
+        if (testCancelled) throw new Error("Operation cancelled");
+        testPhaseHandlers.forEach((h) => h(next));
+        await sleep(ms);
+      };
+      try {
+        await phase("launching", 1500);
+        mo2Open = true;
+        mo2Profile = forCandidate ? CANDIDATE_PROFILE : "Default";
+        gameFrom = Date.now();
+        gameUntil = Infinity;
+        await phase("loading", 3500);
+        await phase("shaders", 5000);
+        await phase("settling", 3500);
+        await phase("closing", 1500);
+      } finally {
+        gameUntil = Date.now();
+        mo2Open = false;
+      }
+      lastGameTest = { ...sampleGameTest("warnings", startedAt), totalSecs: Math.round((Date.now() - startedAt.getTime()) / 1000) };
+      return lastGameTest;
+    },
+    cancelGameTest: async () => {
+      testCancelled = true;
+    },
+    lastGameTest: async () => lastGameTest,
     openMo2: async () => {
       mo2Open = true;
     },
@@ -747,6 +872,7 @@ export function createMockBackend(): Backend {
     quitAfterGame: async () => {},
     cancelQuitAfterGame: async () => {},
     openFolder: async () => {},
+    openGameLog: async () => {},
     openSteam: async () => {},
     modlistStatus: async () => modlistStatus(),
     steamConsoleStatus: async () => ({ steamFound: true, logFound: true, depots: consoleDepots.map((d) => ({ ...d })) }),
@@ -797,6 +923,10 @@ export function createMockBackend(): Backend {
     onRunFinished: async (handler) => {
       finishHandlers.add(handler);
       return () => finishHandlers.delete(handler);
+    },
+    onGameTestPhase: async (handler) => {
+      testPhaseHandlers.add(handler);
+      return () => testPhaseHandlers.delete(handler);
     },
     onCloseRequested: async (handler) => {
       closeHandlers.add(handler);

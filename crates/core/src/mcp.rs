@@ -21,7 +21,7 @@ use crate::pipeline::{self, RunOptions};
 use crate::settings;
 use crate::workspace::Layout;
 use crate::{Error, Result};
-use crate::{context, curate, graphics, lab, launch, manifest, mo2, snapshot, status, tweaks};
+use crate::{context, curate, gametest, graphics, lab, launch, manifest, mo2, snapshot, status, tweaks};
 
 const SUPPORTED_PROTOCOLS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
@@ -207,6 +207,18 @@ fn tool_definitions() -> Vec<Value> {
             "Start Skyrim through MO2 + SKSE (starts Steam if needed), with the installed list. candidate: true starts \
              the release candidate (the curation lab's Curation profile) instead.",
             json!({ "candidate": { "type": "boolean", "description": "Default: false" } }),
+            &[],
+        ),
+        tool(
+            "test_game",
+            "Startup test: start the installed list (or, with candidate, the release candidate) the way Play does, \
+             wait for the main menu and for the plugins' start-up work (Community Shaders compiles its shaders on \
+             the first start after a change), close the game, and report: the outcome (mainMenu, notStarted, \
+             quitBeforeMenu, quitAtMenu, noMenu), seconds to the main menu, the SKSE plugins that loaded or not, \
+             errors and warnings in the plugins' logs, new crash logs, and new files in MO2's Overwrite. Verdict: \
+             passed, warnings or failed. Takes 1 to 20 minutes, blocks until done, and the game opens on screen, so \
+             the PC must be free. It doesn't enter the world: a new game, places and saves are not covered.",
+            json!({ "candidate": { "type": "boolean", "description": "Test the release candidate (Curation profile). Default: false" } }),
             &[],
         ),
         tool(
@@ -403,6 +415,11 @@ fn run_tool(workspace: &Option<PathBuf>, name: &str, args: &Value) -> Result<Val
                 launch::play(&layout)?;
                 json!({ "ok": true, "message": "Skyrim is launching through MO2 + SKSE" })
             }
+        }
+        "test_game" => {
+            let candidate = args.get("candidate").and_then(Value::as_bool).unwrap_or(false);
+            let build = if candidate { gametest::Build::Candidate } else { gametest::Build::List };
+            serde_json::to_value(gametest::run(&layout, build, &|_| {}, &AtomicBool::new(false))?)?
         }
         "curate_search" => {
             let sort = match args.get("sort").and_then(Value::as_str) {

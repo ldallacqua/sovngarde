@@ -2,7 +2,8 @@
 //!
 //! A thin layer over `sovngarde-core`: every `#[tauri::command]` here maps to one
 //! core call. Pipeline events stream to the webview on `sovngarde://event`, and
-//! `sovngarde://run-finished` fires when a run ends, and `sovngarde://close-requested`
+//! `sovngarde://run-finished` fires when a run ends, `sovngarde://game-test` gives the startup
+//! test's phase, and `sovngarde://close-requested`
 //! when the window is closed while the game runs (the webview asks what to do). Closing
 //! Sovngarde closes this workspace's Mod Organizer 2. The frontend's typed client
 //! for these commands lives in `src/lib/backend.ts` — keep both in sync.
@@ -24,13 +25,14 @@ use sovngarde_core::status::{self, StatusReport};
 use sovngarde_core::steam_console::{self, ConsoleStatus};
 use sovngarde_core::tweaks::{self, TweakState};
 use sovngarde_core::workspace::Layout;
-use sovngarde_core::{builds, constants, context, graphics, launch, manifest, steam};
+use sovngarde_core::{builds, constants, context, gametest, graphics, launch, manifest, steam};
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 use tauri_plugin_opener::OpenerExt;
 
 const EVENT_CHANNEL: &str = "sovngarde://event";
 const RUN_FINISHED_CHANNEL: &str = "sovngarde://run-finished";
 const CLOSE_REQUESTED_CHANNEL: &str = "sovngarde://close-requested";
+const GAME_TEST_CHANNEL: &str = "sovngarde://game-test";
 
 /// How long MO2 gets to close by itself before it is ended.
 const MO2_CLOSE_TIMEOUT: Duration = Duration::from_secs(15);
@@ -47,6 +49,8 @@ struct AppState {
     quitting: AtomicBool,
     /// Cancellation flag of a pending "close when I quit the game", if any.
     quit_after_game: Mutex<Option<Arc<AtomicBool>>>,
+    /// Cancellation flag of the startup test in progress, if any.
+    game_test: Mutex<Option<Arc<AtomicBool>>>,
 }
 
 /// Forwards pipeline events to the webview.
@@ -210,6 +214,50 @@ async fn play_candidate() -> CommandResult<()> {
     blocking(|| launch::play_candidate(&layout())).await
 }
 
+/// The startup test (`gametest`): start a build, wait for the main menu, close it, report. Its
+/// phases stream on `sovngarde://game-test`.
+#[tauri::command]
+async fn test_game(app: AppHandle, state: State<'_, AppState>, candidate: bool) -> CommandResult<gametest::Report> {
+    let cancel = {
+        let mut slot = state.game_test.lock().map_err(|e| e.to_string())?;
+        if slot.is_some() {
+            return Err("A startup test is already running.".into());
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        *slot = Some(cancel.clone());
+        cancel
+    };
+    let build = if candidate { gametest::Build::Candidate } else { gametest::Build::List };
+    let result = blocking(move || {
+        let progress = |phase: gametest::Phase| {
+            let _ = app.emit(GAME_TEST_CHANNEL, phase);
+        };
+        gametest::run(&layout(), build, &progress, &cancel)
+    })
+    .await;
+    if let Ok(mut slot) = state.game_test.lock() {
+        *slot = None;
+    }
+    result
+}
+
+/// Stop the startup test: the game closes, and `test_game` ends with "Operation cancelled".
+#[tauri::command]
+fn cancel_game_test(state: State<'_, AppState>) {
+    if let Ok(slot) = state.game_test.lock()
+        && let Some(cancel) = slot.as_ref()
+    {
+        cancel.store(true, Ordering::Relaxed);
+    }
+}
+
+/// The latest startup test of a build, if any.
+#[tauri::command]
+async fn last_game_test(candidate: bool) -> CommandResult<Option<gametest::Report>> {
+    let build = if candidate { gametest::Build::Candidate } else { gametest::Build::List };
+    blocking(move || Ok(gametest::latest(&layout(), build))).await
+}
+
 #[tauri::command]
 async fn open_mo2() -> CommandResult<()> {
     blocking(|| launch::open_mo2(&layout())).await
@@ -299,12 +347,21 @@ fn open_folder(app: AppHandle, which: String) -> CommandResult<()> {
         "downloads" => layout.downloads(),
         "quarantine" => layout.quarantine(),
         "backups" => layout.backups(),
+        "overwrite" => layout.mo2().join("overwrite"),
+        "skseLogs" => gametest::skse_log_dir().ok_or("The Documents folder was not found.")?,
         "source" => pipeline::detect_source(&settings::load()).map_err(|e| e.to_string())?.path,
         other => return Err(format!("Unknown folder '{other}'")),
     };
     if !path.exists() {
         return Err(format!("{} does not exist yet", path.display()));
     }
+    app.opener().open_path(path.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
+}
+
+/// Open a log the startup test's report names, in the default app. Only logs in SKSE's log folder.
+#[tauri::command]
+fn open_game_log(app: AppHandle, name: String) -> CommandResult<()> {
+    let path = gametest::log_path(&name).ok_or_else(|| format!("{name} is not in SKSE's log folder"))?;
     app.opener().open_path(path.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
 }
 
@@ -434,11 +491,15 @@ pub fn run() {
             verify_stock,
             play_game,
             play_candidate,
+            test_game,
+            cancel_game_test,
+            last_game_test,
             open_mo2,
             play_session,
             quit_after_game,
             cancel_quit_after_game,
             open_folder,
+            open_game_log,
             open_steam,
             steam_console_status,
             modlist_status,

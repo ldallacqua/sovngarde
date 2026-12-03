@@ -10,6 +10,7 @@ import { useStore } from "@/lib/store";
 import { CANDIDATE_PROFILE, type Candidate } from "@/lib/types";
 import { GameSummaryLine } from "../game/GameSummary";
 import { StageShell, useStage } from "./StageShell";
+import { StartupTestLink, StartupTestPanel } from "./StartupTest";
 
 /** Give up waiting for the game to appear after this long (MO2's first launch builds Root Builder's backup). */
 const LAUNCH_TIMEOUT_MS = 90_000;
@@ -31,7 +32,9 @@ export function ReadyStage() {
   const session = useStore((s) => s.session);
   const pollSession = useStore((s) => s.pollSession);
   const ready = state === "done";
-  const playing = session?.gameRunning === true;
+  // While the startup test runs, the game is the test's: the Play buttons wait, and nothing reads as "playing".
+  const testing = useStore((s) => s.gameTest.running);
+  const playing = session?.gameRunning === true && !testing;
   const candidate = status.candidate;
   const candidateRunning = playing && session?.profile === CANDIDATE_PROFILE;
   const playState: PlayState = playing ? "playing" : launching === "release" ? "launching" : "idle";
@@ -57,7 +60,7 @@ export function ReadyStage() {
   ];
 
   const play = async (build: Build) => {
-    if (!backend || playing || launching) return;
+    if (!backend || playing || launching || testing) return;
     setLaunching(build);
     try {
       await (build === "candidate" ? backend.playCandidate() : backend.playGame());
@@ -85,7 +88,7 @@ export function ReadyStage() {
             <Embers />
             <PlayButton
               state={playState}
-              blocked={launching === "candidate"}
+              blocked={launching === "candidate" || testing}
               onClick={() => void play("release")}
               label={t(playState === "playing" ? "ready.playing" : playState === "launching" ? "ready.launching" : "ready.play")}
             />
@@ -96,7 +99,7 @@ export function ReadyStage() {
             )}
             <AnimatePresence mode="wait" initial={false}>
               <motion.p
-                key={candidateRunning ? "candidate" : playing ? "playing" : "steam"}
+                key={testing ? "testing" : candidateRunning ? "candidate" : playing ? "playing" : "steam"}
                 aria-live="polite"
                 initial={{ opacity: 0, y: 4 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -104,7 +107,7 @@ export function ReadyStage() {
                 transition={{ duration: 0.25 }}
                 className="relative max-w-[440px] text-center text-[12.5px] text-snow-300"
               >
-                {t(candidateRunning ? "ready.candidate.runningHint" : playing ? "ready.playingHint" : "ready.steam")}
+                {t(testing ? "ready.testingHint" : candidateRunning ? "ready.candidate.runningHint" : playing ? "ready.playingHint" : "ready.steam")}
               </motion.p>
             </AnimatePresence>
             <GameSummaryLine settings={status.settings} />
@@ -112,7 +115,7 @@ export function ReadyStage() {
               <CandidatePlay
                 candidate={candidate}
                 state={candidateState}
-                blocked={(playing && !candidateRunning) || launching === "release"}
+                blocked={(playing && !candidateRunning) || launching === "release" || testing}
                 onClick={() => void play("candidate")}
               />
             )}
@@ -127,6 +130,8 @@ export function ReadyStage() {
           </motion.div>
         ) : null}
       </AnimatePresence>
+
+      {ready && candidate && <StartupTestPanel />}
 
       <StageBlock className="p-6">
         <SectionLabel>{t("ready.checklist")}</SectionLabel>
@@ -374,6 +379,7 @@ function CandidatePlay({ candidate, state, blocked, onClick }: { candidate: Cand
           </ul>
         </div>
       )}
+      {!running && <StartupTestLink />}
     </motion.div>
   );
 }
