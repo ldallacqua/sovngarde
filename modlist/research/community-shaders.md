@@ -176,7 +176,19 @@ relies on:
 
 ## Not verified
 
-- **The in-game test.** Nothing here has run yet.
+- **The in-game test.** Only the start has run. On 2026-12-03 Claude started `Curation` with
+  `sovngarde play --candidate` and read the logs, without touching the game:
+  - The main menu came up 17 s after launch. All seven SKSE plugins loaded on 1.5.97. No crash, and closing the
+    window quit cleanly.
+  - The first launch compiled the shaders in 2 min 15 s ("Disk cache outdated"). Unified Water built its flow map
+    and 45 worldspace caches in 5 s. It rebuilds them when the load order changes.
+  - One error in `CommunityShaders.log`: "Legacy FullScreenBlur stage-count opcode contexts do not match the
+    verified 1.5.97/1.6.1170 sequences; no blur adapters installed". It looks limited to the menus' background
+    blur. Check it in game.
+  - Overwrite was empty before. It now holds `ShaderCache/` (325 MB), `SKSE/Plugins/CommunityShaders/`
+    (`UnifiedWaterCache/`, `UWLoadOrder.hash`), `CommunityShaders_ImGui.ini`, `po3_Tweaks.ini` and
+    `Root/d3dx9_42.log`. These are generated files: decide where each one lives before the list ships.
+  - Not run yet: a new game, an exterior and an interior, the graphics, save and reload.
 - **Particle Patch against USSEP** on 38 meshes: are USSEP's fixes in Particle Patch's versions?
 - **Extended grass without a cache.** NGIO's page recommends `Only-load-from-cache = true` with extended grass,
   for stability. Grass Optimizations' author calls the cache optional. We follow the old list's decision: no cache,
