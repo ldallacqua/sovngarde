@@ -21,6 +21,7 @@ import type {
   GamePreset,
   Language,
   LogLevel,
+  ListUpdate,
   Builds,
   ModView,
   ModlistStatus,
@@ -158,6 +159,11 @@ function mockUpdate(phase: UpdatePhase | null): UpdateStatus {
       return base;
   }
 }
+
+const VC_MINIMUM = "14.40";
+const VC_URL = "https://aka.ms/vs/17/release/vc_redist.x64.exe";
+/** The mods list 0.2.1 had: what an update scenario starts from. */
+const OLD_LIST_MODS = ["address-library", "bees", "bees-scripts", "unofficial-patch", "skyui", "alternate-start-lal"];
 
 /** The in-world test's stops, as in gametest::world::TOUR. */
 const WORLD_TOUR: [WorldTest["suite"], string, string][] = [
@@ -525,6 +531,10 @@ export function createMockBackend(): Backend {
     sealed: false,
     /** Ids of installed mods from the curated list. */
     mods: [] as string[],
+    /** The list version the lockfile records, once an install finished. */
+    listVersion: null as string | null,
+    /** The Visual C++ runtime's version, null when it isn't installed. */
+    vcVersion: "14.51.36247" as string | null,
     quarantined: [] as string[],
     // Before the INIs exist: the recommended set plus the player's choices (like tweaks::list).
     tweaks: (tweakCatalog.tweaks as Tweak[]).map((t) => ({ ...t, enabled: t.defaultEnabled })) as TweakState[],
@@ -564,8 +574,12 @@ export function createMockBackend(): Backend {
     rootBuilderVersion: state.mo2 ? "5.1.1" : null,
     profileReady: state.profile,
     modlistVersion: modlistManifest.version,
-    modlistInstalledVersion: modlistInstalled() ? modlistManifest.version : null,
+    modlistInstalledVersion: state.listVersion,
     modlistUpToDate: modlistInstalled(),
+    modlistInstalled: state.listVersion !== null,
+    modlistUpdate: listUpdate(),
+    modlistNeedsApp: scenarioId === "ready-list-needs-app" ? { version: "0.4.0", minAppVersion: "0.2.0" } : null,
+    vcRuntime: { version: state.vcVersion, minimum: VC_MINIMUM, ok: vcOk(), downloadUrl: VC_URL },
     stockManifestFiles: state.sealed ? 182 : null,
     quarantined: state.quarantined,
     appliedTweaks: state.tweaks.filter((t) => t.enabled).map((t) => t.id),
@@ -588,11 +602,32 @@ export function createMockBackend(): Backend {
     anniversaryFiles: sourceMissing || special ? null : { present: aeDownloading ? 7 : 75, total: 75 },
     candidate,
     nexusKeyStored: settings.nexus !== null,
-    ready: Boolean(state.stock?.isTargetVersion && state.mo2 && state.skse && state.profile && modlistInstalled()),
+    ready: Boolean(state.stock?.isTargetVersion && state.mo2 && state.skse && state.profile && vcOk() && state.listVersion !== null),
   });
 
   function modlistInstalled() {
-    return modlistManifest.mods.every((m) => state.mods.includes(m.id));
+    return state.listVersion === modlistManifest.version && modlistManifest.mods.every((m) => state.mods.includes(m.id));
+  }
+
+  function vcOk() {
+    return state.vcVersion !== null && state.vcVersion.localeCompare(VC_MINIMUM, undefined, { numeric: true }) >= 0;
+  }
+
+  /** Like listfeed::pending_update: an older list is installed whole. */
+  function listUpdate(): ListUpdate | null {
+    const from = state.listVersion;
+    if (!from || from === modlistManifest.version) return null;
+    const pending = modlistManifest.mods.filter((m) => !state.mods.includes(m.id));
+    return {
+      version: modlistManifest.version,
+      from,
+      savesSafe: !scenarioId?.endsWith("-new-game"),
+      added: pending.length,
+      changed: 0,
+      removed: 0,
+      downloadSize: pending.reduce((n, m) => n + m.size, 0),
+      notesUrl: `https://github.com/ldallacqua/sovngarde/releases/tag/list-v${modlistManifest.version}`,
+    };
   }
 
   function modlistStatus(): ModlistStatus {
@@ -616,7 +651,7 @@ export function createMockBackend(): Backend {
       plugins: modlistManifest.plugins,
       totalSize: mods.reduce((n, m) => n + m.size, 0),
       downloadSize: mods.filter((m) => m.state !== "installed").reduce((n, m) => n + m.size, 0),
-      installedVersion: modlistInstalled() ? modlistManifest.version : null,
+      installedVersion: state.listVersion,
       upToDate: modlistInstalled(),
     };
   }
@@ -781,6 +816,9 @@ export function createMockBackend(): Backend {
       case "modlist": {
         const list = modlistManifest;
         if (!state.skse) throw new Error("Install SKSE64 first: the list's SKSE plugins need it.");
+        if (!vcOk()) {
+          throw new Error(`The list's SKSE plugins need the Microsoft Visual C++ 2015-2022 runtime (x64), ${VC_MINIMUM} or newer. Get it from ${VC_URL}, run it, then try again.`);
+        }
         if (modlistInstalled()) return { status: "skipped", message: `${list.name} ${list.version} is already installed (${list.mods.length} mods)` };
         requireNexusPremium();
         const pending = list.mods.filter((m) => !state.mods.includes(m.id));
@@ -802,6 +840,7 @@ export function createMockBackend(): Backend {
           log(step, "success", `Installed ${m.name} ${m.version} (${3 + ((m.size >> 10) % 40)} files)`);
         }
         log(step, "info", `Load order: ${list.plugins.length} list plugins after the base game and Creation Club`);
+        state.listVersion = list.version;
         return { status: "done", message: `${list.name} ${list.version} ready: ${pending.length} installed` };
       }
       case "ini": {
@@ -870,7 +909,8 @@ export function createMockBackend(): Backend {
     const ownSteps = STAGES[stageIndex]!.steps;
     // Scenarios of a view other than the journey: setup finished, unless the name says otherwise.
     const viewScenario = /^(game|settings|studio)(?=-|$)/.exec(id)?.[1] as "game" | "settings" | "studio" | undefined;
-    const done = id.endsWith("-done") || playingScenario || id === "ready-candidate" || testScenario || id.startsWith("mods-") || id === "rail-hidden" ||
+    const listUpdateScenario = id.startsWith("ready-list-update") || id.startsWith("modlist-update");
+    const done = id.endsWith("-done") || listUpdateScenario || id === "ready-list-needs-app" || playingScenario || id === "ready-candidate" || testScenario || id.startsWith("mods-") || id === "rail-hidden" ||
       (viewScenario !== undefined && !id.endsWith("-before-setup")) || id === "ready-preset-pending" || id.startsWith("update-");
     const failed = id.endsWith("-failed") && id !== "ready-stale-failure";
     const working = id.endsWith("-running") || id.startsWith("console-");
@@ -898,7 +938,19 @@ export function createMockBackend(): Backend {
     state.mo2 = completed.has("mod-organizer");
     state.profile = completed.has("ini");
     state.skse = completed.has("skse") || id === "modlist-running" || id === "modlist-failed";
-    if (completed.has("modlist")) state.mods = modlistManifest.mods.map((mod) => mod.id);
+    if (completed.has("modlist")) {
+      state.mods = modlistManifest.mods.map((mod) => mod.id);
+      state.listVersion = modlistManifest.version;
+    }
+    // Updates: the 0.2.1 list is installed, and the app offers the bundled one.
+    if (listUpdateScenario) {
+      state.mods = OLD_LIST_MODS.slice();
+      state.listVersion = "0.2.1";
+    }
+    if (id.startsWith("modlist-vcruntime")) {
+      state.skse = true;
+      state.vcVersion = id.endsWith("-old") ? "14.38.33135" : null;
+    }
     if (id === "modlist-running") state.mods = modlistManifest.mods.slice(0, 2).map((mod) => mod.id);
     if (state.sealed) state.quarantined = ["d3d11.dll", "enblocal.ini", "Data\\SKSE"];
     if (state.profile || done || id === "nexus-free") {
@@ -1135,7 +1187,10 @@ export function createMockBackend(): Backend {
     steamConsoleStatus: async () => ({ steamFound: true, logFound: true, depots: consoleDepots.map((d) => ({ ...d })) }),
     openLink: async (url) => {
       window.open(url, "_blank", "noopener");
+      // As if the player ran Microsoft's installer: the next check finds it.
+      if (url === VC_URL) setTimeout(() => { state.vcVersion = "14.51.36247"; }, 1500);
     },
+    onListUpdate: async () => () => undefined,
     screenResolution: async () => [Math.round(window.screen.width * window.devicePixelRatio), Math.round(window.screen.height * window.devicePixelRatio)],
     graphicsInfo: async (next) => mockGraphicsInfo(next, hardware, graphicsProfiles()),
     openDisplaySettings: async () => {},

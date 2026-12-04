@@ -88,8 +88,9 @@ cargo test --workspace
   installer with its choices. It fails when they no longer fit.
 - `--check` confirms `manifest.json` matches the TOML files (offline, for CI).
 - The test suite checks the bundled manifest against its sources.
-- The manifest is compiled into the app for now (`manifest::bundled()`), so the app must be rebuilt (or `pnpm tauri
-  dev` restarted) before the change reaches the installer.
+- The manifest is compiled into the app (`manifest::bundled()`), so the app must be rebuilt (or `pnpm tauri dev`
+  restarted) before the change reaches the installer on this PC. Players get it once it's published: "Publish a
+  list version" in [../RELEASING.md](../RELEASING.md), after the owner's yes.
 
 ## 5. Verify the one-click install
 

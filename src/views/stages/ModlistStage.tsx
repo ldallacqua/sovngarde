@@ -1,18 +1,35 @@
-// Mod list: SKSE64 first (the `skse` step), then the curated list compiled
-// into the app (modlist/manifest.json). Both are downloaded from Nexus Mods with
-// the user's Premium account and installed into MO2, the list with a pinned load
-// order (crates/core/src/modlist.rs).
+// Mod list: SKSE64 first (the `skse` step), then the curated list the app offers:
+// the one compiled in (modlist/manifest.json), or a newer one published on GitHub
+// (crates/core/src/listfeed.rs). Both are downloaded from Nexus Mods with the
+// user's Premium account and installed into MO2, the list with a pinned load
+// order (crates/core/src/modlist.rs). A newer list than the installed one is an
+// update the player starts here.
 
 import clsx from "clsx";
-import { ArrowRight, Braces, ChevronDown, CircleCheck, Crown, ExternalLink, ListOrdered, LoaderCircle, RefreshCw } from "lucide-react";
+import {
+  ArrowRight,
+  Braces,
+  ChevronDown,
+  CircleCheck,
+  Crown,
+  Download,
+  ExternalLink,
+  FolderOpen,
+  ListOrdered,
+  LoaderCircle,
+  Package,
+  RefreshCw,
+  Sparkles,
+  TriangleAlert,
+} from "lucide-react";
 import { AnimatePresence, motion, type Variants } from "motion/react";
 import { useEffect, useState } from "react";
-import { Badge, Button, StageBlock } from "@/components/ui";
+import { Badge, Button, StageBlock, Switch } from "@/components/ui";
 import { formatBytes } from "@/lib/format";
-import { modDescription, useT } from "@/lib/i18n";
+import { modDescription, useT, type Translate } from "@/lib/i18n";
 import { listStagger, stageItem } from "@/lib/motion";
 import { useStore } from "@/lib/store";
-import type { ModView, ModlistStatus } from "@/lib/types";
+import type { ListUpdate, ModView, ModlistStatus } from "@/lib/types";
 import { StageShell, useStage } from "./StageShell";
 
 const PREMIUM_URL = "https://www.nexusmods.com/premium";
@@ -57,11 +74,30 @@ export function ModlistStage() {
   const { status, state } = useStage("modlist");
   const backend = useStore((s) => s.backend);
   const goToStage = useStore((s) => s.goToStage);
+  const run = useStore((s) => s.run);
+  const refresh = useStore((s) => s.refresh);
+  const busy = useStore((s) => s.running);
+  const [rechecking, setRechecking] = useState(false);
+  // An update that breaks saves waits for the player to say they understand.
+  const [newGameAccepted, setNewGameAccepted] = useState(false);
   const running = state === "running";
   const list = useModlistStatus(running, status.modlistInstalledVersion);
   const account = status.settings.nexus;
   const blocked = account === null ? "connect" : account.isPremium ? null : "premium";
   const needsAccount = blocked !== null && state !== "running" && state !== "done";
+  const vc = status.vcRuntime;
+  const needsRuntime = !vc.ok && !running;
+  const update = status.modlistUpdate;
+  const offerUpdate = update !== null && state === "done";
+  const updateBlocked = update !== null && !update.savesSafe && !newGameAccepted;
+  const recheck = async () => {
+    setRechecking(true);
+    try {
+      await refresh();
+    } finally {
+      setRechecking(false);
+    }
+  };
   const skseRunning = useStore((s) => s.liveStatus.skse === "running");
   // SKSE goes first; then mods install in list order, so the first one not installed yet is the one being worked on.
   const activeId = skseRunning ? "skse" : running ? list?.mods.find((m) => m.state !== "installed")?.id : undefined;
@@ -82,8 +118,8 @@ export function ModlistStage() {
   return (
     <StageShell
       id="modlist"
-      runLabel={t("modlist.run")}
-      canRun={status.mo2Installed && blocked === null}
+      runLabel={update ? t("modlist.updateTo", { version: update.version }) : t("modlist.run")}
+      canRun={status.mo2Installed && blocked === null && vc.ok}
       lead={t("modlist.lead")}
       actions={needsAccount ? (
         blocked === "connect" ? (
@@ -95,6 +131,31 @@ export function ModlistStage() {
             {t("modlist.getPremium")}
           </Button>
         )
+      ) : needsRuntime ? (
+        <>
+          <Button variant="primary" size="lg" trailingIcon={ExternalLink} onClick={() => void backend?.openLink(vc.downloadUrl)}>
+            {t("modlist.vcDownload")}
+          </Button>
+          <Button variant="secondary" size="lg" icon={RefreshCw} loading={rechecking} onClick={() => void recheck()}>
+            {t(rechecking ? "modlist.vcRechecking" : "modlist.vcRecheck")}
+          </Button>
+        </>
+      ) : offerUpdate ? (
+        <>
+          <Button
+            variant="primary"
+            size="lg"
+            icon={Download}
+            disabled={busy || updateBlocked}
+            aria-describedby={updateBlocked ? CONFIRM_ID : undefined}
+            onClick={() => void run(["skse", "modlist"])}
+          >
+            {t("modlist.updateTo", { version: update.version })}
+          </Button>
+          <Button variant="secondary" size="lg" trailingIcon={ArrowRight} disabled={busy} onClick={() => goToStage("ready", false)}>
+            {t("modlist.updateLater")}
+          </Button>
+        </>
       ) : undefined}
     >
       <AnimatePresence initial={false}>
@@ -113,7 +174,34 @@ export function ModlistStage() {
             </StageBlock>
           </motion.div>
         )}
+        {needsRuntime && (
+          <motion.div key="runtime" variants={blockedCard} initial="enter" animate="center" exit="exit" className="overflow-hidden">
+            <StageBlock glow="gold" className="flex items-center gap-4 p-5">
+              <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-gold-400/12 text-gold-200">
+                <Package className="size-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[14px] font-medium text-snow-50">{t(vc.version ? "modlist.vcOld" : "modlist.vcMissing")}</span>
+                  {vc.version && <Badge tone="amber">{t("modlist.vcFound", { version: vc.version })}</Badge>}
+                </div>
+                <p className="mt-0.5 text-[12.5px] leading-relaxed text-snow-400">{t("modlist.vcWhy", { min: vc.minimum })}</p>
+              </div>
+            </StageBlock>
+          </motion.div>
+        )}
       </AnimatePresence>
+
+      {update && (
+        <UpdateCard
+          update={update}
+          accepted={newGameAccepted}
+          onAccept={setNewGameAccepted}
+          confirmable={offerUpdate}
+          onNotes={() => void backend?.openLink(update.notesUrl)}
+          onSaves={() => void backend?.openFolder("saves").catch(() => undefined)}
+        />
+      )}
 
       <StageBlock className="p-4">
         {list ? (
@@ -127,7 +215,7 @@ export function ModlistStage() {
                   {t("modlist.upToDate")}
                 </Badge>
               ) : (
-                list.installedVersion && (
+                list.installedVersion && !update && (
                   <Badge tone="amber" icon={RefreshCw}>
                     {t("modlist.updateFrom", { version: list.installedVersion })}
                   </Badge>
@@ -191,6 +279,83 @@ export function ModlistStage() {
         </StageBlock>
       )}
     </StageShell>
+  );
+}
+
+/** The new-game confirmation, which the disabled Update button points to. */
+const CONFIRM_ID = "list-update-confirm";
+
+/** "24 new mods · 1 removed": the counts that aren't zero. */
+export function updateSummary(t: Translate, update: ListUpdate): string {
+  const parts = (
+    [
+      [update.added, "modlist.updateAdded"],
+      [update.changed, "modlist.updateChanged"],
+      [update.removed, "modlist.updateRemoved"],
+    ] as const
+  )
+    .filter(([n]) => n > 0)
+    .map(([n, key]) => t(n === 1 ? `${key}One` : `${key}Many`, { n }));
+  return parts.length > 0 ? parts.join(" · ") : t("modlist.updateNoMods");
+}
+
+/**
+ * What the update to a newer list does: counts, download size, and whether saves keep working. An update that
+ * needs a new game is amber, not red (nothing failed), and asks the player to confirm before it can start.
+ */
+function UpdateCard({
+  update,
+  accepted,
+  onAccept,
+  confirmable,
+  onNotes,
+  onSaves,
+}: {
+  update: ListUpdate;
+  accepted: boolean;
+  onAccept: (value: boolean) => void;
+  /** The update can start now (not while it runs). */
+  confirmable: boolean;
+  onNotes: () => void;
+  onSaves: () => void;
+}) {
+  const t = useT();
+  const safe = update.savesSafe;
+  return (
+    <StageBlock glow={safe ? "frost" : "gold"} className="p-5">
+      <div className="flex items-start gap-4">
+        <div className={clsx("grid size-11 shrink-0 place-items-center rounded-xl", safe ? "bg-frost-400/10 text-frost-200" : "bg-amber-400/10 text-amber-200")}>
+          {safe ? <Sparkles className="size-5" /> : <TriangleAlert className="size-5" />}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[14px] font-medium text-snow-50">{t("modlist.updateTitle", { version: update.version })}</span>
+            <Badge tone="muted">v{update.from} → v{update.version}</Badge>
+          </div>
+          <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-snow-400">
+            <span>{updateSummary(t, update)}</span>
+            {update.downloadSize > 0 && <span className="text-frost-200">{t("modlist.toDownload", { size: formatBytes(update.downloadSize) })}</span>}
+          </div>
+          <p className={clsx("mt-2 text-[12.5px] leading-relaxed", safe ? "text-moss-300" : "text-amber-200")}>
+            {safe ? t("modlist.updateSavesSafe") : t("modlist.updateNewGame")}
+          </p>
+        </div>
+        <Button variant="ghost" size="sm" trailingIcon={ExternalLink} onClick={onNotes} className="shrink-0">
+          {t("modlist.updateNotes")}
+        </Button>
+      </div>
+      {!safe && confirmable && (
+        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-white/[0.06] pt-4 pl-15">
+          <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
+            <Switch checked={accepted} onChange={onAccept} label={t("modlist.updateConfirm", { from: update.from })} />
+            <span id={CONFIRM_ID} className="text-[13px] text-snow-100">{t("modlist.updateConfirm", { from: update.from })}</span>
+          </label>
+          <Button variant="ghost" size="sm" icon={FolderOpen} onClick={onSaves}>
+            {t("modlist.updateOpenSaves")}
+          </Button>
+        </div>
+      )}
+    </StageBlock>
   );
 }
 

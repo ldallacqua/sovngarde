@@ -238,11 +238,19 @@ export interface StatusReport {
   rootBuilderInstalled: boolean;
   rootBuilderVersion: string | null;
   profileReady: boolean;
-  /** Version of the curated list compiled into the app. */
+  /** Version of the curated list the app offers: compiled in, or newer from GitHub (listfeed). */
   modlistVersion: string | null;
   /** List version recorded as installed. */
   modlistInstalledVersion: string | null;
   modlistUpToDate: boolean;
+  /** A list is installed and whole, maybe older than the one offered. */
+  modlistInstalled: boolean;
+  /** The offered list is newer than the installed one. */
+  modlistUpdate: ListUpdate | null;
+  /** A published list needs a newer Sovngarde. */
+  modlistNeedsApp: { version: string; minAppVersion: string } | null;
+  /** The Visual C++ runtime the list's SKSE plugins need (vcruntime::VcRuntime). */
+  vcRuntime: VcRuntime;
   stockManifestFiles: number | null;
   quarantined: string[];
   appliedTweaks: string[];
@@ -255,6 +263,26 @@ export interface StatusReport {
   candidate: Candidate | null;
   nexusKeyStored: boolean;
   ready: boolean;
+}
+
+/** listfeed::ListUpdate: what updating to the offered list does. */
+export interface ListUpdate {
+  version: string;
+  from: string;
+  /** Saves made on `from` keep working. */
+  savesSafe: boolean;
+  added: number;
+  changed: number;
+  removed: number;
+  downloadSize: number;
+  notesUrl: string;
+}
+
+export interface VcRuntime {
+  version: string | null;
+  minimum: string;
+  ok: boolean;
+  downloadUrl: string;
 }
 
 /** One mod of the curated list (crates/core/src/modlist.rs). */
@@ -499,7 +527,7 @@ export interface BridgeInfo {
   contextFile: string;
 }
 
-export type FolderId = "workspace" | "stock" | "mo2" | "profile" | "downloads" | "quarantine" | "backups" | "source" | "overwrite" | "skseLogs";
+export type FolderId = "workspace" | "stock" | "mo2" | "profile" | "downloads" | "quarantine" | "backups" | "source" | "overwrite" | "skseLogs" | "saves";
 export type SteamAction =
   | "install"
   | "run"

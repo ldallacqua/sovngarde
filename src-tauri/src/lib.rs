@@ -26,7 +26,7 @@ use sovngarde_core::steam_console::{self, ConsoleStatus};
 use sovngarde_core::tweaks::{self, TweakState};
 use sovngarde_core::update::{self, UpdateStatus};
 use sovngarde_core::workspace::Layout;
-use sovngarde_core::{builds, constants, context, gametest, graphics, launch, manifest, steam};
+use sovngarde_core::{builds, constants, context, gametest, graphics, launch, listfeed, manifest, steam, vcruntime};
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 use tauri_plugin_opener::OpenerExt;
 
@@ -36,6 +36,7 @@ const CLOSE_REQUESTED_CHANNEL: &str = "sovngarde://close-requested";
 const GAME_TEST_CHANNEL: &str = "sovngarde://game-test";
 const WORLD_TEST_CHANNEL: &str = "sovngarde://world-test";
 const UPDATE_CHANNEL: &str = "sovngarde://update";
+const LIST_UPDATE_CHANNEL: &str = "sovngarde://list-update";
 
 /// How long MO2 gets to close by itself before it is ended.
 const MO2_CLOSE_TIMEOUT: Duration = Duration::from_secs(15);
@@ -44,6 +45,8 @@ const GAME_EXIT_POLL: Duration = Duration::from_secs(2);
 /// The first update check waits for the window to settle; later ones come this often.
 const UPDATE_FIRST_CHECK: Duration = Duration::from_secs(4);
 const UPDATE_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
+/// The first list check comes a little after the app's, so the two don't start together.
+const LIST_FIRST_CHECK: Duration = Duration::from_secs(8);
 
 type CommandResult<T> = Result<T, String>;
 
@@ -454,6 +457,26 @@ fn start_update_checks(app: AppHandle) {
     });
 }
 
+/// Look for a newer list at start and every few hours, in every build with a signing key (`tauri dev` too).
+/// A new one goes to the webview on `sovngarde://list-update`; the player installs it from the Mod list stage.
+fn start_list_checks(app: AppHandle) {
+    if update::public_key().is_none() {
+        return;
+    }
+    std::thread::spawn(move || {
+        std::thread::sleep(LIST_FIRST_CHECK);
+        loop {
+            // Offline, or no list published yet: try again next time.
+            if let Ok(check) = listfeed::fetch()
+                && check.changed
+            {
+                let _ = app.emit(LIST_UPDATE_CHANNEL, &check);
+            }
+            std::thread::sleep(UPDATE_INTERVAL);
+        }
+    });
+}
+
 #[tauri::command]
 fn update_status(updates: State<'_, Updates>) -> UpdateStatus {
     updates.status.lock().map(|s| s.clone()).unwrap_or_else(|_| UpdateStatus::initial())
@@ -531,6 +554,8 @@ fn open_folder(app: AppHandle, which: String) -> CommandResult<()> {
         "quarantine" => layout.quarantine(),
         "backups" => layout.backups(),
         "overwrite" => layout.mo2().join("overwrite"),
+        // The profile keeps its own saves (MO2's local saves).
+        "saves" => layout.profile().join("saves"),
         "skseLogs" => gametest::skse_log_dir().ok_or("The Documents folder was not found.")?,
         "source" => pipeline::detect_source(&settings::load()).map_err(|e| e.to_string())?.path,
         other => return Err(format!("Unknown folder '{other}'")),
@@ -587,18 +612,19 @@ fn open_display_settings(app: AppHandle) -> CommandResult<()> {
 /// The curated list compiled into the app and what is installed of it.
 #[tauri::command]
 async fn modlist_status() -> CommandResult<ModlistStatus> {
-    blocking(|| Ok(modlist::status(&layout(), &manifest::bundled()?))).await
+    blocking(|| Ok(modlist::status(&layout(), &listfeed::current()?))).await
 }
 
 /// Open a documentation / account page in the browser (allow-listed hosts only).
 #[tauri::command]
 fn open_link(app: AppHandle, url: String) -> CommandResult<()> {
-    const ALLOWED: [&str; 5] = [
+    const ALLOWED: [&str; 6] = [
         "https://www.nexusmods.com/",
         "https://next.nexusmods.com/",
         "https://github.com/",
         "https://store.steampowered.com/",
         "https://help.steampowered.com/",
+        vcruntime::DOWNLOAD_URL,
     ];
     if !ALLOWED.iter().any(|prefix| url.starts_with(prefix)) {
         return Err("This link is not on Sovngarde's allow-list.".into());
@@ -660,6 +686,7 @@ pub fn run() {
         .manage(Updates::new())
         .setup(|app| {
             start_update_checks(app.handle().clone());
+            start_list_checks(app.handle().clone());
             Ok(())
         })
         .on_window_event(|window, event| {

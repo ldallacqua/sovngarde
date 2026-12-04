@@ -18,7 +18,7 @@ use crate::download::human_bytes;
 use crate::events::{Reporter, StepContext, StepId, StepStatus};
 use crate::game::{self, Edition, GameInstall, GameStore};
 use crate::graphics;
-use crate::manifest;
+use crate::listfeed;
 use crate::mo2;
 use crate::modlist;
 use crate::nexus;
@@ -29,6 +29,8 @@ use crate::snapshot;
 use crate::steam;
 use crate::steam_console;
 use crate::tweaks;
+use crate::update;
+use crate::vcruntime;
 use crate::workspace::{Layout, WorkspaceState, is_within};
 use crate::{Error, Result};
 
@@ -419,8 +421,18 @@ fn step_modlist(settings: &Settings, layout: &Layout, ctx: &StepContext) -> Resu
     if !skse::is_installed(layout) {
         return Err(Error::Precondition("Install SKSE64 first: the list's SKSE plugins need it.".into()));
     }
-    let manifest = manifest::bundled()?;
+    let manifest = listfeed::current()?;
     let status = modlist::status(layout, &manifest);
+    if let Some(installed) = status.installed_version.as_deref().filter(|v| !v.is_empty())
+        && update::compare_versions(installed, &manifest.version).is_gt()
+    {
+        // An older app (or a lost download) offers an older list: never go back by itself.
+        return skipped(format!(
+            "{} {installed} is installed, newer than the {} this copy of Sovngarde offers. Nothing changed.",
+            manifest.name, manifest.version
+        ));
+    }
+    vcruntime::require()?;
     if status.up_to_date {
         // The load order is still rewritten, so a fix to it reaches workspaces already on this list version
         // (2026-12-02: the Anniversary plugins that 1.5.97's Skyrim.ccc doesn't list were left off).
@@ -500,7 +512,8 @@ fn step_finalize(settings: &Settings, layout: &Layout, ctx: &StepContext) -> Res
         ("SKSE64 installed", skse::is_installed(layout)),
         ("Mod Organizer 2 installed", mo2::is_installed(layout) && layout.mo2_ini().is_file()),
         ("Root Builder installed", rootbuilder::is_installed(layout)),
-        ("Mod list installed", manifest::bundled().is_ok_and(|m| modlist::status(layout, &m).up_to_date)),
+        ("Mod list installed", modlist::is_installed(layout)),
+        ("Visual C++ runtime", vcruntime::check().ok),
         ("Profile INIs present", mo2::PROFILE_INIS.iter().all(|f| layout.profile().join(f).is_file())),
     ];
     let failing: Vec<&str> = checks.iter().filter(|(_, ok)| !ok).map(|(name, _)| *name).collect();

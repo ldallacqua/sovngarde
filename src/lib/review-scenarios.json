@@ -306,6 +306,26 @@
     "goal": "Recover from a failed mod download."
   },
   {
+    "id": "modlist-vcruntime",
+    "stage": "modlist",
+    "goal": "Install the missing Visual C++ runtime, then check again."
+  },
+  {
+    "id": "modlist-vcruntime-old",
+    "stage": "modlist",
+    "goal": "Update an old Visual C++ runtime, then check again."
+  },
+  {
+    "id": "modlist-update",
+    "stage": "modlist",
+    "goal": "Review what a list update changes and start it, or leave it for later."
+  },
+  {
+    "id": "modlist-update-new-game",
+    "stage": "modlist",
+    "goal": "Understand that the update needs a new game before starting it."
+  },
+  {
     "id": "ready-waiting",
     "stage": "ready",
     "goal": "See which prerequisites still need attention."
@@ -329,6 +349,21 @@
     "id": "all-done",
     "stage": "ready",
     "goal": "Launch Skyrim with the configured mod list."
+  },
+  {
+    "id": "ready-list-update",
+    "stage": "ready",
+    "goal": "Notice a new list version and open the update."
+  },
+  {
+    "id": "ready-list-update-new-game",
+    "stage": "ready",
+    "goal": "Notice a list update that needs a new game."
+  },
+  {
+    "id": "ready-list-needs-app",
+    "stage": "ready",
+    "goal": "Understand that a newer list waits for a Sovngarde update."
   },
   {
     "id": "new-install-all-done",

@@ -12,6 +12,8 @@ themselves from the same place. This page is for whoever publishes a release.
 | Updater | `crates/core/src/update.rs` | The installed app reads `latest.json`, downloads a newer setup to `%TEMP%\Sovngarde-Update`, checks its signature and runs it with `--update`. |
 | Workflow | `.github/workflows/release.yml` | A `v*` tag builds, packs, signs and publishes the release. |
 | Script | `scripts/release.mjs` | Keeps the version in step, writes `latest.json` and the release notes. |
+| List feed | `crates/core/src/listfeed.rs` | The app downloads the latest published list and its signature, checks them and offers the list as an update. |
+| List workflow | `.github/workflows/modlist.yml` | A `list-v*` tag signs `modlist/manifest.json` and publishes it (`scripts/list-release.mjs`). |
 
 A release has two files:
 
@@ -69,6 +71,39 @@ SmartScreen warns on first run ("Windows protected your PC" → More info → Ru
 
 Running the workflow by hand (**Actions → Release → Run workflow**) builds the same files and uploads them as a
 workflow artifact, without a release. Without the secrets the files are not signed.
+
+## Publish a list version
+
+The list ships without an app release. The app compiles in the list it was built with, and also reads the latest
+published one (`crates/core/src/listfeed.rs`): at start and every 6 hours it downloads
+`https://github.com/ldallacqua/sovngarde/releases/download/modlist/manifest.json` and its `.sig`, checks the
+signature with the same key as app updates, and keeps them in `%APPDATA%\Sovngarde\list\`. A list that verifies,
+is for the same game and is newer than the compiled-in one is offered as an update: a card on the Ready screen,
+and "Update to vX" in the Mod list stage. Nothing changes in the game until the player starts it. A list whose
+`minAppVersion` is newer than the app waits for the app update, and the Ready screen says so.
+
+1. The list version is reviewed and committed as in [curation/MANIFEST.md](curation/MANIFEST.md): `modlist.toml`,
+   `manifest.json` (built with `--hash`, so every mod has a BLAKE3) and its `CHANGELOG.md` section.
+2. If it needs a newer app (`min_app_version`), publish that app release first.
+3. **The owner says yes**, then tag and push:
+
+   ```powershell
+   git tag -a list-v0.3.0 -m "Sovngarde list 0.3.0"
+   ```
+
+   ```powershell
+   git push origin list-v0.3.0
+   ```
+
+4. The **List release** workflow checks that the tag matches `modlist.toml` and `manifest.json`, runs the manifest
+   tests, signs the manifest (`tauri signer sign --app-version <list version>`) and publishes it twice:
+   - `list-v0.3.0`: a pre-release with the changelog's section as notes. The app's update card links to it.
+   - `modlist`: the feed. Its two files are replaced (`--clobber`). The workflow creates it the first time.
+
+   Both are pre-releases and never "latest", so `releases/latest/download/latest.json` stays the app's.
+
+To try a list on one PC before publishing, point `SOVNGARDE_LIST_URL` at a local `manifest.json` with a
+`manifest.json.sig` next to it, then run `sovngarde modlist fetch`. It must be signed with the release key.
 
 ## Build a setup locally
 

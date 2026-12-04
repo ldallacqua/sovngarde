@@ -84,6 +84,8 @@ export interface Backend {
   /** Restart into the downloaded update. Returns what has to finish first, or null when the app is closing. */
   updateApply(language: string): Promise<UpdateBlocker | null>;
   onUpdate(handler: (status: UpdateStatus) => void): Promise<() => void>;
+  /** A newer list was published and downloaded (checked at start and every 6 h). */
+  onListUpdate(handler: () => void): Promise<() => void>;
   onEvent(handler: (event: PipelineEvent) => void): Promise<() => void>;
   onRunFinished(handler: (event: RunFinished) => void): Promise<() => void>;
   /** The window was closed while the game runs through MO2: ask before closing MO2. */
@@ -151,6 +153,7 @@ async function createTauriBackend(): Promise<Backend> {
     updateCheck: () => invoke("update_check"),
     updateApply: (language) => invoke("update_apply", { language }),
     onUpdate: (handler) => listen<UpdateStatus>("sovngarde://update", (e) => handler(e.payload)),
+    onListUpdate: (handler) => listen("sovngarde://list-update", () => handler()),
     onEvent: (handler) => listen<PipelineEvent>("sovngarde://event", (e) => handler(e.payload)),
     onRunFinished: (handler) => listen<RunFinished>("sovngarde://run-finished", (e) => handler(e.payload)),
     onCloseRequested: (handler) => listen("sovngarde://close-requested", () => handler()),

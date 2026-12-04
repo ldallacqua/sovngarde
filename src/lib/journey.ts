@@ -127,8 +127,9 @@ export function isStageComplete(id: StageId, status: StatusReport, ack: Set<Stag
       return status.mo2Configured && status.rootBuilderInstalled && finished("mod-organizer");
     case "nexus":
       return status.settings.nexus !== null;
+    // An older list that is whole counts: a newer one is an update the player starts when they choose.
     case "modlist":
-      return status.skseInstalled && status.modlistUpToDate;
+      return status.skseInstalled && status.vcRuntime.ok && (status.modlistUpToDate || status.modlistInstalled);
     case "options":
       return status.profileReady && finished("ini");
     case "ready":

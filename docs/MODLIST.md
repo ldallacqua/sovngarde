@@ -170,9 +170,10 @@ into one canonical form and signs the result (`manifest.json.minisig`). Our `fil
 (`files.zip`), and the manifest lists each file's hash.
 
 **Built so far:** `modlist build` (and `--check`, which fails when `manifest.json` is stale), `--hash` (below)
-and the schema version check. The manifest is compiled into the app for now (`manifest::bundled()`), so it is as trusted as the
-binary; signing and fetching it from GitHub come together. `blake3` is optional: when it is missing, the
-installer checks the size and records the hash it computed in the lockfile.
+and the schema version check. The app compiles in the list it was built with (`manifest::bundled()`), and since
+2026-12-04 it also reads newer published lists, signed with the release key (see "List updates"). `blake3` is
+optional: when it is missing, the installer checks the size and records the hash it computed in the lockfile. A
+published list has one for every mod.
 
 **Why this split:**
 
@@ -245,6 +246,23 @@ Install state is recorded locally in `<workspace>/.sovngarde/modlist.lock.json`,
 the lockfile and the new manifest: added, removed and changed mods. The `modlist` step already works this way:
 it removes mods that left the list, keeps unchanged ones and reinstalls changed ones.
 
+### List updates (built 2026-12-04)
+
+The list ships without an app release, as Nolvus does (`crates/core/src/listfeed.rs`):
+
+- A `list-v*` tag signs `modlist/manifest.json` with the release key and publishes it on the `modlist` release
+  ("Publish a list version" in [RELEASING.md](RELEASING.md)).
+- The app downloads it at start and every 6 hours, checks the signature and the version it names, and keeps it in
+  `%APPDATA%\Sovngarde\list\`. The CLI does the same with `sovngarde modlist fetch`.
+- **The list the app offers** (`listfeed::current`) is the newest of the compiled-in list and a verified download
+  for the same game. A download whose `minAppVersion` or `schema` is newer than the app is only read for its
+  version: the Ready screen says a Sovngarde update comes first.
+- **An installed list that is older is not broken.** The lockfile says which version is installed and whether an
+  install was interrupted (`updatingTo`). A whole, older list still plays. The Ready screen shows the update: what
+  it adds, updates and removes, the download size, a link to the version's notes, and whether saves keep working
+  (`savesFrom`). The Mod list stage runs it ("Update to vX"). An interrupted update blocks Play until it finishes.
+- The `modlist` step never installs a list older than the installed one.
+
 ## Load order (decided 2026-11-29)
 
 **The list pins its load order; Sovngarde writes it exactly and never runs LOOT on the user's PC.**
@@ -311,8 +329,9 @@ stops with a message that says so. The list's history is in `modlist/CHANGELOG.m
    `plugins.txt` / `loadorder.txt`~~ — done 2026-11-29. ~~FOMOD with the recorded choices, RAR~~ — done
    2026-12-04 (Engine Fixes, powerofthree's Tweaks and Particle Patch install byte for byte as the lab's hand
    installs). Still to do: a real end-to-end test on a game.
-7. **Updates:** ~~lockfile versus manifest → diff~~ — done in the `modlist` step. Still to do: fetch the manifest
-   from GitHub and show an **Update** button in the journey.
+7. **Updates:** ~~lockfile versus manifest → diff~~ — done in the `modlist` step. ~~Fetch the manifest from GitHub
+   and show an **Update** button in the journey~~ — done 2026-12-04 (see "List updates"). Still to do: the first
+   published list (`list-v0.3.0`, after the owner's yes).
 8. **Packaging:** ~~our own setup (`crates/setup`, in the app's style, no admin rights), self-update against
    GitHub Releases (`latest.json`, minisign signature bound to the version) and a release workflow~~ — done
    2026-12-04, see [RELEASING.md](RELEASING.md). Still to do: the release signing key and the first published

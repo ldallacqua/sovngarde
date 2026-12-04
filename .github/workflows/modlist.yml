@@ -1,0 +1,78 @@
+name: List release
+
+# A tag like list-v0.3.0 publishes that list version without an app release: it checks modlist/manifest.json
+# against the TOML files, signs it with the release key and uploads it with its signature twice: to its own
+# release (list-v0.3.0, with the changelog's section as notes) and to the `modlist` release, which installed
+# copies read. Neither release becomes the repository's "latest", which stays the app's. See
+# "Publish a list version" in docs/RELEASING.md.
+
+on:
+  push:
+    tags: ["list-v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: list-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Check, sign and publish the list
+    runs-on: windows-latest
+    env:
+      CARGO_TARGET_DIR: C:\t
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Check the version
+        id: version
+        shell: pwsh
+        run: |
+          $version = node scripts/list-release.mjs check "${{ github.ref_name }}"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      # The manifest matches the TOML files and passes the app's own checks.
+      - name: Check the manifest
+        run: cargo test -p sovngarde-core --lib manifest::
+
+      - name: Sign
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if (-not $env:TAURI_SIGNING_PRIVATE_KEY) { Write-Error "The TAURI_SIGNING_PRIVATE_KEY secret is missing: a list must be signed."; exit 1 }
+          New-Item -ItemType Directory -Force release | Out-Null
+          Copy-Item modlist/manifest.json release/manifest.json
+          pnpm tauri signer sign --app-version ${{ steps.version.outputs.version }} release/manifest.json
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          node scripts/list-release.mjs notes ${{ steps.version.outputs.version }} release/notes.md
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          gh release create "${{ github.ref_name }}" release/manifest.json release/manifest.json.sig --title "Sovngarde list $version" --notes-file release/notes.md --prerelease --latest=false --verify-tag
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          # The feed installed copies read. Its tag only anchors the release; the files are what count.
+          gh release view modlist *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create modlist --target "${{ github.sha }}" --title "Sovngarde list (latest)" --notes "The latest published list. Sovngarde downloads manifest.json and checks manifest.json.sig against its release key. Each version has its own list-v* release with its notes." --prerelease --latest=false
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+          gh release upload modlist release/manifest.json release/manifest.json.sig --clobber
+          if ($LASTEXITCODE -ne 0) { exit 1 }

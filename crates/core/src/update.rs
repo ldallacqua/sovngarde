@@ -227,19 +227,33 @@ pub fn verify(bytes: &[u8], release: &Release, public_key: &str) -> Result<()> {
             release.size
         )));
     }
-    let key = minisign_verify::PublicKey::decode(&base64_text(public_key, "update key")?)
-        .map_err(|e| Error::Other(format!("The update key is not valid: {e}")))?;
-    let signature = minisign_verify::Signature::decode(&base64_text(&release.signature, "update signature")?)
-        .map_err(|e| Error::Other(format!("The update's signature is not valid: {e}")))?;
+    verify_signed(bytes, &release.signature, public_key, &release.version, "update", "latest.json")
+        .map_err(|e| Error::Other(format!("{e} It was not installed.")))
+}
+
+/// Check `bytes` against `signature` (base64 of a minisign signature file, as `tauri signer sign` writes it),
+/// and that the signature names `version`. `what` names the file in messages; `claimed_by` names where
+/// `version` came from.
+pub fn verify_signed(
+    bytes: &[u8],
+    signature: &str,
+    public_key: &str,
+    version: &str,
+    what: &str,
+    claimed_by: &str,
+) -> Result<()> {
+    let key = minisign_verify::PublicKey::decode(&base64_text(public_key, "signing key")?)
+        .map_err(|e| Error::Other(format!("The signing key is not valid: {e}")))?;
+    let signature = minisign_verify::Signature::decode(&base64_text(signature, &format!("{what} signature"))?)
+        .map_err(|e| Error::Other(format!("The {what}'s signature is not valid: {e}")))?;
     key.verify(bytes, &signature, false)
-        .map_err(|e| Error::Other(format!("The update's signature doesn't match ({e}). It was not installed.")))?;
+        .map_err(|e| Error::Other(format!("The {what}'s signature doesn't match ({e}).")))?;
     match signed_version(signature.trusted_comment()) {
-        Some(signed) if signed == release.version => Ok(()),
-        Some(signed) => Err(Error::Other(format!(
-            "The update was signed as {signed}, but latest.json calls it {}. It was not installed.",
-            release.version
-        ))),
-        None => Err(Error::Other("The update's signature names no version. It was not installed.".into())),
+        Some(signed) if signed == version => Ok(()),
+        Some(signed) => {
+            Err(Error::Other(format!("The {what} was signed as {signed}, but {claimed_by} calls it {version}.")))
+        }
+        None => Err(Error::Other(format!("The {what}'s signature names no version."))),
     }
 }
 

@@ -147,7 +147,10 @@ Needs the `mod-organizer` step to have installed Root Builder. The app runs this
 
 ## modlist
 
-Installs the curated list compiled into the app (`modlist/manifest.json`, format in [MODLIST.md](MODLIST.md)).
+Installs the curated list the app offers (`listfeed::current`): the one compiled into the app
+(`modlist/manifest.json`, format in [MODLIST.md](MODLIST.md)), or a newer one published on GitHub. It needs the
+Visual C++ runtime the list's SKSE plugins link to (`vcruntime`, 14.40 or newer), and stops with a link to
+Microsoft's installer without it. It never installs an older list than the one installed.
 Needs SKSE and a connected Nexus Mods **Premium** account: Nexus only gives apps download links for Premium.
 
 1. Mods that left the list are removed (folder + `modlist.txt` line).

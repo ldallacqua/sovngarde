@@ -109,7 +109,7 @@ pub fn overview(layout: &Layout) -> Builds {
     let (shown_sections, shown_section_of) = sections(&shown_mods);
     let (list_sections, list_section_of) = sections(&list_mods);
     let lab_sections = if candidate { sections(&lab_mods).0 } else { vec![] };
-    let blurbs: Vec<manifest::Section> = manifest::bundled().map(|m| m.sections).unwrap_or_default();
+    let blurbs: Vec<manifest::Section> = crate::listfeed::current().map(|m| m.sections).unwrap_or_default();
     let has = |names: &[String], name: &str| names.iter().any(|n| n.eq_ignore_ascii_case(name));
     let mut section_names = shown_sections.clone();
     for name in &list_sections {

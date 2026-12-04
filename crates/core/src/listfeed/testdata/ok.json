@@ -1,0 +1,1 @@
+{"schema":1,"name":"Test List","version":"9.9.0","channel":"beta","game":{"id":"skyrimse","version":"1.5.97","edition":"anniversary"},"minAppVersion":"0.1.0","savesFrom":"9.0.0","mods":[{"id":"a","name":"Mod A","why":"Test.","source":{"nexus":{"modId":1,"fileId":2}},"install":{"kind":"plain"},"version":"1.0","size":10}],"plugins":[]}

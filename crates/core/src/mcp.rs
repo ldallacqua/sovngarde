@@ -491,11 +491,11 @@ fn run_tool(workspace: &Option<PathBuf>, name: &str, args: &Value) -> Result<Val
                 None => curate::SearchSort::Endorsements,
             };
             let count = args.get("count").and_then(Value::as_u64).unwrap_or(10).min(50) as u32;
-            let list = manifest::bundled().ok();
+            let list = crate::listfeed::current().ok();
             serde_json::to_value(curate::search(&curate::Nexus, str_arg(args, "query")?, sort, count, list.as_ref())?)?
         }
         "curate_info" => {
-            let list = manifest::bundled().ok();
+            let list = crate::listfeed::current().ok();
             serde_json::to_value(curate::info(
                 &curate::Nexus,
                 id_arg(args, "mod", curate::parse_mod_ref)?,

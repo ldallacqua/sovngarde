@@ -58,6 +58,7 @@ pub mod hardware;
 pub mod ini;
 pub mod lab;
 pub mod launch;
+pub mod listfeed;
 pub mod manifest;
 pub mod mcp;
 pub mod mo2;
@@ -74,6 +75,7 @@ pub mod steam;
 pub mod steam_console;
 pub mod tweaks;
 pub mod update;
+pub mod vcruntime;
 pub mod workspace;
 
 pub use error::{Error, Result};

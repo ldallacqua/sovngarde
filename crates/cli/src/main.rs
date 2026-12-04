@@ -17,7 +17,7 @@ use sovngarde_core::pipeline::{self, RunOptions};
 use sovngarde_core::settings::{self, Settings};
 use sovngarde_core::workspace::Layout;
 use sovngarde_core::{
-    context, curate, gametest, graphics, hardware, lab, launch, mo2, modlist, nexus, snapshot, status, tweaks,
+    context, curate, gametest, graphics, hardware, lab, launch, listfeed, mo2, modlist, nexus, snapshot, status, tweaks,
 };
 
 #[derive(Parser)]
@@ -140,8 +140,13 @@ enum TweaksAction {
 
 #[derive(Subcommand)]
 enum ModlistAction {
-    /// The list this app installs and what is installed of it.
+    /// The list this app offers (compiled in, or newer from GitHub) and what is installed of it.
     Show {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Download the latest published list from GitHub; it is kept when its signature checks out.
+    Fetch {
         #[arg(long)]
         json: bool,
     },
@@ -634,7 +639,7 @@ fn print_get_plan(plan: &curate::GetPlan) {
 
 fn run_curate(action: CurateAction, layout: &Layout) -> Result<()> {
     let nexus = curate::Nexus;
-    let list = manifest::bundled().ok();
+    let list = listfeed::current().ok();
     match action {
         CurateAction::Search { words, sort, count, json } => {
             let sort = curate::SearchSort::parse(&sort).context("unknown sort")?;
@@ -921,6 +926,17 @@ fn main() -> Result<()> {
                 println!("MO2         : {}", report.mo2_version.as_deref().unwrap_or("not installed"));
                 println!("SKSE64      : {}", if report.skse_installed { report.skse_version } else { "not installed" });
                 println!("Root Builder: {}", report.root_builder_version.as_deref().unwrap_or("not installed"));
+                let update = report.modlist_update.as_ref().map(|u| format!(" (v{} available)", u.version));
+                println!(
+                    "Mod list    : {}{}",
+                    report.modlist_installed_version.as_deref().unwrap_or("not installed"),
+                    update.unwrap_or_default()
+                );
+                println!(
+                    "VC++ runtime: {}{}",
+                    report.vc_runtime.version.as_deref().unwrap_or("not installed"),
+                    if report.vc_runtime.ok { "" } else { " (too old or missing: the list needs 14.40+)" }
+                );
                 println!();
                 for step in &report.steps {
                     println!("  {:<28} {:?}", step.title, step.status);
@@ -995,7 +1011,7 @@ fn main() -> Result<()> {
         },
         Command::Modlist { action } => match action {
             ModlistAction::Show { json } => {
-                let list = manifest::bundled()?;
+                let list = listfeed::current()?;
                 let report = modlist::status(&layout, &list);
                 if json {
                     return print_json(&report);
@@ -1013,6 +1029,17 @@ fn main() -> Result<()> {
                 }
                 println!("Load order: {}", report.plugins.join(", "));
                 println!("Up to date: {}", if report.up_to_date { "yes" } else { "no" });
+            }
+            ModlistAction::Fetch { json } => {
+                let check = listfeed::fetch()?;
+                if json {
+                    return print_json(&check);
+                }
+                match &check.needs_app {
+                    Some(app) => println!("List {} is published. It needs Sovngarde {app} or newer.", check.version),
+                    None if check.changed => println!("List {} is published. Saved.", check.version),
+                    None => println!("List {} is published. Already here.", check.version),
+                }
             }
             ModlistAction::Build { dir, check, hash } => {
                 let sources = manifest::load_sources(&dir)?;

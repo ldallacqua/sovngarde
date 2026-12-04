@@ -198,6 +198,7 @@ export const useStore = create<StoreState>((set, get) => ({
       await backend.onEvent((event) => handleEvent(event));
       await backend.onCloseRequested(() => set({ closePrompt: true }));
       await backend.onUpdate((update) => set({ update }));
+      await backend.onListUpdate(() => void get().refresh(true));
       await backend.onGameTestPhase((phase) => set((s) => ({ gameTest: { ...s.gameTest, phase } })));
       await backend.onWorldTestProgress((progress) => set((s) => ({ worldTest: { ...s.worldTest, progress } })));
       await backend.onRunFinished((finished) => {

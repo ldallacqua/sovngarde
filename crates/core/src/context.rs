@@ -60,6 +60,21 @@ pub fn markdown(status: &StatusReport) -> String {
     );
     let _ = writeln!(md, "- SKSE64: {}", if status.skse_installed { status.skse_version } else { "not installed" });
     let _ = writeln!(md, "- Root Builder: {}", status.root_builder_version.as_deref().unwrap_or("not installed"));
+    let _ = writeln!(
+        md,
+        "- Mod list: {}{}",
+        status.modlist_installed_version.as_deref().map_or("not installed".to_string(), |v| format!("v{v} installed")),
+        status
+            .modlist_update
+            .as_ref()
+            .map_or(String::new(), |u| format!(", v{} available (the player starts it)", u.version))
+    );
+    let _ = writeln!(
+        md,
+        "- Visual C++ runtime: {} (the list's SKSE plugins need {} or newer)",
+        status.vc_runtime.version.as_deref().unwrap_or("not installed"),
+        status.vc_runtime.minimum
+    );
     let _ = writeln!(md, "- Machine-readable state: `{}`", status.paths.state_file.display());
     let _ = writeln!(md, "- Profile INIs: `{}`\n", status.paths.profile.display());
 

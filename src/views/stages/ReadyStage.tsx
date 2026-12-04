@@ -1,13 +1,29 @@
 import clsx from "clsx";
-import { AppWindow, BrainCircuit, Check, FastForward, FlaskConical, Play, Rocket, ShieldCheck, X } from "lucide-react";
+import {
+  AppWindow,
+  ArrowRight,
+  BrainCircuit,
+  Check,
+  FastForward,
+  FlaskConical,
+  Info,
+  Play,
+  Rocket,
+  ShieldCheck,
+  Sparkles,
+  TriangleAlert,
+  X,
+} from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { Button, SectionLabel, StageBlock } from "@/components/ui";
+import { formatBytes } from "@/lib/format";
+import { updateSummary } from "./ModlistStage";
 import { useT } from "@/lib/i18n";
 import { currentStage } from "@/lib/journey";
 import { EASE_OUT_EXPO, bouncy } from "@/lib/motion";
 import { useStore } from "@/lib/store";
-import { CANDIDATE_PROFILE, type Candidate } from "@/lib/types";
+import { CANDIDATE_PROFILE, type Candidate, type ListUpdate } from "@/lib/types";
 import { GameSummaryLine } from "../game/GameSummary";
 import { StageShell, useStage } from "./StageShell";
 import { StartupTestLink, StartupTestPanel } from "./StartupTest";
@@ -57,7 +73,8 @@ export function ReadyStage() {
     { key: "skse", ok: status.skseInstalled },
     { key: "ini", ok: status.profileReady },
     { key: "nexus", ok: status.settings.nexus !== null },
-    { key: "modlist", ok: status.modlistUpToDate },
+    // An older list that is whole still plays; the update card below offers the newer one.
+    { key: "modlist", ok: status.vcRuntime.ok && (status.modlistUpToDate || status.modlistInstalled) },
   ];
 
   const play = async (build: Build) => {
@@ -132,6 +149,18 @@ export function ReadyStage() {
         ) : null}
       </AnimatePresence>
 
+      {ready && status.modlistUpdate && (
+        <ListUpdateCard update={status.modlistUpdate} disabled={running} onOpen={() => goToStage("modlist", false)} />
+      )}
+      {ready && !status.modlistUpdate && status.modlistNeedsApp && (
+        <StageBlock className="flex items-center gap-3 px-5 py-4">
+          <Info className="size-4 shrink-0 text-frost-300" />
+          <p className="text-[12.5px] leading-relaxed text-snow-300">
+            {t("ready.listUpdate.needsApp", { version: status.modlistNeedsApp.version, app: status.modlistNeedsApp.minAppVersion })}
+          </p>
+        </StageBlock>
+      )}
+
       {ready && candidate && <StartupTestPanel />}
       {ready && candidate && <WorldTestPanel />}
 
@@ -185,6 +214,31 @@ export function ReadyStage() {
         </div>
       )}
     </StageShell>
+  );
+}
+
+/** A newer list is out: what it changes, whether saves keep working, and the way to the Mod list stage. */
+function ListUpdateCard({ update, disabled, onOpen }: { update: ListUpdate; disabled: boolean; onOpen: () => void }) {
+  const t = useT();
+  const summary = updateSummary(t, update);
+  return (
+    <StageBlock glow={update.savesSafe ? "frost" : "gold"} className="flex flex-wrap items-center gap-4 px-5 py-4">
+      <div className={clsx("grid size-11 shrink-0 place-items-center rounded-xl", update.savesSafe ? "bg-frost-400/10 text-frost-200" : "bg-amber-400/10 text-amber-200")}>
+        {update.savesSafe ? <Sparkles className="size-5" /> : <TriangleAlert className="size-5" />}
+      </div>
+      <div className="min-w-[240px] flex-1">
+        <div className="text-[14px] font-medium text-snow-50">{t("ready.listUpdate.title", { version: update.version })}</div>
+        <p className="mt-0.5 text-[12.5px] leading-relaxed text-snow-400">
+          {t("ready.listUpdate.body", { from: update.from, summary, size: formatBytes(update.downloadSize) })}
+        </p>
+        <p className={clsx("mt-1 text-[12.5px] leading-relaxed", update.savesSafe ? "text-moss-300" : "text-amber-200")}>
+          {update.savesSafe ? t("modlist.updateSavesSafe") : t("modlist.updateNewGame")}
+        </p>
+      </div>
+      <Button variant="secondary" trailingIcon={ArrowRight} disabled={disabled} onClick={onOpen} className="shrink-0">
+        {t("ready.listUpdate.update")}
+      </Button>
+    </StageBlock>
   );
 }
 

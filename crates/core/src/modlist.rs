@@ -67,6 +67,9 @@ pub struct Lockfile {
     pub installed_at: DateTime<Utc>,
     pub mods: Vec<LockedMod>,
     pub plugins: Vec<String>,
+    /// Set while an install or update to this list version runs; an interrupted one leaves it set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updating_to: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -147,6 +150,16 @@ fn save_lock(layout: &Layout, lock: &Lockfile) -> Result<()> {
     std::fs::write(&path, serde_json::to_string_pretty(lock)? + "\n").at(&path)
 }
 
+/// A list is installed and whole: an install finished, none was interrupted since, and every mod folder is there.
+/// It may be an older version than the one the app offers: that's an update, not a broken install.
+pub fn is_installed(layout: &Layout) -> bool {
+    load_lock(layout).is_some_and(|lock| {
+        !lock.version.is_empty()
+            && lock.updating_to.is_none()
+            && lock.mods.iter().all(|m| layout.mo2_mods().join(&m.folder).is_dir())
+    })
+}
+
 fn mod_state(layout: &Layout, lock: Option<&Lockfile>, m: &ManifestMod) -> ModState {
     match lock.and_then(|l| l.mods.iter().find(|x| x.id == m.id)) {
         Some(locked) if layout.mo2_mods().join(&locked.folder).is_dir() => {
@@ -207,7 +220,10 @@ pub fn install(ctx: &StepContext, layout: &Layout, manifest: &Manifest, api_key:
         installed_at: Utc::now(),
         mods: Vec::new(),
         plugins: Vec::new(),
+        updating_to: None,
     });
+    lock.updating_to = Some(manifest.version.clone());
+    save_lock(layout, &lock)?;
 
     // Mods that left the list, or whose folder name changed.
     for old in previous.iter().flat_map(|p| &p.mods) {
@@ -256,6 +272,7 @@ pub fn install(ctx: &StepContext, layout: &Layout, manifest: &Manifest, api_key:
     lock.version = manifest.version.clone();
     lock.plugins = manifest.plugins.clone();
     lock.installed_at = Utc::now();
+    lock.updating_to = None;
     save_lock(layout, &lock)?;
     Ok(report)
 }

@@ -9,7 +9,7 @@ use serde::Serialize;
 use crate::constants::{SKSE_VERSION, TARGET_GAME_VERSION};
 use crate::events::{StepId, StepStatus};
 use crate::game::{self, GameInstall, GameStore};
-use crate::manifest;
+use crate::listfeed;
 use crate::mo2;
 use crate::modlist;
 use crate::pipeline;
@@ -18,6 +18,7 @@ use crate::settings::{self, Settings};
 use crate::skse;
 use crate::snapshot;
 use crate::steam;
+use crate::vcruntime;
 use crate::workspace::{Layout, LayoutPaths, WorkspaceState};
 
 #[derive(Debug, Clone, Serialize)]
@@ -51,12 +52,21 @@ pub struct StatusReport {
     pub root_builder_installed: bool,
     pub root_builder_version: Option<String>,
     pub profile_ready: bool,
-    /// Version of the curated list compiled into this app.
+    /// Version of the curated list this app offers: the one compiled in, or a newer one published since
+    /// (`listfeed`).
     pub modlist_version: Option<String>,
     /// List version recorded as installed (`.sovngarde/modlist.lock.json`).
     pub modlist_installed_version: Option<String>,
     /// Every mod of the list is installed with the pinned file, and the load order is current.
     pub modlist_up_to_date: bool,
+    /// A list is installed and whole, maybe an older version than the one offered.
+    pub modlist_installed: bool,
+    /// The offered list is newer than the installed one: what updating does.
+    pub modlist_update: Option<listfeed::ListUpdate>,
+    /// A published list needs a newer Sovngarde.
+    pub modlist_needs_app: Option<listfeed::NeedsApp>,
+    /// The Visual C++ runtime the list's SKSE plugins need.
+    pub vc_runtime: vcruntime::VcRuntime,
     pub stock_manifest_files: Option<usize>,
     pub quarantined: Vec<String>,
     pub applied_tweaks: Vec<String>,
@@ -96,14 +106,19 @@ pub fn collect(settings: &Settings) -> StatusReport {
     let skse_installed = skse::is_installed(&layout);
     let root_builder_installed = rootbuilder::is_installed(&layout);
     let profile_ready = crate::tweaks::profile_ready(&layout);
-    let modlist = manifest::bundled().ok().map(|m| modlist::status(&layout, &m));
+    let offered = listfeed::current().ok();
+    let modlist = offered.as_ref().map(|m| modlist::status(&layout, m));
     let modlist_up_to_date = modlist.as_ref().is_some_and(|m| m.up_to_date);
+    let modlist_installed = modlist::is_installed(&layout);
+    let vc_runtime = vcruntime::check();
+    // A newer list doesn't stop Play: the player updates when they choose.
     let ready = stock_game.as_ref().is_some_and(|s| s.is_target_version)
         && mo2_configured
         && root_builder_installed
         && skse_installed
         && profile_ready
-        && modlist_up_to_date;
+        && vc_runtime.ok
+        && (modlist_up_to_date || modlist_installed);
 
     let steps = StepId::ALL
         .iter()
@@ -148,6 +163,10 @@ pub fn collect(settings: &Settings) -> StatusReport {
         modlist_version: modlist.as_ref().map(|m| m.version.clone()),
         modlist_installed_version: modlist.and_then(|m| m.installed_version),
         modlist_up_to_date,
+        modlist_installed,
+        modlist_update: offered.as_ref().and_then(|m| listfeed::pending_update(&layout, m)),
+        modlist_needs_app: listfeed::needs_app(),
+        vc_runtime,
         stock_manifest_files: snapshot::load(&layout).map(|m| m.files.len()),
         quarantined: state.quarantined.clone(),
         applied_tweaks: state.applied_tweaks.clone(),
