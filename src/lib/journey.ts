@@ -107,13 +107,16 @@ export function isStageComplete(id: StageId, status: StatusReport, ack: Set<Stag
   const step = (s: StepId) => live[s] ?? status.steps.find((v) => v.id === s)?.status ?? "pending";
   const finished = (s: StepId) => step(s) === "done" || step(s) === "skipped";
   switch (id) {
+    // The acknowledgement lives in the WebView's storage, which a new install or another origin (`tauri dev`)
+    // doesn't share, so a Sovngarde copy of the game also counts: that player is past the welcome.
     case "welcome":
-      return ack.has("welcome");
+      return ack.has("welcome") || status.stockGame !== null;
     case "skyrim":
       return status.stockGame !== null || (status.sourceGame !== null && !isSkyrimInstalling(status));
+    // Detected, not clicked: every Anniversary file is there, or the sealed copy already has them.
     case "dlc":
-      return ack.has("dlc") && (hasAnniversary(status)
-        || (status.stockGame?.isTargetVersion === true && status.stockManifestFiles !== null));
+      return hasAnniversary(status)
+        || (status.stockGame?.isTargetVersion === true && status.stockManifestFiles !== null);
     case "copy":
       return status.stockGame !== null;
     case "depots":

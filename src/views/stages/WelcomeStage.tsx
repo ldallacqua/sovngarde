@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { Emblem } from "@/components/Emblem";
 import { Button } from "@/components/ui";
 import { useT } from "@/lib/i18n";
-import { currentStage } from "@/lib/journey";
+import { currentStage, isStageComplete } from "@/lib/journey";
 import { EASE_OUT_EXPO, stageItem } from "@/lib/motion";
 import { useStore } from "@/lib/store";
 import { RevealTitle } from "./StageShell";
@@ -22,7 +22,7 @@ export function WelcomeStage() {
   const live = useStore((s) => s.liveStatus);
   const acknowledge = useStore((s) => s.acknowledge);
   const goToStage = useStore((s) => s.goToStage);
-  const returning = ack.has("welcome");
+  const returning = status ? isStageComplete("welcome", status, ack, live) : ack.has("welcome");
 
   return (
     <div className="mx-auto flex w-full max-w-[920px] flex-col items-center px-10 pt-12 pb-16 text-center">

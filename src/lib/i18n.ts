@@ -238,7 +238,7 @@ const en = {
     },
   },
   skyrim: {
-    lead: "Sovngarde starts from the Steam version of Skyrim Special Edition. It only ever reads from it — your Steam install is never modified.",
+    lead: "Sovngarde starts from the Steam version of Skyrim Special Edition. It only reads from it and never changes your Steam install.",
     found: "Skyrim found",
     foundBody: "Version {version} · {edition}",
     downloading: "Steam is still installing Skyrim",
@@ -1114,7 +1114,7 @@ const pt: Dictionary = {
     },
   },
   skyrim: {
-    lead: "O Sovngarde parte da versão Steam do Skyrim Special Edition. Ele só lê essa instalação — ela nunca é modificada.",
+    lead: "O Sovngarde parte da versão Steam do Skyrim Special Edition. Ele só lê essa instalação e nunca a modifica.",
     found: "Skyrim encontrado",
     foundBody: "Versão {version} · {edition}",
     downloading: "A Steam ainda está instalando o Skyrim",

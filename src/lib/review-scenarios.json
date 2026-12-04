@@ -331,6 +331,11 @@
     "goal": "Launch Skyrim with the configured mod list."
   },
   {
+    "id": "new-install-all-done",
+    "stage": "ready",
+    "goal": "Open a newly installed Sovngarde over a finished setup (nothing remembered from clicks): every stage, Welcome and DLC included, shows done."
+  },
+  {
     "id": "ready-preset-pending",
     "stage": "ready",
     "goal": "Player back on the Ready screen after picking Low in the Game tab: see that the new preset applies when they press Play."

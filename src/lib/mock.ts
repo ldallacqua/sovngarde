@@ -958,7 +958,8 @@ export function createMockBackend(): Backend {
     running = runningStep !== null;
     const ack = new Set<StageId>(earlier.filter((entry) => entry.id === "welcome" || entry.id === "dlc").map((entry) => entry.id));
     if (id === "welcome-done") ack.add("welcome");
-    if (id === "ready-stale-failure") ack.clear();
+    // A new install (or `tauri dev`) has its own WebView storage: no remembered clicks.
+    if (id === "new-install-all-done") ack.clear();
 
     return {
       id, stage, ack, runningStep,
