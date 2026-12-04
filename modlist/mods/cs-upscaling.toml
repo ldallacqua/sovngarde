@@ -1,0 +1,16 @@
+name = "Upscaling - Community Shaders"
+why = "DLSS or FSR upscaling, and frame generation. Sovngarde picks the settings for your card and screen."
+
+[source]
+# 1.4.0. Ships AMD's FSR 3 frame generation DLL.
+nexus = { mod = 156952, file = 758189 }
+
+[install]
+kind = "plain"
+
+# Requires: community-shaders (in the list). Its code is in CommunityShaders.dll; this file turns it on and adds
+#   what it needs (shaders, settings).
+# Conflicts (checked 2026-12-02, list 0.3.0): no file in common with any other mod.
+# Load order: no plugin.
+# Settings: Sovngarde writes the method, quality mode and frame generation at every Play (graphics.rs).
+# Save safety: safe for an existing save. Shaders don't write to the save.

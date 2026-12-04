@@ -1,0 +1,17 @@
+name = "SSE Engine Fixes - Preloader"
+why = "Starts Engine Fixes' memory manager before the game itself. It goes next to SkyrimSE.exe."
+
+[source]
+# 7, the preloader file of Engine Fixes, for every game version.
+nexus = { mod = 17230, file = 725261 }
+
+[install]
+kind = "plain"
+# d3dx9_42.dll goes next to SkyrimSE.exe: Root Builder copies the mod's Root/ there while the game runs. The
+# archive's Vortex note is left out.
+game_root = "."
+
+# Conflicts (checked 2026-12-02, list 0.3.0): no file in common with any other mod. The game has no d3dx9_42.dll
+#   of its own.
+# Load order: no plugin. LOOT says the preloader is missing: it can't see Root/, which is fine.
+# Save safety: safe for an existing save.

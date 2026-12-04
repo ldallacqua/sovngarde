@@ -486,14 +486,21 @@ fn copy_plain(
     reset_dir(target)?;
     let mut files = 0;
     if let Some(dir) = &data_dir {
-        files += archive::copy_dir_filtered(dir, target, |rel| {
-            !rel.components().next().is_some_and(|c| c.as_os_str().eq_ignore_ascii_case("fomod"))
-        })?;
+        files += archive::copy_dir_filtered(dir, target, |rel| !is_installer_file(rel))?;
     }
     if let Some(dir) = &game_root_dir {
-        files += archive::copy_dir(dir, &target.join(rootbuilder::ROOT_DIR))?;
+        files += archive::copy_dir_filtered(dir, &target.join(rootbuilder::ROOT_DIR), |rel| !is_installer_file(rel))?;
     }
     Ok(files)
+}
+
+/// Vortex's note for its own installer (Engine Fixes' preloader has one).
+const VORTEX_NOTE: &str = "vortex_override_instructions.json";
+
+/// A file for an installer, not for the game: the FOMOD folder, or Vortex's note.
+fn is_installer_file(rel: &Path) -> bool {
+    rel.components().next().is_some_and(|c| c.as_os_str().eq_ignore_ascii_case("fomod"))
+        || rel.file_name().is_some_and(|name| name.eq_ignore_ascii_case(VORTEX_NOTE))
 }
 
 /// The folder inside an extracted archive that becomes the MO2 mod folder: it maps onto
@@ -675,6 +682,16 @@ mod tests {
     fn touch(path: &Path) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, "x").unwrap();
+    }
+
+    #[test]
+    fn plain_installs_leave_out_installer_files() {
+        assert!(is_installer_file(Path::new("fomod/ModuleConfig.xml")));
+        assert!(is_installer_file(Path::new("FOMOD/info.xml")));
+        assert!(is_installer_file(Path::new("vortex_override_instructions.json")));
+        assert!(is_installer_file(Path::new("sub/Vortex_Override_Instructions.json")));
+        assert!(!is_installer_file(Path::new("SKSE/Plugins/fomod/x.ini")));
+        assert!(!is_installer_file(Path::new("d3dx9_42.dll")));
     }
 
     #[test]

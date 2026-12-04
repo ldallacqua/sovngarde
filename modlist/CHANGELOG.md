@@ -4,6 +4,66 @@ Each version says whether it's safe for an existing save. Changes are marked **A
 **Removed**, **Fixed** or **Changed** (settings), with the review's results under each one. How to write an entry:
 "Write the changelog" in [../docs/curation/MANIFEST.md](../docs/curation/MANIFEST.md).
 
+## 0.3.0 (2026-12-04): safe for saves from 0.2.0 on
+
+Community Shaders 2.0 with the features its page recommends, the engine fixes it needs, and Crash Logger. 24 new
+files, 533.8 MB for the whole list. The manifest says `savesFrom = "0.2.0"`: a save made on 0.2.0 or 0.2.1 keeps
+working. Research: [community-shaders.md](research/community-shaders.md) and
+[crash-logger.md](research/crash-logger.md).
+
+- **Added to Foundation:** SSE Engine Fixes 7.0.20 ([Nexus 17230](https://www.nexusmods.com/skyrimspecialedition/mods/17230),
+  file 725753) and its preloader 7 (file 725261), powerofthree's Tweaks 1.18.0
+  ([Nexus 51073](https://www.nexusmods.com/skyrimspecialedition/mods/51073), file 839485), SSE Display Tweaks 0.5.25
+  ([Nexus 34705](https://www.nexusmods.com/skyrimspecialedition/mods/34705), file 797175) and Crash Logger 1.27.0
+  ([Nexus 59818](https://www.nexusmods.com/skyrimspecialedition/mods/59818), file 825684). Why: engine bug fixes
+  that Community Shaders needs, small engine tweaks, display fixes Sovngarde tunes to the screen, and a log when
+  the game crashes.
+  - **Files:** each has a 1.5.97 build. Engine Fixes and powerofthree's Tweaks ship one DLL per game version.
+    Crash Logger 1.28.0 is quarantined on Nexus, so the list takes 1.27.0.
+  - **Installer:** Engine Fixes and powerofthree's Tweaks are FOMODs, choice `SSE v1.5.97 ("Special Edition")`.
+    The preloader is plain and goes next to `SkyrimSE.exe` (`game_root`). The others are plain.
+  - **Conflicts:** no file in common with any other mod.
+- **Added to Fixes:** Particle Patch 1.4.6 ([Nexus 65720](https://www.nexusmods.com/skyrimspecialedition/mods/65720),
+  file 790711) and Assorted Mesh Fixes 0.148
+  ([Nexus 32117](https://www.nexusmods.com/skyrimspecialedition/mods/32117), file 825109). Why: better particle
+  effects, and hundreds of broken meshes fixed.
+  - **Installer:** Particle Patch is a FOMOD: BSA, plugin "Particle Patch", light shafts on, fake glow as particle
+    light, custom textures on. The last two are taste: the owner decides. Assorted Mesh Fixes is plain.
+  - **Conflicts:** Assorted Mesh Fixes wins over USSEP on 114 meshes and over Particle Patch on 21, on purpose.
+    Particle Patch's BSA wins over USSEP's on 38 meshes; whether they carry USSEP's fixes is not verified.
+- **Added, new Shaders section** (between Fixes and Interface): Community Shaders 2.0.2
+  ([Nexus 86492](https://www.nexusmods.com/skyrimspecialedition/mods/86492), file 849117), Terrain Helper 1.1.0
+  ([Nexus 143149](https://www.nexusmods.com/skyrimspecialedition/mods/143149), file 795969), No Grass In Objects
+  2.3.1 ([Nexus 42161](https://www.nexusmods.com/skyrimspecialedition/mods/42161), file 848975) and 14 feature
+  files: Upscaling, Advanced Skin (beta), Hair Specular, Screen Space GI, Skylighting, Wetness Effects, Terrain
+  Blending, Terrain Variation, Grass Optimizations, Post Processing, Exponential Height Fog, Physical Sky (beta),
+  Procedural Aurora and Tree Wind. Why: modern light and shading, set up the way Community Shaders recommends.
+  - **Installer:** plain archives. The features sit above Community Shaders, as their pages ask.
+  - **Conflicts:** no Community Shaders file conflicts with another mod.
+  - **Settings:** the shipped defaults. Community Shaders applies its "Default Physical Sky" pack on the first
+    start. Sovngarde writes the upscaling and frame rate settings at every Play. Tree Wind is off until turned on
+    in the menu.
+  - **Not shipped yet:** the lab's NGIO grass distance (`GrassControl.ini`) and Tree Wind's
+    `uiMaxSkinnedTreesToRender=200`. The manifest can't ship list files or INI settings yet.
+- **Load order:** LOOT (masterlist v0.29) put `Particle Patch.esp` and `TerrainHelper.esp` after `SkyUI_SE.esp`
+  and before `Alternate Start - Live Another Life.esp`. No rule needed. A second sort changes nothing.
+- **Plugins:** 5 of the list's own: 3 full and 2 light, after the base game and the Anniversary plugins.
+- **Needs:** Sovngarde 0.1.2 or newer (`minAppVersion`), which checks the Visual C++ 2022 runtime. Community
+  Shaders, Crash Logger, NGIO, Terrain Helper and Display Tweaks link to it; 14.40 or newer.
+- **Tested** on the release candidate (`Curation`):
+  - 2026-12-03: startup test, the main menu in 17 s; the first start compiles the shaders (2 min 15 s).
+  - 2026-12-04, run 9 (the owner, game in front): the in-world test, 16 of 16 stops, the save loaded.
+  - 2026-12-04, with Crash Logger: the startup test (8 of 8 SKSE plugins loaded) and the in-world test, 16 of 16
+    stops, the save loaded. SKSE logs that Crash Logger's `msdia140.dll` isn't a plugin, which is expected.
+- **Known:** `CommunityShaders.log` has one error, "Legacy FullScreenBlur stage-count opcode contexts do not
+  match", so the menus' background blur is off. The game runs. Crash Logger and powerofthree's Tweaks write their
+  INIs into Overwrite on the first start, and Community Shaders its shader cache; all three are expected.
+- **Not tested:** an existing 0.2.x save loaded with 0.3.0; the graphics by eye on other cards and screens.
+- **Older files on Nexus:** when the manifest was built, Nexus listed Community Shaders, Crash Logger, Grass
+  Optimizations, Physical Sky, Procedural Aurora, Skylighting and Wetness Effects files as `OLD_VERSION`. Newer
+  files came out after the lab work. Crash Logger's newer file is quarantined; the others are for the next
+  version, after their own review.
+
 ## 0.2.1 (2026-12-02): safe for existing saves
 
 The list's mods in four sections, shown as MO2 separators. No mod, file or plugin changes.

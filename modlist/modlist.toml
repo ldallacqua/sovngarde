@@ -1,13 +1,16 @@
-# Sovngarde starter list: the smallest list that exercises the whole installer
-# (Nexus Premium download, extraction, MO2 mod folders, load order).
+# The Sovngarde list: a stable base, the engine fixes, and Community Shaders with its features.
 #
 # Edit the TOML files, then run `sovngarde modlist build` to regenerate manifest.json.
 # Format: docs/MODLIST.md ("Manifest format").
 
 name = "Sovngarde Starter"
-version = "0.2.1"
+version = "0.3.0"
 channel = "beta"
-min_app_version = "0.1.0"
+# 0.1.2 checks the Visual C++ runtime that Community Shaders and Crash Logger need, and knows `saves_from`.
+min_app_version = "0.1.2"
+# Saves made with this version of the list or a newer one keep working. An older save needs a new game, and the
+# app says so before it updates (0.2.0 added USSEP and Live Another Life).
+saves_from = "0.2.0"
 
 # Load order of the list's own plugins. They load after the base game and every
 # Creation Club plugin in Skyrim.ccc. The curator sorts this list with LOOT when
@@ -15,6 +18,8 @@ min_app_version = "0.1.0"
 plugins = [
   "Unofficial Skyrim Special Edition Patch.esp",
   "SkyUI_SE.esp",
+  "Particle Patch.esp",
+  "TerrainHelper.esp",
   "Alternate Start - Live Another Life.esp",
 ]
 
@@ -23,13 +28,46 @@ plugins = [
 # show the same groups. SKSE64 (installed by the skse step, not the list) joins the first section.
 [[section]]
 name = "Foundation"
-blurb = "The address library and the Anniversary backports that other mods build on."
-mods = ["address-library", "bees", "bees-scripts"]
+blurb = "The address library, the Anniversary backports and the engine fixes that other mods build on."
+mods = [
+  "address-library",
+  "bees",
+  "bees-scripts",
+  "engine-fixes",
+  "engine-fixes-preloader",
+  "po3-tweaks",
+  "display-tweaks",
+  "crash-logger",
+]
 
 [[section]]
 name = "Fixes"
 blurb = "Bug fixes for the base game and its DLCs."
-mods = ["unofficial-patch"]
+mods = ["particle-patch", "unofficial-patch", "assorted-mesh-fixes"]
+
+# The features sit above Community Shaders, as their pages ask.
+[[section]]
+name = "Shaders"
+blurb = "Community Shaders and its features: light, sky, weather, skin and terrain."
+mods = [
+  "terrain-helper",
+  "community-shaders",
+  "cs-upscaling",
+  "cs-advanced-skin",
+  "cs-hair-specular",
+  "cs-ssgi",
+  "cs-skylighting",
+  "cs-wetness-effects",
+  "cs-terrain-blending",
+  "cs-terrain-variation",
+  "cs-grass-optimizations",
+  "cs-post-processing",
+  "cs-height-fog",
+  "cs-physical-sky",
+  "cs-procedural-aurora",
+  "cs-tree-wind",
+  "ngio",
+]
 
 [[section]]
 name = "Interface"

@@ -199,3 +199,18 @@ relies on:
   into the mod after the test.
 - **Crash Logger.** Not installed: see "Needs the owner's decision".
 - **Hair flow maps (PGPatcher)** and **DLSS 5** stay for later phases, as the owner asked.
+
+## 2026-12-04: list 0.3.0
+
+- **Crash Logger:** the owner said yes to 1.27.0 (file 825684). Installed and tested; see
+  [crash-logger.md](crash-logger.md).
+- **Visual C++ runtime:** the DLLs that link to `msvcp140.dll` are Community Shaders (linker 14.52), Crash Logger,
+  NGIO and Terrain Helper (14.51) and Display Tweaks (14.44). powerofthree's Tweaks, Engine Fixes and BEES link it
+  statically. The owner's PC has 14.51 and all load. Sovngarde 0.1.2 checks for 14.40 or newer before the list
+  step, and links to Microsoft's installer when it's missing or older.
+- **In game:** the owner's run 9 (game in front) and the run with Crash Logger both passed the in-world test,
+  16 of 16 stops, save and load. The FullScreenBlur error is still in the log: the menus' background blur is off.
+- **Particle Patch choices:** custom textures and fake glow as particle light stay on for 0.3.0. The owner
+  approves them with the manifest.
+- **Not shipped yet:** the NGIO grass settings and Tree Wind's tree count. The manifest can't carry list files or
+  INI settings yet.

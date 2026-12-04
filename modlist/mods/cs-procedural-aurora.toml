@@ -1,0 +1,16 @@
+name = "Procedural Aurora - Community Shaders"
+why = "Northern lights drawn by the shader instead of a fixed texture."
+
+[source]
+# 1.0.0.
+nexus = { mod = 198979, file = 847420 }
+
+[install]
+kind = "plain"
+
+# Requires: community-shaders (in the list). Its code is in CommunityShaders.dll; this file turns it on and adds
+#   what it needs (shaders, settings).
+# Conflicts (checked 2026-12-02, list 0.3.0): no file in common with any other mod.
+# Load order: no plugin.
+# Settings: the shipped defaults.
+# Save safety: safe for an existing save. Shaders don't write to the save.

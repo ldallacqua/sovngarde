@@ -1,0 +1,16 @@
+name = "Exponential Height Fog - Community Shaders"
+why = "Fog that is thick near the ground and thins out with height."
+
+[source]
+# 2.0.0.
+nexus = { mod = 180146, file = 847417 }
+
+[install]
+kind = "plain"
+
+# Requires: community-shaders (in the list). Its code is in CommunityShaders.dll; this file turns it on and adds
+#   what it needs (shaders, settings).
+# Conflicts (checked 2026-12-02, list 0.3.0): no file in common with any other mod.
+# Load order: no plugin.
+# Settings: turned on by the "Default Physical Sky" pack on the first start.
+# Save safety: safe for an existing save. Shaders don't write to the save.

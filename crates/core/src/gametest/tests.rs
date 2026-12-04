@@ -9,6 +9,8 @@ checking plugin C:\Games\Sovngarde\Stock Game\Data\SKSE\Plugins\\po3_Tweaks.dll
 plugin C:\Games\Sovngarde\Stock Game\Data\SKSE\Plugins\\po3_Tweaks.dll (00000001 powerofthree's Tweaks 00000001) loaded correctly (handle 5)
 checking plugin C:\Games\Sovngarde\Stock Game\Data\SKSE\Plugins\\NewerOnly.dll
 plugin C:\Games\Sovngarde\Stock Game\Data\SKSE\Plugins\\NewerOnly.dll (00000001 NewerOnly 00000001) reported as incompatible during query
+checking plugin C:\Games\Sovngarde\Stock Game\Data\SKSE\Plugins\\msdia140.dll
+plugin C:\Games\Sovngarde\Stock Game\Data\SKSE\Plugins\\msdia140.dll does not appear to be an SKSE plugin
 checking plugin C:\Games\Sovngarde\Stock Game\Data\SKSE\Plugins\\Silent.dll
 init complete
 dispatch message (8) to plugin listeners
@@ -16,6 +18,7 @@ dispatch message (8) to plugin listeners
 
 #[test]
 fn reads_which_skse_plugins_loaded() {
+    // msdia140.dll, a library Crash Logger brings along, isn't a plugin and is left out.
     let plugins = plugin_loads(SKSE);
     let summary: Vec<(&str, bool)> = plugins.iter().map(|p| (p.file.as_str(), p.loaded)).collect();
     assert_eq!(

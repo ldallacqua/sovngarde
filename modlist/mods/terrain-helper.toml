@@ -1,0 +1,16 @@
+name = "Terrain Helper"
+why = "Adds the extra terrain texture slots that Community Shaders' terrain features use."
+
+[source]
+# 1.1.0. One DLL for every game version. Its light plugin has header 1.71, which needs bees (in the list).
+nexus = { mod = 143149, file = 795969 }
+
+[install]
+kind = "plain"
+
+# Plugin: TerrainHelper.esp, light, header 1.71, form 44, no masters. One new TXST.
+# Conflicts (checked 2026-12-02, list 0.3.0): no file and no record in common with any other mod.
+# Load order: after Particle Patch.esp, before the Alternate Start plugin (LOOT, no rule needed).
+# Settings: none changed. It logs "ENB is not loaded, TerrainHelper for ENB is disabled": expected with Community
+#   Shaders.
+# Save safety: safe for an existing save.

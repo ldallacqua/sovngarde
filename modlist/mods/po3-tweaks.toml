@@ -1,0 +1,23 @@
+name = "powerofthree's Tweaks"
+why = "Dozens of small engine bug fixes and tweaks."
+
+[source]
+# 1.18.0. One DLL per game version; the FOMOD picks the 1.5.97 one, which exports only SKSEPlugin_Query.
+# Statically linked: no Visual C++ runtime needed.
+nexus = { mod = 51073, file = 839485 }
+
+[install]
+kind = "fomod"
+
+# The 1.5.97 DLL. That copies Required/ (the po3_Tweaks script and its source) and SE/SKSE/Plugins, the same
+# files as the lab's hand install.
+[[install.choices]]
+step = "Main"
+group = "DLL"
+select = ['SSE v1.5.97 ("Special Edition")']
+
+# Requires: address-library (in the list).
+# Conflicts (checked 2026-12-02, list 0.3.0): no file in common with any other mod.
+# Load order: no plugin.
+# Settings: the shipped defaults. It writes po3_Tweaks.ini on the first start, into Overwrite.
+# Save safety: safe for an existing save.

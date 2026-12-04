@@ -1,0 +1,17 @@
+name = "No Grass In Objects"
+why = "Stops grass from growing through rocks, floors and other objects."
+
+[source]
+# NGIO-NG 2.3.1. One DLL for every game version.
+nexus = { mod = 42161, file = 848975 }
+
+[install]
+kind = "plain"
+
+# Conflicts (checked 2026-12-02, list 0.3.0): no file in common with any other mod.
+# Load order: no plugin.
+# Settings: the shipped GrassControl.ini. The lab extends the grass distance (Extend-grass-distance = true,
+#   Overwrite-grass-distance = 100000, Overwrite-grass-fade-range = 0, DynDOLOD-Grass-Mode = 0, from Grass
+#   Optimizations' page); the list can't ship our own INI yet (`files[]`), so players get the defaults for now.
+#   NGIO fills in missing settings and saves the file where it is, so nothing lands in Overwrite.
+# Save safety: safe for an existing save.

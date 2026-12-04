@@ -1,7 +1,7 @@
 # Curated modlist — vision and plan
 
-> Status: **in progress.** Captured on 2026-11-29. A starter list (`modlist/`) and the `modlist` step exist and
-> pass their tests, but nothing has been installed on a real game yet.
+> Status: **in progress.** Captured on 2026-11-29. The list (`modlist/`, 0.3.0 on 2026-12-04: 30 mods with
+> Community Shaders) and the `modlist` step install on the owner's game.
 > This changes the product direction: Sovngarde becomes a curated modlist installer, not only a setup tool.
 > How a mod gets into the list (research, lab install, conflict review, test, manifest):
 > [curation/README.md](curation/README.md).
@@ -190,6 +190,8 @@ installer checks the size and records the hash it computed in the lockfile.
 Fields of the published JSON:
 
 - `schema`, `version`, `channel`, `game` (`skyrimse`, `1.5.97`, `edition: anniversary`), `minAppVersion`
+- `savesFrom` (optional): the oldest list version whose saves still load on this one. The app warns before an
+  update that would break the player's saves.
 - `mods[]`, in priority order: `id`, `name`, `why`, `source` (`nexus { modId, fileId }`), `install`
   (`plain { data?, gameRoot? }` or `fomod { choices }`), `version`, `size`, `blake3?`
 - `plugins[]`: load order of the list's own plugins, all enabled
@@ -203,6 +205,9 @@ A `plain` install copies the archive's data folder into `MO2/mods/<name>/`. Two 
 - `game_root` (`gameRoot` in the JSON): a folder whose content goes next to `SkyrimSE.exe`. It is copied into
   the mod's `Root/` folder for Root Builder; `"."` means the archive's top level. Without `data`, the mod has
   only root files.
+
+A plain install leaves out the files that only serve other mod managers' installers: a top-level `fomod/` folder
+and Vortex's `vortex_override_instructions.json`.
 
 An archive already arranged for Root Builder (a `Root/` folder beside the data files) needs neither. A mod whose
 `Root/` holds `Data` (or another of Root Builder's exclusions) fails to install, because Root Builder would
@@ -267,11 +272,13 @@ For curators, [libloot](https://github.com/loot/libloot) (the library behind LOO
 (`crates/loot`), which the MIT app never links and players never get. Later, if users may add their own mods on top
 of the list, it could place only those plugins.
 
-## Starter list (0.2.0)
+## The list (0.3.0)
 
 `modlist/` holds a small list that exercises the whole installer: a Nexus Premium download, extraction,
 MO2 mod folders and the load order. 0.2.0 added the first mods that went through the curation
-process. SKSE itself comes from the `skse` step, which the app runs first in the same "Mod list" stage.
+process; 0.3.0 added Community Shaders with its features, the engine fixes and Crash Logger (24 files, see
+`modlist/CHANGELOG.md`). SKSE itself comes from the `skse` step, which the app runs first in the same "Mod list"
+stage. The table lists the 0.2.0 mods.
 
 | Mod | Why |
 |-----|-----|

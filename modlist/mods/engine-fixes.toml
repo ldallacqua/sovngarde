@@ -1,0 +1,23 @@
+name = "SSE Engine Fixes"
+why = "Fixes engine bugs and crashes, and replaces the game's memory manager. Community Shaders needs it."
+
+[source]
+# 7.0.20, the main file. One DLL per game version; the FOMOD picks the 1.5.97 one, which exports only
+# SKSEPlugin_Query (the 1.5.97 interface). Statically linked: no Visual C++ runtime needed.
+nexus = { mod = 17230, file = 725753 }
+
+[install]
+kind = "fomod"
+
+# The 1.5.97 DLL: the Stock Game is 1.5.97. That copies Required/ (EngineFixes.toml, EngineFixes_preload.txt,
+# EngineFixes_SNCT.ini) and SE/SKSE/Plugins (the DLL and its PDB), the same files as the lab's hand install.
+[[install.choices]]
+step = "Main"
+group = "DLL"
+select = ['SSE v1.5.97 ("Special Edition")']
+
+# Requires: address-library, engine-fixes-preloader (both in the list).
+# Conflicts (checked 2026-12-02, list 0.3.0): no file in common with any other mod.
+# Load order: no plugin.
+# Settings: the shipped EngineFixes.toml, unchanged. Its memory manager is on, so the preloader matters.
+# Save safety: safe for an existing save.

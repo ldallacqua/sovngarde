@@ -1,0 +1,16 @@
+name = "Physical Sky - Community Shaders"
+why = "A physically based sky, sun and atmosphere. A beta feature."
+
+[source]
+# 0.2.0, a beta feature. Brings the "Default Physical Sky" pack, which Community Shaders applies on the first start.
+nexus = { mod = 199592, file = 847418 }
+
+[install]
+kind = "plain"
+
+# Requires: community-shaders (in the list). Its code is in CommunityShaders.dll; this file turns it on and adds
+#   what it needs (shaders, settings).
+# Conflicts (checked 2026-12-02, list 0.3.0): no file in common with any other mod.
+# Load order: no plugin.
+# Settings: the pack turns on Physical Sky, Exponential Height Fog, Skylighting and Post Processing.
+# Save safety: safe for an existing save. Shaders don't write to the save.

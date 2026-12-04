@@ -1026,15 +1026,33 @@ fn main() -> Result<()> {
                 }
                 let mut resolve = |file: &manifest::NexusFile| {
                     let info = nexus::file_info(file.mod_id, file.file_id)?;
+                    // Without Nexus's size: the lab's download (its MD5 was checked by `curate get`), else the
+                    // size the list already had for this file.
+                    let size = info
+                        .size
+                        .or_else(|| {
+                            curate::local_archive(&layout, file.mod_id, file.file_id)
+                                .and_then(|p| std::fs::metadata(p).ok())
+                                .map(|meta| meta.len())
+                        })
+                        .or_else(|| previous.as_ref()?.mods.iter().find(|m| m.nexus() == *file).map(|m| m.size))
+                        .ok_or_else(|| {
+                            sovngarde_core::Error::Precondition(format!(
+                                "Nexus doesn't list the size of file {} of mod {}. Download it first: \
+                                 `sovngarde curate get {} {}`.",
+                                file.file_id, file.mod_id, file.mod_id, file.file_id
+                            ))
+                        })?;
                     eprintln!(
-                        "  {:>6}/{:<7} {} {} ({})",
+                        "  {:>6}/{:<7} {} {} ({}{})",
                         file.mod_id,
                         file.file_id,
                         info.name,
                         info.version,
-                        human_bytes(info.size)
+                        human_bytes(size),
+                        if info.size.is_none() { ", from the download: Nexus lists no size" } else { "" }
                     );
-                    Ok(ResolvedFile { version: info.version, size: info.size, category: info.category })
+                    Ok(ResolvedFile { version: info.version, size, category: info.category })
                 };
                 let (mut built, warnings) = manifest::build(&sources, previous.as_ref(), &mut resolve)?;
                 for warning in &warnings {

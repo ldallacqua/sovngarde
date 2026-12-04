@@ -67,6 +67,9 @@ select = ['SSE v1.5.97 ("Special Edition")']
 - Until 1.0: raise the minor version (0.1.0 → 0.2.0) when mods are added, updated or removed. Raise the patch
   version (0.2.0 → 0.2.1) for fixes that change no mod (order, settings).
 - The version number matters less than the changelog's save-safety line.
+- **`saves_from`** in `modlist.toml`: the oldest list version whose saves still load on this one. Leave it as it
+  is when the change is safe for existing saves; set it to the new version when a new game is needed. The app
+  warns before an update that would break the player's saves. It must be a version no newer than `version`.
 
 ## 4. Build
 
@@ -77,7 +80,10 @@ cargo test --workspace
 ```
 
 - `modlist build` asks Nexus about each pinned file and writes `manifest.json` with versions and sizes. Read its
-  warnings: an ARCHIVED or removed file is flagged.
+  warnings: an ARCHIVED, OLD_VERSION or removed file is flagged.
+- Nexus doesn't list a size for some files. The build then takes the size of the archive in MO2's downloads, or
+  the size the previous manifest had for the same file. With neither, it stops and asks you to download the file
+  first (`sovngarde curate get`).
 - `--hash` pins each archive on this PC (the lab's, in MO2's downloads) with its BLAKE3, and runs each FOMOD mod's
   installer with its choices. It fails when they no longer fit.
 - `--check` confirms `manifest.json` matches the TOML files (offline, for CI).

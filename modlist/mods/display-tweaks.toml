@@ -1,0 +1,15 @@
+name = "SSE Display Tweaks"
+why = "Borderless window, a frame rate limit and other display fixes. Sovngarde fits its settings to your screen."
+
+[source]
+# 0.5.25. One DLL for every game version.
+nexus = { mod = 34705, file = 797175 }
+
+[install]
+kind = "plain"
+
+# Conflicts (checked 2026-12-02, list 0.3.0): no file in common with any other mod.
+# Load order: no plugin.
+# Settings: the shipped INI, unchanged. Sovngarde writes SSEDisplayTweaks_Custom.ini at every Play (window mode,
+#   frame rate limit; graphics.rs), which overrides it key by key.
+# Save safety: safe for an existing save.

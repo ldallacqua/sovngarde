@@ -100,6 +100,9 @@ pub struct ListSource {
     pub version: String,
     pub channel: String,
     pub min_app_version: String,
+    /// The oldest list version whose saves still work with this one. See [`Manifest::saves_from`].
+    #[serde(default)]
+    pub saves_from: Option<String>,
     /// Mod ids (files in `mods/`), lowest MO2 priority first. A list with sections names its mods in
     /// `[[section]]` instead, and this is filled from them.
     #[serde(default)]
@@ -191,6 +194,10 @@ pub struct Manifest {
     pub channel: String,
     pub game: GameTarget,
     pub min_app_version: String,
+    /// The oldest list version whose saves still work with this one: updating from an older list needs a new
+    /// game, and the app says so first. None: not stated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saves_from: Option<String>,
     /// Lowest MO2 priority first.
     pub mods: Vec<ManifestMod>,
     /// MO2 separators over runs of `mods`, lowest priority first. Empty: no separators.
@@ -301,6 +308,7 @@ pub fn build(
         channel: list.channel.clone(),
         game: list.game.clone(),
         min_app_version: list.min_app_version.clone(),
+        saves_from: list.saves_from.clone(),
         mods,
         sections: list.sections.clone(),
         plugins: list.plugins.clone(),
@@ -326,6 +334,7 @@ pub fn matches_sources(manifest: &Manifest, sources: &Sources) -> Result<()> {
         || manifest.channel != list.channel
         || manifest.game != list.game
         || manifest.min_app_version != list.min_app_version
+        || manifest.saves_from != list.saves_from
     {
         return stale("modlist.toml");
     }
@@ -417,6 +426,12 @@ fn validate(manifest: &Manifest) -> Result<()> {
         if !plugins.insert(p.to_lowercase()) {
             return Err(invalid(format!("plugin '{p}' appears twice")));
         }
+    }
+    if let Some(from) = &manifest.saves_from
+        && (!from.starts_with(|c: char| c.is_ascii_digit())
+            || crate::update::compare_versions(from, &manifest.version).is_gt())
+    {
+        return Err(invalid(format!("saves_from '{from}' must be a version no newer than {}", manifest.version)));
     }
     Ok(())
 }
@@ -512,6 +527,21 @@ mod tests {
 
         assert!(is_safe_name("SkyUI_SE.esp") && is_safe_name("Address Library for SKSE Plugins"));
         assert!(!is_safe_name("CON") && !is_safe_name("com1.txt") && !is_safe_name("a/b") && !is_safe_name("x."));
+    }
+
+    #[test]
+    fn saves_from_is_a_version_no_newer_than_the_list() {
+        let mut manifest = bundled().unwrap();
+        for ok in [None, Some("0.1.0"), Some(manifest.version.as_str())] {
+            let mut m = manifest.clone();
+            m.saves_from = ok.map(String::from);
+            parse(&to_json(&m).unwrap()).unwrap();
+        }
+        for bad in ["99.0.0", "latest", ""] {
+            manifest.saves_from = Some(bad.into());
+            let err = parse(&to_json(&manifest).unwrap()).unwrap_err();
+            assert!(err.to_string().contains("saves_from"), "{bad}: {err}");
+        }
     }
 
     #[test]

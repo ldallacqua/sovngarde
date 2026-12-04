@@ -1,0 +1,16 @@
+name = "Post Processing - Community Shaders"
+why = "The final color and effects pass. Physical Sky needs it."
+
+[source]
+# 1.0.0. Chosen over Effects 11: the two are exclusive, and the owner found HDR and Effects 11 buggy before.
+nexus = { mod = 180147, file = 847413 }
+
+[install]
+kind = "plain"
+
+# Requires: community-shaders (in the list). Its code is in CommunityShaders.dll; this file turns it on and adds
+#   what it needs (shaders, settings).
+# Conflicts (checked 2026-12-02, list 0.3.0): no file in common with any other mod.
+# Load order: no plugin.
+# Settings: turned on by the "Default Physical Sky" pack on the first start.
+# Save safety: safe for an existing save. Shaders don't write to the save.

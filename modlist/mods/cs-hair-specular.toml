@@ -1,0 +1,16 @@
+name = "Hair Specular - Community Shaders"
+why = "Light shines on hair the way it does on real hair."
+
+[source]
+# 1.1.3.
+nexus = { mod = 149011, file = 847430 }
+
+[install]
+kind = "plain"
+
+# Requires: community-shaders (in the list). Its code is in CommunityShaders.dll; this file turns it on and adds
+#   what it needs (shaders, settings).
+# Conflicts (checked 2026-12-02, list 0.3.0): no file in common with any other mod.
+# Load order: no plugin.
+# Settings: the shipped defaults. Hair flow maps (PGPatcher) come later.
+# Save safety: safe for an existing save. Shaders don't write to the save.

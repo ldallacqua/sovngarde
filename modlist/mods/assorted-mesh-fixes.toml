@@ -1,0 +1,16 @@
+name = "Assorted Mesh Fixes"
+why = "Fixes hundreds of broken or badly placed meshes. It includes the unofficial patch's mesh fixes."
+
+[source]
+# 0.148.
+nexus = { mod = 32117, file = 825109 }
+
+[install]
+kind = "plain"
+
+# Conflicts (checked 2026-12-02, list 0.3.0): wins over USSEP's BSA on 114 meshes, on purpose (it includes USSEP's
+#   fixes; its credits say so). Wins over Particle Patch's BSA on 21 meshes, on purpose (Particle Patch's author
+#   says to let other mods win; this mod's FAQ says to pick the mesh you want).
+# Load order: no plugin.
+# Placement: highest in Fixes, so it wins those meshes.
+# Save safety: safe for an existing save.

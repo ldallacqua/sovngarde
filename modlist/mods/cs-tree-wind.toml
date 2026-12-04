@@ -1,0 +1,16 @@
+name = "Tree Wind - Community Shaders"
+why = "Trees sway in the wind. Off until turned on in Community Shaders' menu."
+
+[source]
+# 1.0.0.
+nexus = { mod = 195280, file = 847434 }
+
+[install]
+kind = "plain"
+
+# Requires: community-shaders (in the list). Its code is in CommunityShaders.dll; this file turns it on and adds
+#   what it needs (shaders, settings).
+# Conflicts (checked 2026-12-02, list 0.3.0): no file in common with any other mod.
+# Load order: no plugin.
+# Settings: off until turned on in the menu (Landscape & Textures > Tree Wind). The page's tip, SkyrimPrefs.ini [Trees] uiMaxSkinnedTreesToRender=200, waits for list INI settings (`ini`).
+# Save safety: safe for an existing save. Shaders don't write to the save.

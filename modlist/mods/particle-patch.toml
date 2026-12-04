@@ -1,0 +1,50 @@
+name = "Particle Patch"
+why = "Better particle effects: light shafts, glows and sparks."
+
+[source]
+# 1.4.6.
+nexus = { mod = 65720, file = 790711 }
+
+[install]
+kind = "fomod"
+
+# Copies assets/bsa-beams, assets/tex and plugin: the same files as the lab's hand install.
+[[install.choices]]
+step = "Installation"
+group = "Installation Format"
+select = ["BSA"]
+
+[[install.choices]]
+step = "Installation"
+group = "Plugin Name"
+select = ["Particle Patch"]
+
+[[install.choices]]
+step = "Installation"
+group = "Light Shafts"
+select = ["Yes"]
+
+# Subjective: the glow as particle light, not removed. The owner decides with the list.
+[[install.choices]]
+step = "Installation"
+group = "Fake Light Glow"
+select = ["Particle Light"]
+
+[[install.choices]]
+step = "Installation"
+group = "Remove Fake Glow"
+select = []
+
+# Subjective: the author's improved textures. The owner decides with the list.
+[[install.choices]]
+step = "Installation"
+group = "Custom Textures"
+select = ["Yes"]
+
+# Plugin: Particle Patch.esp, light, header 1.70, form 44, masters Skyrim and Dawnguard. 10 records, all EFSH.
+# Conflicts (checked 2026-12-02, list 0.3.0): no record in common with any other mod. Its BSA wins over USSEP's
+#   BSA on 38 meshes (its plugin loads later): whether those carry USSEP's fixes is not verified. Assorted Mesh
+#   Fixes wins over its BSA on 21 meshes, as its author asks. Its loose textures win over 3 files of its own BSA.
+# Load order: after SkyUI_SE.esp, before TerrainHelper.esp (LOOT, no rule needed).
+# Placement: lowest in Fixes, as its author asks.
+# Save safety: safe for an existing save.

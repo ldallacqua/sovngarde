@@ -1,0 +1,20 @@
+name = "Crash Logger SSE AE VR - PDB support"
+why = "When the game crashes, writes a log that says why, so the crash can be fixed."
+
+[source]
+# 1.27.0. One DLL for every game version (exports SKSEPlugin_Query and SKSEPlugin_Version). 1.28.0 (file 845732)
+# is quarantined on Nexus and can't be downloaded. Brings msdia140.dll to read symbol files: SKSE checks it and
+# logs that it isn't a plugin, which is expected.
+nexus = { mod = 59818, file = 825684 }
+
+[install]
+kind = "plain"
+
+# Requires: address-library (in the list), the Visual C++ 2022 runtime (Sovngarde checks it).
+# Conflicts (checked 2026-12-04, list 0.3.0): no file in common with any other mod. No other crash logger.
+# Load order: no plugin.
+# Settings: the shipped defaults. It writes CrashLogger.ini on the first start, into Overwrite. Logs go to
+#   Documents\My Games\Skyrim Special Edition\SKSE\crash-*.log, 20 kept. It opens a new log on its own, uploads
+#   nothing and writes no minidump.
+# Tested (2026-12-04): startup test and in-world test on the candidate, 16 of 16 stops, save and load.
+# Save safety: safe for an existing save.

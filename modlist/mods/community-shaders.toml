@@ -1,0 +1,20 @@
+name = "Community Shaders"
+why = "Modern lighting and shading for the whole game, with a menu (End key) to tune it. The features below plug into it."
+
+[source]
+# 2.0.2, which supports 1.5.97: one DLL for every game version (exports SKSEPlugin_Query and SKSEPlugin_Version).
+# Built with the Visual C++ 2022 toolset and linked to its runtime (msvcp140.dll): Sovngarde checks the runtime.
+nexus = { mod = 86492, file = 849117 }
+
+[install]
+kind = "plain"
+
+# Requires: address-library, engine-fixes (both in the list). Its page strongly recommends crash-logger and
+#   assorted-mesh-fixes (both in the list).
+# Conflicts (checked 2026-12-02, list 0.3.0): no file in common with any other mod.
+# Load order: no plugin.
+# Settings: the shipped defaults, plus Sovngarde's upscaling settings (cs-upscaling). The first start compiles the
+#   shaders (about 2 minutes, "Compiling Shaders" top left); the cache goes to Overwrite's ShaderCache/.
+# Known: one log error on 1.5.97, "Legacy FullScreenBlur stage-count opcode contexts do not match": the menus'
+#   background blur stays the game's own. Every startup and in-world test passed with it.
+# Save safety: safe for an existing save. Shaders don't write to the save.

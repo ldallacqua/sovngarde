@@ -113,7 +113,8 @@ pub struct FileInfo {
     pub version: String,
     /// `MAIN`, `OPTIONAL`, `UPDATE`, `MISCELLANEOUS`, `OLD_VERSION`, `ARCHIVED`, …
     pub category: String,
-    pub size: u64,
+    /// The exact size in bytes. Nexus leaves it out for some files (Upscaling's 1.4.0).
+    pub size: Option<u64>,
 }
 
 /// Send one query to the public GraphQL API (no API key) and return its `data`.
@@ -156,8 +157,7 @@ pub fn file_info(mod_id: u64, file_id: u64) -> Result<FileInfo> {
         name: text(&file["name"]),
         version: text(&file["version"]),
         category: text(&file["category"]),
-        size: number(&file["sizeInBytes"])
-            .ok_or_else(|| Error::Http(format!("Nexus Mods did not report the size of file {file_id}")))?,
+        size: number(&file["sizeInBytes"]).filter(|&bytes| bytes > 0),
     })
 }
 

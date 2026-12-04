@@ -516,12 +516,18 @@ pub(crate) fn plugin_loads(log: &str) -> Vec<PluginLoad> {
             Some(l) if l.contains("loaded correctly") => {
                 PluginLoad { name: plugin_name(l, &file), file, loaded: true, message: None }
             }
+            // SKSE checks every DLL in its folder. A library a plugin brings along, like Crash Logger's
+            // `msdia140.dll`, has no plugin entry points: it isn't a plugin that failed.
+            Some(l) if l.contains(NOT_A_PLUGIN) => continue,
             Some(l) => PluginLoad { message: Some(without_folder(l, &file)), file, loaded: false, name: None },
             None => PluginLoad { file, loaded: false, name: None, message: None },
         });
     }
     plugins
 }
+
+/// SKSE's words for a DLL in its folder that isn't a plugin.
+const NOT_A_PLUGIN: &str = "does not appear to be an SKSE plugin";
 
 /// `plugin C:\...\X.dll (00000001 Some Name 01040000) loaded correctly` → `Some Name`.
 fn plugin_name(line: &str, file: &str) -> Option<String> {

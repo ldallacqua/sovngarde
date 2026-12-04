@@ -1,14 +1,15 @@
 {
   "schema": 1,
   "name": "Sovngarde Starter",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "channel": "beta",
   "game": {
     "id": "skyrimse",
     "version": "1.5.97",
     "edition": "anniversary"
   },
-  "minAppVersion": "0.1.0",
+  "minAppVersion": "0.1.2",
+  "savesFrom": "0.2.0",
   "mods": [
     {
       "id": "address-library",
@@ -24,7 +25,8 @@
         "kind": "plain"
       },
       "version": "13",
-      "size": 6640552
+      "size": 6640552,
+      "blake3": "8f7a0f00a48e3a23365a712060278f5ea49e0b205cfe2142c73e6896a7b1037e"
     },
     {
       "id": "bees",
@@ -40,7 +42,8 @@
         "kind": "plain"
       },
       "version": "1.4",
-      "size": 407141
+      "size": 407141,
+      "blake3": "a3774bf0f511c9a52bec67ea083251a806bb5163c98b1b6fa615585685b7a3bd"
     },
     {
       "id": "bees-scripts",
@@ -56,7 +59,171 @@
         "kind": "plain"
       },
       "version": "1.4",
-      "size": 17068
+      "size": 17068,
+      "blake3": "847ee7f3d98f7037b1a33cf93b3eeea916cff99c2ea50952a6a2fe732a3ffb21"
+    },
+    {
+      "id": "engine-fixes",
+      "name": "SSE Engine Fixes",
+      "why": "Fixes engine bugs and crashes, and replaces the game's memory manager. Community Shaders needs it.",
+      "source": {
+        "nexus": {
+          "modId": 17230,
+          "fileId": 725753
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "Main",
+            "group": "DLL",
+            "select": [
+              "SSE v1.5.97 (\"Special Edition\")"
+            ]
+          }
+        ]
+      },
+      "version": "7.0.20",
+      "size": 7973497,
+      "blake3": "6540ec5c15c781f601c94fc9fbbf511cc8118bc767de3858da4d6e9644b026e1"
+    },
+    {
+      "id": "engine-fixes-preloader",
+      "name": "SSE Engine Fixes - Preloader",
+      "why": "Starts Engine Fixes' memory manager before the game itself. It goes next to SkyrimSE.exe.",
+      "source": {
+        "nexus": {
+          "modId": 17230,
+          "fileId": 725261
+        }
+      },
+      "install": {
+        "kind": "plain",
+        "gameRoot": "."
+      },
+      "version": "7",
+      "size": 25080,
+      "blake3": "6baff7c42b68b11e5a7704283099564e1821e6269f3c8cd0313fbbfa56f3848f"
+    },
+    {
+      "id": "po3-tweaks",
+      "name": "powerofthree's Tweaks",
+      "why": "Dozens of small engine bug fixes and tweaks.",
+      "source": {
+        "nexus": {
+          "modId": 51073,
+          "fileId": 839485
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "Main",
+            "group": "DLL",
+            "select": [
+              "SSE v1.5.97 (\"Special Edition\")"
+            ]
+          }
+        ]
+      },
+      "version": "1.18.0",
+      "size": 8547003,
+      "blake3": "4a179aff8238f7fd8d6b01f964ccd00da7aacc2ea535b6a361a682ff46714a32"
+    },
+    {
+      "id": "display-tweaks",
+      "name": "SSE Display Tweaks",
+      "why": "Borderless window, a frame rate limit and other display fixes. Sovngarde fits its settings to your screen.",
+      "source": {
+        "nexus": {
+          "modId": 34705,
+          "fileId": 797175
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "0.5.25",
+      "size": 187137,
+      "blake3": "210eb57ed59e53a1b150527bb81a30c28490644151c2356cba93f25b63897c83"
+    },
+    {
+      "id": "crash-logger",
+      "name": "Crash Logger SSE AE VR - PDB support",
+      "why": "When the game crashes, writes a log that says why, so the crash can be fixed.",
+      "source": {
+        "nexus": {
+          "modId": 59818,
+          "fileId": 825684
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.27.0",
+      "size": 7500095,
+      "blake3": "ecb3fa2d7ff00b3c6f7ac965e83fb608eaf6a86e4d3fd8892db2855e7dc0d72c"
+    },
+    {
+      "id": "particle-patch",
+      "name": "Particle Patch",
+      "why": "Better particle effects: light shafts, glows and sparks.",
+      "source": {
+        "nexus": {
+          "modId": 65720,
+          "fileId": 790711
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "Installation",
+            "group": "Installation Format",
+            "select": [
+              "BSA"
+            ]
+          },
+          {
+            "step": "Installation",
+            "group": "Plugin Name",
+            "select": [
+              "Particle Patch"
+            ]
+          },
+          {
+            "step": "Installation",
+            "group": "Light Shafts",
+            "select": [
+              "Yes"
+            ]
+          },
+          {
+            "step": "Installation",
+            "group": "Fake Light Glow",
+            "select": [
+              "Particle Light"
+            ]
+          },
+          {
+            "step": "Installation",
+            "group": "Remove Fake Glow",
+            "select": []
+          },
+          {
+            "step": "Installation",
+            "group": "Custom Textures",
+            "select": [
+              "Yes"
+            ]
+          }
+        ]
+      },
+      "version": "1.4.6",
+      "size": 182391569,
+      "blake3": "5235dc92e6ce24edfa25d7062c5c783f0705dd929e5cc5cdd00fc4795287ecdf"
     },
     {
       "id": "unofficial-patch",
@@ -72,7 +239,314 @@
         "kind": "plain"
       },
       "version": "4.2.5b",
-      "size": 157221268
+      "size": 157221268,
+      "blake3": "8545cd44c284e785b76a8c13008c49fefba3a0b8b36a61620e81dc062ab0e46e"
+    },
+    {
+      "id": "assorted-mesh-fixes",
+      "name": "Assorted Mesh Fixes",
+      "why": "Fixes hundreds of broken or badly placed meshes. It includes the unofficial patch's mesh fixes.",
+      "source": {
+        "nexus": {
+          "modId": 32117,
+          "fileId": 825109
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "0.148",
+      "size": 38954491,
+      "blake3": "c2217cb5a9106bd8acdeb1f0ebe5dd5d8cffed989bf28f842c9234f2f13f2a8f"
+    },
+    {
+      "id": "terrain-helper",
+      "name": "Terrain Helper",
+      "why": "Adds the extra terrain texture slots that Community Shaders' terrain features use.",
+      "source": {
+        "nexus": {
+          "modId": 143149,
+          "fileId": 795969
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.1.0",
+      "size": 9132248,
+      "blake3": "113c646678df16c52a7559cd06653fe5849bd0a48dfb91b931a8783cbeeee035"
+    },
+    {
+      "id": "community-shaders",
+      "name": "Community Shaders",
+      "why": "Modern lighting and shading for the whole game, with a menu (End key) to tune it. The features below plug into it.",
+      "source": {
+        "nexus": {
+          "modId": 86492,
+          "fileId": 849117
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "2.0.2",
+      "size": 74197109,
+      "blake3": "280118a04f57d9a20bb885125dce72792cbb27c9454f15e610c50a5cb27985ea"
+    },
+    {
+      "id": "cs-upscaling",
+      "name": "Upscaling - Community Shaders",
+      "why": "DLSS or FSR upscaling, and frame generation. Sovngarde picks the settings for your card and screen.",
+      "source": {
+        "nexus": {
+          "modId": 156952,
+          "fileId": 758189
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.4.0",
+      "size": 41009503,
+      "blake3": "eaf15f129e6d0cc0cbf5e203539a86bb1d67e21bbcfe116c60bad0c721ecb0b4"
+    },
+    {
+      "id": "cs-advanced-skin",
+      "name": "Advanced Skin - Community Shaders",
+      "why": "More lifelike skin shading. A beta feature.",
+      "source": {
+        "nexus": {
+          "modId": 187347,
+          "fileId": 847411
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "0.3.0",
+      "size": 1317234,
+      "blake3": "6a3a7a4a42b27512b17e289ec4e44422e903a89c08e19f1c1fdc655c70d73213"
+    },
+    {
+      "id": "cs-hair-specular",
+      "name": "Hair Specular - Community Shaders",
+      "why": "Light shines on hair the way it does on real hair.",
+      "source": {
+        "nexus": {
+          "modId": 149011,
+          "fileId": 847430
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.1.3",
+      "size": 166122,
+      "blake3": "384b107c712d0ec1007d03c69816d94013a7fa283f8d42734b8b2d50a3808ffa"
+    },
+    {
+      "id": "cs-ssgi",
+      "name": "Screen Space GI - Community Shaders",
+      "why": "Light bounces off nearby surfaces and fills in shadowed corners.",
+      "source": {
+        "nexus": {
+          "modId": 130375,
+          "fileId": 847425
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "4.3.3",
+      "size": 2669880,
+      "blake3": "ce85581d86ea90fc1e55d3951babd9237f2165d9ebf82de9b15742e275ebac0f"
+    },
+    {
+      "id": "cs-skylighting",
+      "name": "Skylighting - Community Shaders",
+      "why": "The sky lights the world from above, so covered places are darker than open ones.",
+      "source": {
+        "nexus": {
+          "modId": 139352,
+          "fileId": 847429
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.6.1",
+      "size": 6963,
+      "blake3": "96690931a11567226fc2b0507c71cd326194f6ed0f54129b61666e3224037576"
+    },
+    {
+      "id": "cs-wetness-effects",
+      "name": "Wetness Effects - Community Shaders",
+      "why": "Rain and water leave surfaces wet and shiny.",
+      "source": {
+        "nexus": {
+          "modId": 112739,
+          "fileId": 847431
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "4.0.0",
+      "size": 13711,
+      "blake3": "d345dd1e28aea80515fea721111cbe2543b99c4d6262f37243456c05e110afba"
+    },
+    {
+      "id": "cs-terrain-blending",
+      "name": "Terrain Blending - Community Shaders",
+      "why": "Smooths the seams where rocks and objects meet the ground.",
+      "source": {
+        "nexus": {
+          "modId": 157076,
+          "fileId": 763935
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.2.0",
+      "size": 604,
+      "blake3": "068f55d255ecf419024011eac3cf631e65a6661e0e56303b5c608203aeeb051f"
+    },
+    {
+      "id": "cs-terrain-variation",
+      "name": "Terrain Variation - Community Shaders",
+      "why": "Breaks up repeating ground textures.",
+      "source": {
+        "nexus": {
+          "modId": 148123,
+          "fileId": 847426
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.3.0",
+      "size": 4752,
+      "blake3": "c7eb7ce0b2c47fe1772d8de828d1d2c71ead31f0f577232fbd284a7a3df09552"
+    },
+    {
+      "id": "cs-grass-optimizations",
+      "name": "Grass Optimizations - Community Shaders",
+      "why": "Makes grass cheaper to draw.",
+      "source": {
+        "nexus": {
+          "modId": 188628,
+          "fileId": 847428
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.3.0",
+      "size": 6108,
+      "blake3": "c694451ab5381b12313a8ac5e1c8a6254fbdc87e58c12cdb2156af6185eba321"
+    },
+    {
+      "id": "cs-post-processing",
+      "name": "Post Processing - Community Shaders",
+      "why": "The final color and effects pass. Physical Sky needs it.",
+      "source": {
+        "nexus": {
+          "modId": 180147,
+          "fileId": 847413
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.0.0",
+      "size": 1114402,
+      "blake3": "fc7e849462f16d366f2a55472b2a12e2b673a80c3e66640e7cddbdf71dd0b4ed"
+    },
+    {
+      "id": "cs-height-fog",
+      "name": "Exponential Height Fog - Community Shaders",
+      "why": "Fog that is thick near the ground and thins out with height.",
+      "source": {
+        "nexus": {
+          "modId": 180146,
+          "fileId": 847417
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "2.0.0",
+      "size": 18522,
+      "blake3": "80af550a4e98b51e094e70ba7c77d29485f24f40aa55fb8d09edfdef55686979"
+    },
+    {
+      "id": "cs-physical-sky",
+      "name": "Physical Sky - Community Shaders",
+      "why": "A physically based sky, sun and atmosphere. A beta feature.",
+      "source": {
+        "nexus": {
+          "modId": 199592,
+          "fileId": 847418
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "0.2.0",
+      "size": 10638853,
+      "blake3": "d5d69868380c4e7df2be14ec62a9a87f9b5edb247dd600e0cfb5789ba9382eec"
+    },
+    {
+      "id": "cs-procedural-aurora",
+      "name": "Procedural Aurora - Community Shaders",
+      "why": "Northern lights drawn by the shader instead of a fixed texture.",
+      "source": {
+        "nexus": {
+          "modId": 198979,
+          "fileId": 847420
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.0.0",
+      "size": 8998,
+      "blake3": "6a00aa0ea7304691a16e2700be92eee40b2c0f758f389b67e7b7ec9f84852333"
+    },
+    {
+      "id": "cs-tree-wind",
+      "name": "Tree Wind - Community Shaders",
+      "why": "Trees sway in the wind. Off until turned on in Community Shaders' menu.",
+      "source": {
+        "nexus": {
+          "modId": 195280,
+          "fileId": 847434
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.0.0",
+      "size": 2706,
+      "blake3": "86371ee2b27e1ed8db5dcf40f21c7b326f82a86e236461b7ab9f5b48ead9c6fe"
+    },
+    {
+      "id": "ngio",
+      "name": "No Grass In Objects",
+      "why": "Stops grass from growing through rocks, floors and other objects.",
+      "source": {
+        "nexus": {
+          "modId": 42161,
+          "fileId": 848975
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "2.3.1",
+      "size": 1755926,
+      "blake3": "d5d320ddfe3a6ed89ca5e10cb3122b094b609d5fd80ccf252aec9cf46dd023e9"
     },
     {
       "id": "skyui",
@@ -88,7 +562,8 @@
         "kind": "plain"
       },
       "version": "6.11",
-      "size": 2693003
+      "size": 2693003,
+      "blake3": "eaf2b83d2ca9a1b604c110e63dae4484a98abc146ba60dc95532741ab008205f"
     },
     {
       "id": "alternate-start-lal",
@@ -104,24 +579,55 @@
         "kind": "plain"
       },
       "version": "4.1.4",
-      "size": 5134346
+      "size": 5134346,
+      "blake3": "1f109f4cbbba6c156dc7276f68e9a43ce0c566c2c62462c5befa4e9fcfa84445"
     }
   ],
   "sections": [
     {
       "name": "Foundation",
-      "blurb": "The address library and the Anniversary backports that other mods build on.",
+      "blurb": "The address library, the Anniversary backports and the engine fixes that other mods build on.",
       "mods": [
         "address-library",
         "bees",
-        "bees-scripts"
+        "bees-scripts",
+        "engine-fixes",
+        "engine-fixes-preloader",
+        "po3-tweaks",
+        "display-tweaks",
+        "crash-logger"
       ]
     },
     {
       "name": "Fixes",
       "blurb": "Bug fixes for the base game and its DLCs.",
       "mods": [
-        "unofficial-patch"
+        "particle-patch",
+        "unofficial-patch",
+        "assorted-mesh-fixes"
+      ]
+    },
+    {
+      "name": "Shaders",
+      "blurb": "Community Shaders and its features: light, sky, weather, skin and terrain.",
+      "mods": [
+        "terrain-helper",
+        "community-shaders",
+        "cs-upscaling",
+        "cs-advanced-skin",
+        "cs-hair-specular",
+        "cs-ssgi",
+        "cs-skylighting",
+        "cs-wetness-effects",
+        "cs-terrain-blending",
+        "cs-terrain-variation",
+        "cs-grass-optimizations",
+        "cs-post-processing",
+        "cs-height-fog",
+        "cs-physical-sky",
+        "cs-procedural-aurora",
+        "cs-tree-wind",
+        "ngio"
       ]
     },
     {
@@ -142,6 +648,8 @@
   "plugins": [
     "Unofficial Skyrim Special Edition Patch.esp",
     "SkyUI_SE.esp",
+    "Particle Patch.esp",
+    "TerrainHelper.esp",
     "Alternate Start - Live Another Life.esp"
   ]
 }
