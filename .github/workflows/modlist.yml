@@ -44,7 +44,7 @@ jobs:
 
       # The manifest matches the TOML files and passes the app's own checks.
       - name: Check the manifest
-        run: cargo test -p sovngarde-core --lib manifest::
+        run: "cargo test -p sovngarde-core --lib manifest::"
 
       - name: Sign
         shell: pwsh
