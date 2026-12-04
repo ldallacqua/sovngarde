@@ -535,6 +535,15 @@ mod tests {
     }
 
     #[test]
+    fn the_bundled_key_decodes() {
+        // A broken updater.pub would make every update fail its signature check.
+        if let Some(line) = key_line(BUNDLED_KEY) {
+            let text = base64_text(line, "update key").expect("updater.pub is base64");
+            minisign_verify::PublicKey::decode(&text).expect("updater.pub holds a minisign public key");
+        }
+    }
+
+    #[test]
     fn a_cached_setup_is_reused_and_a_bad_one_replaced() {
         let dir = tempfile::tempdir().unwrap();
         let r = release("0.1.1");

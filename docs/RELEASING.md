@@ -26,10 +26,11 @@ Updates are signed with a minisign key made by `tauri signer generate`. The publ
 (`crates/core/updater.pub`). The app installs nothing that this key didn't sign, and the signature also covers the
 version (`tauri signer sign --app-version`), so an old setup can't be passed off as a new one.
 
-- **Private key:** kept outside the repository, for example in `%USERPROFILE%\.sovngarde-release\`, with a
-  password. Keep a backup somewhere safe (a password manager). It never goes into the repository or a chat.
-- **GitHub secrets:** `TAURI_SIGNING_PRIVATE_KEY` (the private key file's content) and
-  `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+- **Private key:** the owner's PC, `%USERPROFILE%\.sovngarde-release\sovngarde-updater.key` (key ID
+  `050BD957D771985F`, made 2026-12-04, no password: the Windows account protects it). Keep a backup somewhere safe
+  (a password manager or an encrypted drive). It never goes into the repository or a chat.
+- **GitHub secrets:** `TAURI_SIGNING_PRIVATE_KEY` (the private key file's content). Only a key with a password
+  also needs `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`; without it, the signer assumes an empty password.
 - **If the key is lost**, installed copies can't update any more: players must download the next setup by hand.
   A new key goes into `updater.pub`, and that release is the first one the new key signs.
 - **If the key leaks**, make a new one at once and publish a release with it. Copies that already installed it stop
