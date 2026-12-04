@@ -16,6 +16,7 @@ use std::time::Duration;
 use serde::Serialize;
 use sovngarde_core::downgrade::LoginSurface;
 use sovngarde_core::events::{PipelineEvent, Reporter, StepContext, StepId};
+use sovngarde_core::listoptions;
 use sovngarde_core::modlist::{self, ModlistStatus};
 use sovngarde_core::nexus::{self, NexusAccount};
 use sovngarde_core::pipeline::{self, RunOptions};
@@ -596,6 +597,16 @@ async fn steam_console_status() -> CommandResult<ConsoleStatus> {
     blocking(|| Ok(steam_console::status(steam::steam_root().as_deref()))).await
 }
 
+/// The player opened Game options: the list's new settings are no longer new.
+#[tauri::command]
+async fn mark_list_options_seen() -> CommandResult<StatusReport> {
+    blocking(move || {
+        listoptions::mark_seen(&layout())?;
+        Ok(status::collect(&settings::load()))
+    })
+    .await
+}
+
 /// This PC's monitor and graphics card, the graphics plan Play writes, and what each profile has.
 #[tauri::command]
 async fn graphics_info(settings: Settings) -> CommandResult<graphics::GraphicsInfo> {
@@ -724,6 +735,7 @@ pub fn run() {
             steam_console_status,
             modlist_status,
             graphics_info,
+            mark_list_options_seen,
             open_display_settings,
             open_link,
             screen_resolution,

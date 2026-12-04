@@ -4,6 +4,32 @@ Each version says whether it's safe for an existing save. Changes are marked **A
 **Removed**, **Fixed** or **Changed** (settings), with the review's results under each one. How to write an entry:
 "Write the changelog" in [../docs/curation/MANIFEST.md](../docs/curation/MANIFEST.md).
 
+## 0.3.1 (2026-12-04): safe for saves from 0.2.0 on
+
+The list's first settings: NGIO's grass distance and the number of trees that move in the wind, the two settings
+0.3.0 couldn't ship. No mod changes. The manifest still says `savesFrom = "0.2.0"`. Format: "Options" in
+[../docs/MODLIST.md](../docs/MODLIST.md).
+
+- **Changed, new list settings** (`[[option]]` in `modlist.toml`). Sovngarde picks each one for the PC from the
+  graphics preset and writes it at every Play. The player can pick another in the Game tab. A list update names
+  the settings it adds or changes, and the Ready screen points to the Game tab after it.
+  - **Grass distance** (`grass-distance`): "Far" sets `SKSE/Plugins/GrassControl.ini` `[GrassConfig]`
+    `Extend-grass-distance = true`, `Overwrite-grass-distance = 100000`, `Overwrite-grass-fade-range = 0`,
+    `DynDOLOD-Grass-Mode = 0`, the simplest setup from Grass Optimizations' page. "Game default" writes NGIO's own
+    defaults (false, -1, -1, 0). Auto picks Far, and Game default on the Low preset. The file goes into the mod
+    "Sovngarde List Settings", above the list's mods. NGIO's archive has no `GrassControl.ini`; NGIO fills in its
+    other settings on the first start.
+  - **Trees in the wind** (`swaying-trees`): `SkyrimPrefs.ini` `[Trees] uiMaxSkinnedTreesToRender`, 200 ("Many",
+    the tip on Tree Wind's page) or the game's 40. Auto picks Many, and the game's 40 on Low. Tree Wind itself
+    stays off until turned on in the Community Shaders menu.
+- **Needs:** Sovngarde 0.1.3 or newer (`minAppVersion`), which reads list settings. An older app says the list
+  waits for a Sovngarde update.
+- **Lab:** the `Curation` profile had lost NGIO's `GrassControl.ini`, so 0.3.0's in-world tests most likely ran
+  with the game's grass distance. Play on `Curation` now writes the candidate's settings, so the next test runs
+  with them.
+- **Tested:** the manifest checks and Sovngarde's tests (writing the settings, a mod that saves its INI in place,
+  the base copy from another mod, keeping the mod's place, removing it, the update notes). Not yet tested in game.
+
 ## 0.3.0 (2026-12-04): safe for saves from 0.2.0 on
 
 Community Shaders 2.0 with the features its page recommends, the engine fixes it needs, and Crash Logger. 24 new

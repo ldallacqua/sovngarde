@@ -17,7 +17,8 @@ use sovngarde_core::pipeline::{self, RunOptions};
 use sovngarde_core::settings::{self, Settings};
 use sovngarde_core::workspace::Layout;
 use sovngarde_core::{
-    context, curate, gametest, graphics, hardware, lab, launch, listfeed, mo2, modlist, nexus, snapshot, status, tweaks,
+    context, curate, gametest, graphics, hardware, lab, launch, listfeed, listoptions, mo2, modlist, nexus, snapshot,
+    status, tweaks,
 };
 
 #[derive(Parser)]
@@ -162,6 +163,23 @@ enum ModlistAction {
         /// BLAKE3, and check a FOMOD mod's choices against its installer.
         #[arg(long, conflicts_with = "check")]
         hash: bool,
+        /// Don't ask Nexus: take each file's version and size from the current manifest.json. For a list
+        /// version that changes no pinned file (settings, order). A new pin fails.
+        #[arg(long, conflicts_with = "check")]
+        offline: bool,
+    },
+    /// The list's settings (grass distance, …): each option, its choices and the one in use.
+    Options {
+        /// Pick a choice: `<option>=<choice>`, or `<option>=auto` to let Sovngarde pick. Repeatable.
+        #[arg(long = "set", value_name = "OPTION=CHOICE")]
+        set: Vec<String>,
+        /// Write them now, as Play does (Default; `--candidate`: the curation lab's profile).
+        #[arg(long)]
+        apply: bool,
+        #[arg(long, requires = "apply")]
+        candidate: bool,
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -1041,7 +1059,79 @@ fn main() -> Result<()> {
                     None => println!("List {} is published. Already here.", check.version),
                 }
             }
-            ModlistAction::Build { dir, check, hash } => {
+            ModlistAction::Options { set, apply, candidate, json } => {
+                let mut settings = settings;
+                if !set.is_empty() {
+                    let offered = listfeed::current()?;
+                    let installed = listoptions::for_profile(&layout, MO2_PROFILE);
+                    for pair in &set {
+                        let (id, choice) =
+                            pair.split_once('=').with_context(|| format!("'{pair}': write <option>=<choice>"))?;
+                        let option = installed
+                            .iter()
+                            .chain(&offered.options)
+                            .find(|o| o.id == id)
+                            .with_context(|| format!("The list has no option '{id}'"))?;
+                        if choice == "auto" {
+                            settings.list_options.remove(id);
+                        } else if option.choice(choice).is_some() {
+                            settings.list_options.insert(id.to_string(), choice.to_string());
+                        } else {
+                            let ids: Vec<&str> = option.choices.iter().map(|c| c.id.as_str()).collect();
+                            bail!("'{choice}' is not a choice of {id}: {} or auto", ids.join(", "));
+                        }
+                    }
+                    let mut saved = settings::load();
+                    saved.list_options = settings.list_options.clone();
+                    settings::save(&saved)?;
+                }
+                if apply {
+                    let profile = if candidate { LAB_PROFILE } else { MO2_PROFILE };
+                    let options = listoptions::for_profile(&layout, profile);
+                    let applied = listoptions::apply(&layout, profile, &options, &settings, settings.graphics_preset)?;
+                    if json {
+                        return print_json(&applied);
+                    }
+                    if applied.closed_mo2 {
+                        println!("Closed Mod Organizer 2 first.");
+                    }
+                    for (option, choice) in &applied.choices {
+                        println!("{option:<20} {choice}");
+                    }
+                    for file in &applied.missing {
+                        println!("{profile} has no {file} yet: the ini step makes it.");
+                    }
+                    if applied.written.is_empty() {
+                        println!("{profile}: every file already matched.");
+                    } else {
+                        println!("{profile}: wrote");
+                        for file in &applied.written {
+                            println!("  MO2/{file}");
+                        }
+                    }
+                    return Ok(());
+                }
+                let offered = listfeed::current().ok();
+                let states = listoptions::states(&layout, &settings, offered.as_ref());
+                if json {
+                    return print_json(&states);
+                }
+                if states.is_empty() {
+                    println!("The installed list has no options.");
+                }
+                let preset = format!("{:?}", settings.graphics_preset.concrete());
+                for s in &states {
+                    let auto = s.presets.get(&preset).unwrap_or(&s.default);
+                    let now = match &s.chosen {
+                        Some(choice) => choice.clone(),
+                        None => format!("auto ({auto} on {preset})"),
+                    };
+                    let choices: Vec<&str> = s.choices.iter().map(|c| c.id.as_str()).collect();
+                    println!("{:<20} {now:<24} {}{}", s.id, choices.join(" | "), if s.unseen { "  [new]" } else { "" });
+                    println!("{:<20} {}", "", s.why);
+                }
+            }
+            ModlistAction::Build { dir, check, hash, offline } => {
                 let sources = manifest::load_sources(&dir)?;
                 let out = dir.join("manifest.json");
                 let previous = std::fs::read_to_string(&out).ok().and_then(|raw| manifest::parse(&raw).ok());
@@ -1049,6 +1139,33 @@ fn main() -> Result<()> {
                     let built = previous.with_context(|| format!("{} is missing or invalid", out.display()))?;
                     manifest::matches_sources(&built, &sources)?;
                     println!("{} matches the TOML files", out.display());
+                    return Ok(());
+                }
+                if offline {
+                    let previous = previous.with_context(|| format!("{} is missing or invalid", out.display()))?;
+                    let mut known = |file: &manifest::NexusFile| {
+                        let m = previous.mods.iter().find(|m| m.nexus() == *file).ok_or_else(|| {
+                            sovngarde_core::Error::Precondition(format!(
+                                "file {} of mod {} is new: build without --offline",
+                                file.file_id, file.mod_id
+                            ))
+                        })?;
+                        Ok(ResolvedFile { version: m.version.clone(), size: m.size, category: "MAIN".into() })
+                    };
+                    let (mut built, _) = manifest::build(&sources, Some(&previous), &mut known)?;
+                    if hash {
+                        for line in modlist::pin_archives(&layout, &mut built)? {
+                            eprintln!("  {line}");
+                        }
+                    }
+                    std::fs::write(&out, manifest::to_json(&built)?)?;
+                    println!(
+                        "Wrote {} offline ({} mods, {}, {} options)",
+                        out.display(),
+                        built.mods.len(),
+                        human_bytes(built.total_size()),
+                        built.options.len()
+                    );
                     return Ok(());
                 }
                 let mut resolve = |file: &manifest::NexusFile| {

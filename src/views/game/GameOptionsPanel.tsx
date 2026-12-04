@@ -1,5 +1,5 @@
-// The game options: graphics preset, display, upscaling and frame rate, recommended tweaks and
-// adult content. Shown in the Game tab, and in the journey's Game options step until it is done.
+// The game options: graphics preset, display, upscaling and frame rate, the mod list's own settings,
+// recommended tweaks and adult content. Shown in the Game tab, and in the journey's Game options step until it is done.
 
 import clsx from "clsx";
 import { AppWindow, ArrowRight, Clock, Maximize, Monitor, MonitorSmartphone, Sparkles, SquareDashed } from "lucide-react";
@@ -12,6 +12,7 @@ import { spring } from "@/lib/motion";
 import { useStore } from "@/lib/store";
 import type { GamePreset, GraphicsInfo, GraphicsPreset, Settings, TweakState, WindowMode } from "@/lib/types";
 import { GraphicsSettings, Note } from "./GraphicsSettings";
+import { ListOptionsBlock } from "./ListOptions";
 
 const BARS: Record<GamePreset, { bars: number; hue: string }> = {
   Low: { bars: 1, hue: "from-snow-400 to-snow-300" },
@@ -34,12 +35,23 @@ function When({ children }: { children: ReactNode }) {
 }
 
 export function GameOptionsPanel({ settings }: { settings: Settings }) {
+  const t = useT();
   const info = useGraphicsInfo(settings);
+  const listOptions = useStore((s) => s.status?.listOptions ?? []);
+  const listInstalled = useStore((s) => s.status?.modlistInstalled ?? false);
   return (
     <div className="flex min-w-0 flex-col gap-5" data-review="game-options">
       <PresetBlock settings={settings} info={info} />
       <DisplayBlock settings={settings} />
       <GraphicsSettings settings={settings} info={info} />
+      {listOptions.length > 0 && (
+        <ListOptionsBlock
+          options={listOptions}
+          settings={settings}
+          info={info}
+          footer={<When>{t(listInstalled ? "options.listWhenLive" : "options.listWhenSetup")}</When>}
+        />
+      )}
       <TweaksBlock />
       <AdultBlock settings={settings} />
     </div>

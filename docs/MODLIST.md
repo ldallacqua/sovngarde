@@ -263,6 +263,44 @@ The list ships without an app release, as Nolvus does (`crates/core/src/listfeed
   (`savesFrom`). The Mod list stage runs it ("Update to vX"). An interrupted update blocks Play until it finishes.
 - The `modlist` step never installs a list older than the installed one.
 
+### Options (built 2026-12-04)
+
+An option is a setting the list makes, such as NGIO's grass distance (`crates/core/src/listoptions.rs`). It sits
+in `modlist.toml` as `[[option]]` and goes into the manifest as `options`. Lists with options need Sovngarde 0.1.3.
+
+```toml
+[[option]]
+id = "grass-distance"            # kebab-case, unique; the player's choice is saved under it
+name = "Grass distance"          # shown in the Game tab (the app has a Portuguese name for the list's own ids)
+why = "How far away grass is drawn. Far grass fills the landscape and costs some frame rate."
+default = "far"                  # Auto's choice
+presets = { Low = "game" }       # Auto's choice for a graphics preset, when it differs (Low, Medium, High, Ultra)
+
+[[option.choice]]
+id = "far"
+name = "Far"
+ini = [
+  { file = "SKSE/Plugins/GrassControl.ini", section = "GrassConfig", key = "Extend-grass-distance", value = "true" },
+]
+```
+
+- **Who picks.** Auto takes the choice `presets` names for the graphics preset in use, else `default`. The player
+  can pick another in the Game tab. It is saved in Sovngarde's settings (`listOptions`), and "Auto" removes it.
+  The CLI does the same: `sovngarde modlist options --set grass-distance=game` (`auto` to go back).
+- **Files.** `file` is a profile INI (`Skyrim.ini`, `SkyrimPrefs.ini`, `SkyrimCustom.ini`) or an `.ini` under
+  Data (forward slashes, no `..`, not under `root/`). Every choice of an option sets the same keys, so switching
+  never leaves a value behind.
+- **Profile INIs** get the keys set in place, with a backup first. A missing INI is left for the `ini` step.
+- **Data INIs** go into the MO2 mod "Sovngarde List Settings". Its copy starts from the file the winning mod ships
+  (or the Stock Game's), then the choices are set. The mod sits at the top of the list, so it wins; the other
+  mods' files stay untouched. A mod that saves its INI in place (NGIO does) only changes our copy, and the next
+  Play sets the choices again. When no option writes a Data file any more, the mod goes.
+- **When.** At the end of the `modlist` step, and at every Play after the graphics settings. Play on `Curation`
+  uses the list the app offers, so the release candidate tests the new options.
+- **Updates.** The lockfile keeps the installed options. An update names the options it adds and the ones whose
+  effect changes (new wording alone doesn't count). After the update, the Ready screen points to the Game tab, and
+  the new ones carry a "New" mark there the first time it opens. A first install marks nothing new.
+
 ## Load order (decided 2026-11-29)
 
 **The list pins its load order; Sovngarde writes it exactly and never runs LOOT on the user's PC.**

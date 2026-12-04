@@ -10,6 +10,7 @@ import {
   Play,
   Rocket,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   TriangleAlert,
   X,
@@ -18,8 +19,8 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { Button, SectionLabel, StageBlock } from "@/components/ui";
 import { formatBytes } from "@/lib/format";
-import { updateSummary } from "./ModlistStage";
-import { useT } from "@/lib/i18n";
+import { UpdateOptionsLine, updateSummary } from "./ModlistStage";
+import { listOptionNames, useT } from "@/lib/i18n";
 import { currentStage } from "@/lib/journey";
 import { EASE_OUT_EXPO, bouncy } from "@/lib/motion";
 import { useStore } from "@/lib/store";
@@ -48,6 +49,7 @@ export function ReadyStage() {
   const [launching, setLaunching] = useState<Build | null>(null);
   const session = useStore((s) => s.session);
   const pollSession = useStore((s) => s.pollSession);
+  const language = useStore((s) => s.language);
   const ready = state === "done";
   // While a test runs, the game is the test's: the Play buttons wait, and nothing reads as "playing".
   const testing = useStore((s) => s.gameTest.running || s.worldTest.running);
@@ -90,6 +92,8 @@ export function ReadyStage() {
   };
 
   const next = currentStage(status, ack, live);
+  // Settings the last list update brought, until Game options are opened.
+  const newOptions = status.listOptions.filter((o) => o.unseen);
 
   return (
     <StageShell id="ready" hideControls lead={t(ready ? "ready.lead" : status.ready ? "ready.finalCheckLead" : "ready.notYet")}>
@@ -151,6 +155,9 @@ export function ReadyStage() {
 
       {ready && status.modlistUpdate && (
         <ListUpdateCard update={status.modlistUpdate} disabled={running} onOpen={() => goToStage("modlist", false)} />
+      )}
+      {ready && !status.modlistUpdate && newOptions.length > 0 && (
+        <NewOptionsCard names={listOptionNames(language, newOptions)} onOpen={() => setView("game")} />
       )}
       {ready && !status.modlistUpdate && status.modlistNeedsApp && (
         <StageBlock className="flex items-center gap-3 px-5 py-4">
@@ -218,6 +225,25 @@ export function ReadyStage() {
 }
 
 /** A newer list is out: what it changes, whether saves keep working, and the way to the Mod list stage. */
+/** After a list update that brought settings: which ones, and the way to Game options. */
+function NewOptionsCard({ names, onOpen }: { names: string; onOpen: () => void }) {
+  const t = useT();
+  return (
+    <StageBlock glow="frost" className="flex flex-wrap items-center gap-4 px-5 py-4">
+      <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-frost-400/10 text-frost-200">
+        <SlidersHorizontal className="size-5" />
+      </div>
+      <div className="min-w-[240px] flex-1">
+        <div className="text-[14px] font-medium text-snow-50">{t("ready.newOptions.title")}</div>
+        <p className="mt-0.5 text-[12.5px] leading-relaxed text-snow-400">{t("ready.newOptions.body", { names })}</p>
+      </div>
+      <Button variant="secondary" trailingIcon={ArrowRight} onClick={onOpen} className="shrink-0">
+        {t("ready.newOptions.open")}
+      </Button>
+    </StageBlock>
+  );
+}
+
 function ListUpdateCard({ update, disabled, onOpen }: { update: ListUpdate; disabled: boolean; onOpen: () => void }) {
   const t = useT();
   const summary = updateSummary(t, update);
@@ -234,6 +260,7 @@ function ListUpdateCard({ update, disabled, onOpen }: { update: ListUpdate; disa
         <p className={clsx("mt-1 text-[12.5px] leading-relaxed", update.savesSafe ? "text-moss-300" : "text-amber-200")}>
           {update.savesSafe ? t("modlist.updateSavesSafe") : t("modlist.updateNewGame")}
         </p>
+        <UpdateOptionsLine update={update} />
       </div>
       <Button variant="secondary" trailingIcon={ArrowRight} disabled={disabled} onClick={onOpen} className="shrink-0">
         {t("ready.listUpdate.update")}

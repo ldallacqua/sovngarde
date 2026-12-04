@@ -19,6 +19,7 @@ use crate::events::{Reporter, StepContext, StepId, StepStatus};
 use crate::game::{self, Edition, GameInstall, GameStore};
 use crate::graphics;
 use crate::listfeed;
+use crate::listoptions;
 use crate::mo2;
 use crate::modlist;
 use crate::nexus;
@@ -453,6 +454,14 @@ fn step_modlist(settings: &Settings, layout: &Layout, ctx: &StepContext) -> Resu
         human_bytes(status.download_size)
     ));
     let report = modlist::install(ctx, layout, &manifest, &key)?;
+    // The list's settings, so a game started from MO2 has them too. Play writes them again each time.
+    let applied = listoptions::apply(layout, MO2_PROFILE, &manifest.options, settings, settings.graphics_preset)?;
+    listoptions::raise(layout, MO2_PROFILE)?;
+    if !applied.choices.is_empty() {
+        let picked: Vec<String> =
+            applied.choices.iter().map(|(option, choice)| format!("{option}: {choice}")).collect();
+        ctx.info(format!("List settings: {}", picked.join(", ")));
+    }
     let mut parts = vec![format!("{} installed", report.installed)];
     if report.kept > 0 {
         parts.push(format!("{} already there", report.kept));

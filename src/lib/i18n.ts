@@ -459,6 +459,9 @@ const en = {
     updateNotes: "What's new",
     updateTo: "Update to v{version}",
     updateLater: "Not now",
+    updateOptionsNew: "New settings: {names}.",
+    updateOptionsChanged: "Changed settings: {names}.",
+    updateOptionsWhere: "Sovngarde picks them for this PC. You can change them in the Game tab.",
   },
   game: {
     title: "Game",
@@ -524,6 +527,13 @@ const en = {
     tweaksPending: "Applied when Sovngarde creates the INIs.",
     tweaksLive: "Changes go straight to the game's INIs.",
     tweaksStudio: "Every tweak in INI Studio",
+    list: "From the mod list",
+    listLead: "Settings the list makes. Sovngarde picks them for this PC; change them if you like.",
+    listAuto: "Auto · {choice}",
+    listNew: "New",
+    listNewHint: "Added or changed by the last list update.",
+    listWhenLive: "Written each time you press Play.",
+    listWhenSetup: "Used once the mod list is installed, then each time you press Play.",
     run: "Apply options",
     savedHint: "Saved. Apply to write the INIs.",
   },
@@ -634,6 +644,11 @@ const en = {
       body: "You're on v{from}. {summary}, {size} to download.",
       update: "See the update",
       needsApp: "List v{version} needs Sovngarde {app} or newer. Sovngarde updates itself; the list follows.",
+    },
+    newOptions: {
+      title: "The list brought new settings",
+      body: "Sovngarde already set {names} for this PC. Have a look if you want to change them.",
+      open: "Open the Game tab",
     },
   },
   test: {
@@ -1363,6 +1378,9 @@ const pt: Dictionary = {
     updateNotes: "Novidades",
     updateTo: "Atualizar para v{version}",
     updateLater: "Agora não",
+    updateOptionsNew: "Configurações novas: {names}.",
+    updateOptionsChanged: "Configurações que mudaram: {names}.",
+    updateOptionsWhere: "O Sovngarde escolhe para este PC. Você pode mudar na aba Jogo.",
   },
   game: {
     title: "Jogo",
@@ -1428,6 +1446,13 @@ const pt: Dictionary = {
     tweaksPending: "Aplicados quando o Sovngarde criar os INIs.",
     tweaksLive: "As mudanças vão direto para os INIs do jogo.",
     tweaksStudio: "Todos os ajustes no Estúdio INI",
+    list: "Da lista de mods",
+    listLead: "Configurações que a lista faz. O Sovngarde escolhe para este PC; mude se quiser.",
+    listAuto: "Auto · {choice}",
+    listNew: "Novo",
+    listNewHint: "Chegou ou mudou na última atualização da lista.",
+    listWhenLive: "Gravado toda vez que você aperta Jogar.",
+    listWhenSetup: "Usado quando a lista de mods for instalada, e depois toda vez que você apertar Jogar.",
     run: "Aplicar opções",
     savedHint: "Salvo. Aplique para gravar os INIs.",
   },
@@ -1538,6 +1563,11 @@ const pt: Dictionary = {
       body: "Você está na v{from}. {summary}, {size} para baixar.",
       update: "Ver a atualização",
       needsApp: "A lista v{version} precisa do Sovngarde {app} ou mais novo. O Sovngarde se atualiza sozinho; a lista vem depois.",
+    },
+    newOptions: {
+      title: "A lista trouxe configurações novas",
+      body: "O Sovngarde já ajustou {names} para este PC. Dê uma olhada se quiser mudar.",
+      open: "Abrir a aba Jogo",
     },
   },
   test: {
@@ -1871,6 +1901,37 @@ const sectionBlurbsPt: Record<string, string> = {
 
 export function sectionBlurb(language: Language, name: string, fallback: string | null): string | null {
   return language === "pt-BR" ? sectionBlurbsPt[name.toLowerCase()] ?? fallback : fallback;
+}
+
+/** The list's options (manifest `options`) keep their ids; their text is translated here. */
+const listOptionsPt: Record<string, { name: string; why: string; choices: Record<string, string> }> = {
+  "grass-distance": {
+    name: "Distância da grama",
+    why: "Até onde a grama aparece. Grama longe preenche a paisagem e custa um pouco de FPS.",
+    choices: { far: "Longe", game: "Padrão do jogo" },
+  },
+  "swaying-trees": {
+    name: "Árvores ao vento",
+    why: "Quantas árvores perto de você balançam com o vento. Mais árvores custam um pouco de FPS.",
+    choices: { many: "Muitas (200)", game: "Padrão do jogo (40)" },
+  },
+};
+
+/** A list option's name and why in the UI language, falling back to the list's English. */
+export function listOptionText(language: Language, option: { id: string; name: string; why: string }) {
+  const pt = language === "pt-BR" ? listOptionsPt[option.id] : undefined;
+  return { name: pt?.name ?? option.name, why: pt?.why ?? option.why };
+}
+
+export function listChoiceName(language: Language, optionId: string, choice: { id: string; name: string }): string {
+  return (language === "pt-BR" ? listOptionsPt[optionId]?.choices[choice.id] : undefined) ?? choice.name;
+}
+
+/** "Grass distance, Trees in the wind" in the UI language. */
+/** The options' names in quotes, joined as a sentence: “Grass distance” and “Trees in the wind”. */
+export function listOptionNames(language: Language, options: { id: string; name: string }[]): string {
+  const names = options.map((o) => `“${listOptionText(language, { ...o, why: "" }).name}”`);
+  return new Intl.ListFormat(language, { style: "long", type: "conjunction" }).format(names);
 }
 
 export function modDescription(language: Language, id: string, fallback: string): string {

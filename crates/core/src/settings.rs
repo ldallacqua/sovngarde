@@ -3,6 +3,7 @@
 //! Stored as JSON at `%APPDATA%\Sovngarde\settings.json`. Set the
 //! `SOVNGARDE_CONFIG_DIR` environment variable to use another folder (tests, sandboxes).
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -41,6 +42,9 @@ pub struct Settings {
     /// The connected Nexus Mods account (public profile only; the API key itself
     /// lives in Windows Credential Manager, never in this file).
     pub nexus: Option<NexusAccount>,
+    /// The player's choice for each of the list's options (`crate::listoptions`), by option id. A missing one is
+    /// on Auto: Sovngarde picks it.
+    pub list_options: BTreeMap<String, String>,
 }
 
 impl Default for Settings {
@@ -56,6 +60,7 @@ impl Default for Settings {
             allow_adult_content: false,
             language: None,
             nexus: None,
+            list_options: BTreeMap::new(),
         }
     }
 }

@@ -159,11 +159,14 @@ played it on `beta`.
 Some review results need manifest features that aren't built. Meanwhile, write them down where the next curator
 will find them.
 
+INI values a mod needs are built: a list option (`[[option]]` in `modlist.toml`, "Options" in
+[../MODLIST.md](../MODLIST.md)) sets keys in a profile INI or in a mod's INI under Data, with a choice per graphics
+preset. A tweak in `crates/core/data/ini-tweaks.json` still suits a setting every player wants and can turn off.
+
 | Need | Planned feature | Meanwhile |
 |---|---|---|
 | Hiding some of a mod's files | `install` kind `paths` | Priority, or don't ship the mod. |
-| Our own files: patches, INIs, MCM settings | `files[]`, from `modlist/files/` | TOML comments and the changelog. They can't ship yet. |
-| Game INI settings a mod needs | `ini` | A tweak in `crates/core/data/ini-tweaks.json`, if it suits every player. |
+| Our own files: patches, MCM settings, whole INIs | `files[]`, from `modlist/files/` | TOML comments and the changelog. They can't ship yet. Single INI values can: see below. |
 | SFW and NSFW variants | `when = { nsfw = … }` | No adult-only mods. Record both file ids. |
 | Optional mods | `optional` | None. |
 | Files outside Nexus | `source` kinds `url` and `bundled` | Not supported. |

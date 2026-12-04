@@ -20,6 +20,7 @@ import type {
   GameInstall,
   GamePreset,
   Language,
+  ListOptionState,
   LogLevel,
   ListUpdate,
   Builds,
@@ -453,6 +454,7 @@ export function createMockBackend(): Backend {
     allowAdultContent: false,
     language,
     nexus: null,
+    listOptions: {},
   };
   // Settings stored by an older preview get the newer fields' defaults, as serde does.
   let settings: Settings = !scenario && stored
@@ -535,6 +537,8 @@ export function createMockBackend(): Backend {
     listVersion: null as string | null,
     /** The Visual C++ runtime's version, null when it isn't installed. */
     vcVersion: "14.51.36247" as string | null,
+    /** Options the last list update added or changed that Game options haven't shown yet (the lockfile's). */
+    optionsUnseen: [] as string[],
     quarantined: [] as string[],
     // Before the INIs exist: the recommended set plus the player's choices (like tweaks::list).
     tweaks: (tweakCatalog.tweaks as Tweak[]).map((t) => ({ ...t, enabled: t.defaultEnabled })) as TweakState[],
@@ -580,6 +584,7 @@ export function createMockBackend(): Backend {
     modlistUpdate: listUpdate(),
     modlistNeedsApp: scenarioId === "ready-list-needs-app" ? { version: "0.4.0", minAppVersion: "0.2.0" } : null,
     vcRuntime: { version: state.vcVersion, minimum: VC_MINIMUM, ok: vcOk(), downloadUrl: VC_URL },
+    listOptions: listOptions(),
     stockManifestFiles: state.sealed ? 182 : null,
     quarantined: state.quarantined,
     appliedTweaks: state.tweaks.filter((t) => t.enabled).map((t) => t.id),
@@ -613,6 +618,24 @@ export function createMockBackend(): Backend {
     return state.vcVersion !== null && state.vcVersion.localeCompare(VC_MINIMUM, undefined, { numeric: true }) >= 0;
   }
 
+  /**
+   * Like listoptions::states: the installed list's options, or before an install the offered list's. The 0.2.1
+   * list of the update scenarios had none.
+   */
+  function listOptions(): ListOptionState[] {
+    if (state.listVersion !== null && state.listVersion !== modlistManifest.version) return [];
+    return modlistManifest.options.map((o) => ({
+      id: o.id,
+      name: o.name,
+      why: o.why,
+      default: o.default,
+      presets: o.presets,
+      choices: o.choices.map((c) => ({ id: c.id, name: c.name })),
+      chosen: o.choices.some((c) => c.id === settings.listOptions[o.id]) ? settings.listOptions[o.id]! : null,
+      unseen: state.optionsUnseen.includes(o.id),
+    }));
+  }
+
   /** Like listfeed::pending_update: an older list is installed whole. */
   function listUpdate(): ListUpdate | null {
     const from = state.listVersion;
@@ -627,6 +650,9 @@ export function createMockBackend(): Backend {
       removed: 0,
       downloadSize: pending.reduce((n, m) => n + m.size, 0),
       notesUrl: `https://github.com/ldallacqua/sovngarde/releases/tag/list-v${modlistManifest.version}`,
+      // 0.2.1 had no options: every one is new.
+      optionsAdded: modlistManifest.options.map((o) => ({ id: o.id, name: o.name })),
+      optionsChanged: [],
     };
   }
 
@@ -840,6 +866,10 @@ export function createMockBackend(): Backend {
           log(step, "success", `Installed ${m.name} ${m.version} (${3 + ((m.size >> 10) % 40)} files)`);
         }
         log(step, "info", `Load order: ${list.plugins.length} list plugins after the base game and Creation Club`);
+        const picked = list.options.map((o) => `${o.id}: ${settings.listOptions[o.id] ?? o.default}`);
+        if (picked.length > 0) log(step, "info", `List settings: ${picked.join(", ")}`);
+        // Like modlist::changed_options: an update points at its new options; a first install at none.
+        if (state.listVersion !== null && state.listVersion !== list.version) state.optionsUnseen = list.options.map((o) => o.id);
         state.listVersion = list.version;
         return { status: "done", message: `${list.name} ${list.version} ready: ${pending.length} installed` };
       }
@@ -910,7 +940,7 @@ export function createMockBackend(): Backend {
     // Scenarios of a view other than the journey: setup finished, unless the name says otherwise.
     const viewScenario = /^(game|settings|studio)(?=-|$)/.exec(id)?.[1] as "game" | "settings" | "studio" | undefined;
     const listUpdateScenario = id.startsWith("ready-list-update") || id.startsWith("modlist-update");
-    const done = id.endsWith("-done") || listUpdateScenario || id === "ready-list-needs-app" || playingScenario || id === "ready-candidate" || testScenario || id.startsWith("mods-") || id === "rail-hidden" ||
+    const done = id.endsWith("-done") || listUpdateScenario || id === "ready-list-needs-app" || id === "ready-list-options-new" || playingScenario || id === "ready-candidate" || testScenario || id.startsWith("mods-") || id === "rail-hidden" ||
       (viewScenario !== undefined && !id.endsWith("-before-setup")) || id === "ready-preset-pending" || id.startsWith("update-");
     const failed = id.endsWith("-failed") && id !== "ready-stale-failure";
     const working = id.endsWith("-running") || id.startsWith("console-");
@@ -952,6 +982,9 @@ export function createMockBackend(): Backend {
       state.vcVersion = id.endsWith("-old") ? "14.38.33135" : null;
     }
     if (id === "modlist-running") state.mods = modlistManifest.mods.slice(0, 2).map((mod) => mod.id);
+    // Right after an update that brought settings: Game options haven't been opened yet.
+    if (id.endsWith("list-options-new")) state.optionsUnseen = modlistManifest.options.map((o) => o.id);
+    if (id === "game-list-options-custom") settings.listOptions = { "grass-distance": "game" };
     if (state.sealed) state.quarantined = ["d3d11.dll", "enblocal.ini", "Data\\SKSE"];
     if (state.profile || done || id === "nexus-free") {
       if (stageIndex > STAGES.findIndex((entry) => entry.id === "nexus") || id === "nexus-done" || id === "nexus-free") {
@@ -1193,6 +1226,10 @@ export function createMockBackend(): Backend {
     onListUpdate: async () => () => undefined,
     screenResolution: async () => [Math.round(window.screen.width * window.devicePixelRatio), Math.round(window.screen.height * window.devicePixelRatio)],
     graphicsInfo: async (next) => mockGraphicsInfo(next, hardware, graphicsProfiles()),
+    markListOptionsSeen: async () => {
+      state.optionsUnseen = [];
+      return status();
+    },
     openDisplaySettings: async () => {},
     bridgeInfo: async () => ({
       executable: "C:\\Users\\you\\AppData\\Local\\Sovngarde\\sovngarde-desktop.exe",

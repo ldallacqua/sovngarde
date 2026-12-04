@@ -7,7 +7,7 @@
 //!   ([`bundled`], from `modlist/` in this repository); downloading signed releases
 //!   from a separate modlist repository comes later.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -90,6 +90,78 @@ impl Default for Install {
     }
 }
 
+/// A setting the list makes, with the choices the player can switch between in Game options. Sovngarde picks
+/// one by itself ([`ListOption::auto_choice`]) and writes it each time it starts the game
+/// ([`crate::listoptions`]). The same shape in `modlist.toml` (`[[option]]`, `[[option.choice]]`) and in
+/// `manifest.json`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ListOption {
+    /// a-z, 0-9 and `-`. The player's choice is saved under it.
+    pub id: String,
+    pub name: String,
+    /// One line for the player: what it changes, and what it costs.
+    pub why: String,
+    /// The choice Sovngarde makes when the player leaves the option on Auto.
+    pub default: String,
+    /// Graphics presets (`Low`, `Medium`, `High`, `Ultra`) that make another automatic choice.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub presets: BTreeMap<String, String>,
+    #[serde(alias = "choice")]
+    pub choices: Vec<OptionChoice>,
+}
+
+/// One choice of a [`ListOption`]: the INI values it writes. Every choice of an option sets the same keys, so
+/// switching never leaves another choice's value behind.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OptionChoice {
+    pub id: String,
+    pub name: String,
+    pub ini: Vec<IniValue>,
+}
+
+/// One INI value. `file` is a profile INI (`Skyrim.ini`, `SkyrimPrefs.ini`, `SkyrimCustom.ini`) or a file
+/// under the game's Data folder (`SKSE/Plugins/GrassControl.ini`), which Sovngarde writes into its own mod.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IniValue {
+    pub file: String,
+    pub section: String,
+    pub key: String,
+    pub value: String,
+}
+
+/// The graphics presets an option's `presets` may name.
+pub const OPTION_PRESETS: [&str; 4] = ["Low", "Medium", "High", "Ultra"];
+
+impl ListOption {
+    pub fn choice(&self, id: &str) -> Option<&OptionChoice> {
+        self.choices.iter().find(|c| c.id == id)
+    }
+
+    /// The choice Sovngarde makes for a graphics preset (`Low` … `Ultra`).
+    pub fn auto_choice(&self, preset: &str) -> &OptionChoice {
+        self.presets
+            .get(preset)
+            .and_then(|id| self.choice(id))
+            .or_else(|| self.choice(&self.default))
+            .unwrap_or(&self.choices[0])
+    }
+
+    /// What the option does, without its wording: an update that changes this tells the player.
+    pub fn same_effect(&self, other: &ListOption) -> bool {
+        let effect = |o: &ListOption| {
+            (
+                o.default.clone(),
+                o.presets.clone(),
+                o.choices.iter().map(|c| (c.id.clone(), c.ini.clone())).collect::<Vec<_>>(),
+            )
+        };
+        effect(self) == effect(other)
+    }
+}
+
 // --- TOML sources --------------------------------------------------------------------------
 
 /// `modlist.toml`.
@@ -113,6 +185,9 @@ pub struct ListSource {
     /// The list's plugins in load order.
     #[serde(default)]
     pub plugins: Vec<String>,
+    /// `[[option]]`: the settings the list makes, which the player can change.
+    #[serde(default, rename = "option")]
+    pub options: Vec<ListOption>,
     pub game: GameTarget,
 }
 
@@ -205,6 +280,10 @@ pub struct Manifest {
     pub sections: Vec<Section>,
     /// The list's plugins in load order (after the base game and Skyrim.ccc).
     pub plugins: Vec<String>,
+    /// The settings the list makes, which the player can change in Game options. An app older than the list's
+    /// `minAppVersion` can't read them: lists with options need 0.1.3.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<ListOption>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -312,6 +391,7 @@ pub fn build(
         mods,
         sections: list.sections.clone(),
         plugins: list.plugins.clone(),
+        options: list.options.clone(),
     };
     validate(&manifest)?;
     Ok((manifest, warnings))
@@ -343,6 +423,9 @@ pub fn matches_sources(manifest: &Manifest, sources: &Sources) -> Result<()> {
     }
     if manifest.sections != list.sections {
         return stale("sections");
+    }
+    if manifest.options != list.options {
+        return stale("options");
     }
     if manifest.mods.len() != sources.mods.len() {
         return stale("mods");
@@ -432,6 +515,96 @@ fn validate(manifest: &Manifest) -> Result<()> {
             || crate::update::compare_versions(from, &manifest.version).is_gt())
     {
         return Err(invalid(format!("saves_from '{from}' must be a version no newer than {}", manifest.version)));
+    }
+    validate_options(&manifest.options)
+}
+
+/// Each option has a kebab-case id, at least one choice, a default and presets that name its choices, and choices
+/// that set the same keys in files Sovngarde may write.
+fn validate_options(options: &[ListOption]) -> Result<()> {
+    let mut ids = HashSet::new();
+    for option in options {
+        let id = &option.id;
+        if id.is_empty() || !id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') {
+            return Err(invalid(format!("option id '{id}' must use a-z, 0-9 and '-'")));
+        }
+        if !ids.insert(id.as_str()) {
+            return Err(invalid(format!("option '{id}' appears twice")));
+        }
+        if option.name.trim().is_empty() || option.why.trim().is_empty() {
+            return Err(invalid(format!("option '{id}' needs a name and a why")));
+        }
+        if option.choices.is_empty() {
+            return Err(invalid(format!("option '{id}' needs at least one choice")));
+        }
+        let mut choice_ids = HashSet::new();
+        for choice in &option.choices {
+            if choice.id.trim().is_empty() || choice.name.trim().is_empty() || !choice_ids.insert(choice.id.as_str()) {
+                return Err(invalid(format!("option '{id}': each choice needs its own id and a name")));
+            }
+            if choice.ini.is_empty() {
+                return Err(invalid(format!("option '{id}', choice '{}': no INI values", choice.id)));
+            }
+            let mut keys = HashSet::new();
+            for value in &choice.ini {
+                validate_ini_value(id, value)?;
+                if !keys.insert((value.file.to_lowercase(), value.section.to_lowercase(), value.key.to_lowercase())) {
+                    return Err(invalid(format!(
+                        "option '{id}', choice '{}': [{}] {} is set twice",
+                        choice.id, value.section, value.key
+                    )));
+                }
+            }
+        }
+        let keys = |c: &OptionChoice| {
+            let mut k: Vec<_> =
+                c.ini.iter().map(|v| (v.file.to_lowercase(), v.section.to_lowercase(), v.key.to_lowercase())).collect();
+            k.sort();
+            k
+        };
+        let first = keys(&option.choices[0]);
+        if option.choices.iter().any(|c| keys(c) != first) {
+            return Err(invalid(format!("option '{id}': every choice must set the same keys")));
+        }
+        if option.choice(&option.default).is_none() {
+            return Err(invalid(format!("option '{id}': default '{}' is not one of its choices", option.default)));
+        }
+        for (preset, choice) in &option.presets {
+            if !OPTION_PRESETS.contains(&preset.as_str()) {
+                return Err(invalid(format!("option '{id}': '{preset}' is not a preset (Low, Medium, High, Ultra)")));
+            }
+            if option.choice(choice).is_none() {
+                return Err(invalid(format!(
+                    "option '{id}': preset {preset} names '{choice}', not one of its choices"
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn validate_ini_value(option: &str, value: &IniValue) -> Result<()> {
+    let profile_ini = crate::mo2::PROFILE_INIS.iter().any(|f| f.eq_ignore_ascii_case(&value.file));
+    let data_ini = is_safe_relative(&value.file)
+        && !value.file.contains('\\')
+        && value.file.to_lowercase().ends_with(".ini")
+        && !value.file.to_lowercase().starts_with("root/");
+    if !(profile_ini || data_ini) {
+        return Err(invalid(format!(
+            "option '{option}': '{}' must be a profile INI or an .ini path under Data, with '/'",
+            value.file
+        )));
+    }
+    let bad = |text: &str| text.contains(['\r', '\n']);
+    if value.section.trim().is_empty()
+        || value.key.trim().is_empty()
+        || bad(&value.section)
+        || bad(&value.key)
+        || bad(&value.value)
+        || value.section.contains([']', '['])
+        || value.key.contains('=')
+    {
+        return Err(invalid(format!("option '{option}': [{}] {} is not a valid INI entry", value.section, value.key)));
     }
     Ok(())
 }
@@ -673,5 +846,70 @@ mods = [\"b\"]
         )
         .unwrap();
         assert!(load_sources(dir.path()).unwrap_err().to_string().contains("not both"));
+    }
+
+    fn option_toml(extra: &str) -> String {
+        format!(
+            r#"
+id = "grass-distance"
+name = "Grass distance"
+why = "How far away grass is drawn."
+default = "far"
+presets = {{ Low = "game" }}
+{extra}
+[[choice]]
+id = "far"
+name = "Far"
+ini = [{{ file = "SKSE/Plugins/GrassControl.ini", section = "GrassConfig", key = "Extend-grass-distance", value = "true" }}]
+
+[[choice]]
+id = "game"
+name = "Game"
+ini = [{{ file = "SKSE/Plugins/GrassControl.ini", section = "GrassConfig", key = "Extend-grass-distance", value = "false" }}]
+"#
+        )
+    }
+
+    #[test]
+    fn options_read_from_toml_and_check_their_choices() {
+        let option: ListOption = toml::from_str(&option_toml("")).unwrap();
+        assert_eq!(option.choices.len(), 2);
+        assert_eq!(option.auto_choice("Low").id, "game");
+        assert_eq!(option.auto_choice("Ultra").id, "far");
+        validate_options(std::slice::from_ref(&option)).unwrap();
+
+        let mut bad = option.clone();
+        bad.default = "near".into();
+        assert!(validate_options(&[bad]).unwrap_err().to_string().contains("default"));
+        let mut bad = option.clone();
+        bad.presets.insert("Potato".into(), "far".into());
+        assert!(validate_options(&[bad]).unwrap_err().to_string().contains("not a preset"));
+        let mut bad = option.clone();
+        bad.choices[1].ini[0].key = "Overwrite-grass-distance".into();
+        assert!(validate_options(&[bad]).unwrap_err().to_string().contains("same keys"));
+        let mut bad = option.clone();
+        bad.choices[0].ini[0].file = "../Skyrim.ini".into();
+        assert!(validate_options(&[bad]).unwrap_err().to_string().contains("profile INI"));
+        let mut bad = option.clone();
+        bad.choices[0].ini[0].file = "Root/thing.ini".into();
+        assert!(validate_options(&[bad]).is_err());
+        let mut profile = option.clone();
+        for choice in &mut profile.choices {
+            choice.ini[0].file = "skyrimprefs.ini".into();
+        }
+        validate_options(&[profile]).unwrap();
+        assert!(validate_options(&[option.clone(), option]).unwrap_err().to_string().contains("twice"));
+    }
+
+    #[test]
+    fn a_new_effect_is_a_change_and_new_words_are_not() {
+        let option: ListOption = toml::from_str(&option_toml("")).unwrap();
+        let mut reworded = option.clone();
+        reworded.name = "Grass".into();
+        reworded.choices[0].name = "Very far".into();
+        assert!(option.same_effect(&reworded));
+        let mut changed = option.clone();
+        changed.default = "game".into();
+        assert!(!option.same_effect(&changed));
     }
 }

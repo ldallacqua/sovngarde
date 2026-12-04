@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::constants::USER_AGENT;
 use crate::error::IoContext;
+use crate::listoptions;
 use crate::manifest::{self, Manifest};
 use crate::modlist::{self, ModState};
 use crate::update::{self, compare_versions};
@@ -63,6 +64,9 @@ pub struct ListUpdate {
     pub download_size: u64,
     /// The version's notes on GitHub.
     pub notes_url: String,
+    /// Settings the update adds to Game options, and settings it changes: the player may want to look.
+    pub options_added: Vec<listoptions::OptionName>,
+    pub options_changed: Vec<listoptions::OptionName>,
 }
 
 /// A published list that needs a newer Sovngarde.
@@ -130,6 +134,7 @@ pub fn pending_update(layout: &Layout, offered: &Manifest) -> Option<ListUpdate>
     }
     let status = modlist::status(layout, offered);
     let count = |state: ModState| status.mods.iter().filter(|m| m.state == state).count();
+    let (options_added, options_changed) = listoptions::update_changes(&lock.options, &offered.options);
     Some(ListUpdate {
         version: offered.version.clone(),
         saves_safe: offered
@@ -142,6 +147,8 @@ pub fn pending_update(layout: &Layout, offered: &Manifest) -> Option<ListUpdate>
         removed: lock.mods.iter().filter(|l| !offered.mods.iter().any(|m| m.id == l.id)).count(),
         download_size: status.download_size,
         notes_url: format!("{RELEASE_PAGE}{}", offered.version),
+        options_added,
+        options_changed,
     })
 }
 

@@ -1,0 +1,255 @@
+use super::*;
+use crate::manifest::{IniValue, OptionChoice};
+use crate::modlist::Lockfile;
+
+fn value(file: &str, section: &str, key: &str, value: &str) -> IniValue {
+    IniValue { file: file.into(), section: section.into(), key: key.into(), value: value.into() }
+}
+
+fn grass() -> ListOption {
+    let ini = |extend: &str, distance: &str| {
+        vec![
+            value("SKSE/Plugins/GrassControl.ini", "GrassConfig", "Extend-grass-distance", extend),
+            value("SKSE/Plugins/GrassControl.ini", "GrassConfig", "Overwrite-grass-distance", distance),
+        ]
+    };
+    ListOption {
+        id: "grass-distance".into(),
+        name: "Grass distance".into(),
+        why: "How far away grass is drawn.".into(),
+        default: "far".into(),
+        presets: BTreeMap::from([("Low".to_string(), "game".to_string())]),
+        choices: vec![
+            OptionChoice { id: "far".into(), name: "Far".into(), ini: ini("true", "100000") },
+            OptionChoice { id: "game".into(), name: "Game".into(), ini: ini("false", "-1") },
+        ],
+    }
+}
+
+fn trees() -> ListOption {
+    let ini = |n: &str| vec![value("SkyrimPrefs.ini", "Trees", "uiMaxSkinnedTreesToRender", n)];
+    ListOption {
+        id: "swaying-trees".into(),
+        name: "Trees in the wind".into(),
+        why: "How many trees move in the wind.".into(),
+        default: "many".into(),
+        presets: BTreeMap::new(),
+        choices: vec![
+            OptionChoice { id: "many".into(), name: "Many".into(), ini: ini("200") },
+            OptionChoice { id: "game".into(), name: "Game".into(), ini: ini("40") },
+        ],
+    }
+}
+
+fn workspace() -> (tempfile::TempDir, Layout) {
+    let dir = tempfile::tempdir().unwrap();
+    let layout = Layout::new(dir.path());
+    let file = |rel: &str, text: &str| {
+        let path = layout.mo2().join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    file("profiles/Default/modlist.txt", "# header\r\n+No Grass In Objects\r\n+SKSE64\r\n");
+    file(
+        "profiles/Default/SkyrimPrefs.ini",
+        "[Display]\r\niSize W=1920\r\n\r\n[Trees]\r\nuiMaxSkinnedTreesToRender=40\r\n",
+    );
+    file("mods/No Grass In Objects/SKSE/Plugins/NGIO-NG.dll", "");
+    (dir, layout)
+}
+
+fn read(layout: &Layout, rel: &str) -> String {
+    std::fs::read_to_string(layout.mo2().join(rel)).unwrap()
+}
+
+fn modlist_lines(layout: &Layout) -> Vec<String> {
+    read(layout, "profiles/Default/modlist.txt").lines().map(str::to_string).collect()
+}
+
+#[test]
+fn the_automatic_choice_follows_the_preset_and_the_player_wins() {
+    let option = grass();
+    let mut settings = Settings::default();
+    assert_eq!(resolve(&option, &settings, GraphicsPreset::High).id, "far");
+    assert_eq!(resolve(&option, &settings, GraphicsPreset::Low).id, "game");
+    settings.list_options.insert("grass-distance".into(), "far".into());
+    assert_eq!(resolve(&option, &settings, GraphicsPreset::Low).id, "far");
+    // A choice the list no longer has is Auto again.
+    settings.list_options.insert("grass-distance".into(), "gone".into());
+    assert_eq!(resolve(&option, &settings, GraphicsPreset::Low).id, "game");
+    assert_eq!(chosen(&option, &settings), None);
+}
+
+#[test]
+fn apply_writes_profile_inis_and_data_files_once() {
+    let (_dir, layout) = workspace();
+    let settings = Settings::default();
+    let options = [grass(), trees()];
+
+    let applied = apply(&layout, "Default", &options, &settings, GraphicsPreset::High).unwrap();
+    assert_eq!(applied.choices.get("grass-distance").map(String::as_str), Some("far"));
+    assert_eq!(applied.choices.get("swaying-trees").map(String::as_str), Some("many"));
+
+    let prefs = read(&layout, "profiles/Default/SkyrimPrefs.ini");
+    assert!(prefs.contains("uiMaxSkinnedTreesToRender=200"), "{prefs}");
+    assert!(prefs.contains("iSize W=1920"), "the rest of the file stays: {prefs}");
+    assert!(layout.backups().join("ini").is_dir(), "the profile INIs were backed up");
+
+    let grass_ini = read(&layout, "mods/Sovngarde List Settings/SKSE/Plugins/GrassControl.ini");
+    assert!(grass_ini.contains("[GrassConfig]"));
+    assert!(grass_ini.contains("Extend-grass-distance=true"));
+    assert!(grass_ini.contains("Overwrite-grass-distance=100000"));
+    assert!(read(&layout, "mods/Sovngarde List Settings/meta.ini").contains(LIST_MOD_NOTE));
+    // Missing from the profile: it goes on top, above every mod.
+    assert_eq!(modlist_lines(&layout)[1], "+Sovngarde List Settings");
+
+    // The same choices again: nothing to write.
+    let again = apply(&layout, "Default", &options, &settings, GraphicsPreset::High).unwrap();
+    assert!(again.written.is_empty(), "{:?}", again.written);
+}
+
+#[test]
+fn a_mod_that_saved_its_ini_in_place_gets_the_choices_again() {
+    let (_dir, layout) = workspace();
+    let mut settings = Settings::default();
+    apply(&layout, "Default", &[grass()], &settings, GraphicsPreset::High).unwrap();
+    // NGIO filled in its other settings and saved into our copy.
+    let ours = layout.mo2_mods().join(LIST_MOD).join("SKSE/Plugins/GrassControl.ini");
+    std::fs::write(
+        &ours,
+        "[GrassConfig]\r\nExtend-grass-distance=true\r\nOverwrite-grass-distance=100000\r\nUse-grass-cache=false\r\n",
+    )
+    .unwrap();
+
+    settings.list_options.insert("grass-distance".into(), "game".into());
+    apply(&layout, "Default", &[grass()], &settings, GraphicsPreset::High).unwrap();
+    let text = std::fs::read_to_string(&ours).unwrap();
+    assert!(text.contains("Extend-grass-distance=false"), "{text}");
+    assert!(text.contains("Overwrite-grass-distance=-1"), "{text}");
+    assert!(!text.contains("Use-grass-cache"), "built again from the other mods' copy: {text}");
+}
+
+#[test]
+fn the_base_is_the_copy_the_other_mods_provide() {
+    let (_dir, layout) = workspace();
+    let theirs = layout.mo2_mods().join("No Grass In Objects/SKSE/Plugins/GrassControl.ini");
+    std::fs::write(&theirs, "; NGIO\r\n[GrassConfig]\r\nUse-grass-cache=true\r\nExtend-grass-distance=false\r\n")
+        .unwrap();
+    apply(&layout, "Default", &[grass()], &Settings::default(), GraphicsPreset::High).unwrap();
+    let text = read(&layout, "mods/Sovngarde List Settings/SKSE/Plugins/GrassControl.ini");
+    assert!(text.contains("Use-grass-cache=true"), "{text}");
+    assert!(text.contains("Extend-grass-distance=true"), "{text}");
+    // Their copy is untouched.
+    assert!(std::fs::read_to_string(&theirs).unwrap().contains("Extend-grass-distance=false"));
+}
+
+#[test]
+fn play_keeps_the_mods_place_and_raise_puts_it_on_top() {
+    let (_dir, layout) = workspace();
+    apply(&layout, "Default", &[grass()], &Settings::default(), GraphicsPreset::High).unwrap();
+    // The in-world test put its own mod above, and a list install put a mod on top.
+    let path = layout.mo2().join("profiles/Default/modlist.txt");
+    std::fs::write(&path, "# header\r\n+Run Mod\r\n-Sovngarde List Settings\r\n+No Grass In Objects\r\n").unwrap();
+    apply(&layout, "Default", &[grass()], &Settings::default(), GraphicsPreset::High).unwrap();
+    assert_eq!(modlist_lines(&layout)[1..3], ["+Run Mod".to_string(), "+Sovngarde List Settings".to_string()]);
+
+    raise(&layout, "Default").unwrap();
+    assert_eq!(modlist_lines(&layout)[1], "+Sovngarde List Settings");
+}
+
+#[test]
+fn without_data_files_the_mod_goes() {
+    let (_dir, layout) = workspace();
+    apply(&layout, "Default", &[grass(), trees()], &Settings::default(), GraphicsPreset::High).unwrap();
+    let applied = apply(&layout, "Default", &[trees()], &Settings::default(), GraphicsPreset::High).unwrap();
+    assert!(!layout.mo2_mods().join(LIST_MOD).exists(), "{:?}", applied.written);
+    assert!(!modlist_lines(&layout).iter().any(|l| l.contains(LIST_MOD)));
+    // A folder of the same name that isn't ours stays.
+    let theirs = layout.mo2_mods().join(LIST_MOD);
+    std::fs::create_dir_all(&theirs).unwrap();
+    std::fs::write(theirs.join("meta.ini"), "[General]\r\nnotes=mine\r\n").unwrap();
+    apply(&layout, "Default", &[trees()], &Settings::default(), GraphicsPreset::High).unwrap();
+    assert!(theirs.join("meta.ini").is_file());
+}
+
+#[test]
+fn a_missing_profile_ini_is_left_for_the_ini_step() {
+    let (_dir, layout) = workspace();
+    std::fs::remove_file(layout.mo2().join("profiles/Default/SkyrimPrefs.ini")).unwrap();
+    let applied = apply(&layout, "Default", &[trees()], &Settings::default(), GraphicsPreset::High).unwrap();
+    assert_eq!(applied.missing, ["SkyrimPrefs.ini"]);
+    assert!(!layout.mo2().join("profiles/Default/SkyrimPrefs.ini").exists());
+}
+
+#[test]
+fn updates_name_new_and_changed_options() {
+    let mut changed = grass();
+    changed.choices[0].ini[1].value = "60000".into();
+    let mut reworded = trees();
+    reworded.why = "Other words.".into();
+
+    let (added, edited) = update_changes(&[grass()], &[changed.clone(), trees()]);
+    assert_eq!(added.iter().map(|o| o.id.as_str()).collect::<Vec<_>>(), ["swaying-trees"]);
+    assert_eq!(edited.iter().map(|o| o.id.as_str()).collect::<Vec<_>>(), ["grass-distance"]);
+    let (added, edited) = update_changes(&[grass(), trees()], &[grass(), reworded]);
+    assert!(added.is_empty() && edited.is_empty(), "new wording isn't a change");
+}
+
+#[test]
+fn the_lockfile_remembers_what_the_player_should_look_at() {
+    let lock = |version: &str, options: Vec<ListOption>, unseen: &[&str]| Lockfile {
+        name: "List".into(),
+        version: version.into(),
+        installed_at: chrono::Utc::now(),
+        mods: vec![],
+        plugins: vec![],
+        updating_to: None,
+        options,
+        options_unseen: unseen.iter().map(|s| s.to_string()).collect(),
+    };
+    // A first install points at nothing: the player picks while setting up.
+    assert!(modlist::changed_options(None, &[grass()]).is_empty());
+    assert!(modlist::changed_options(Some(&lock("", vec![], &[])), &[grass()]).is_empty());
+    // An update: the new option. One still unseen from before stays.
+    let previous = lock("0.3.0", vec![grass()], &["grass-distance"]);
+    assert_eq!(modlist::changed_options(Some(&previous), &[grass(), trees()]), ["grass-distance", "swaying-trees"]);
+    let previous = lock("0.3.0", vec![grass()], &[]);
+    assert_eq!(modlist::changed_options(Some(&previous), &[grass(), trees()]), ["swaying-trees"]);
+}
+
+#[test]
+fn states_show_the_installed_options_and_mark_seen_clears_them() {
+    let (_dir, layout) = workspace();
+    let offered = crate::manifest::bundled().unwrap();
+    let mut offered = offered;
+    offered.options = vec![grass(), trees()];
+    let mut settings = Settings::default();
+    settings.list_options.insert("swaying-trees".into(), "game".into());
+
+    // Nothing installed: the offered list's options, none new.
+    let states_before = states(&layout, &settings, Some(&offered));
+    assert_eq!(states_before.len(), 2);
+    assert!(states_before.iter().all(|s| !s.unseen));
+    assert_eq!(states_before[1].chosen.as_deref(), Some("game"));
+
+    let lock = Lockfile {
+        name: "List".into(),
+        version: "0.3.1".into(),
+        installed_at: chrono::Utc::now(),
+        mods: vec![],
+        plugins: vec![],
+        updating_to: None,
+        options: vec![grass()],
+        options_unseen: vec!["grass-distance".into()],
+    };
+    std::fs::create_dir_all(layout.internal()).unwrap();
+    modlist::save_lock(&layout, &lock).unwrap();
+    let installed = states(&layout, &settings, Some(&offered));
+    assert_eq!(installed.len(), 1, "the installed list's options");
+    assert!(installed[0].unseen);
+    assert_eq!(for_profile(&layout, MO2_PROFILE), vec![grass()]);
+
+    assert!(mark_seen(&layout).unwrap());
+    assert!(!states(&layout, &settings, Some(&offered))[0].unseen);
+    assert!(!mark_seen(&layout).unwrap());
+}

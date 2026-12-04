@@ -111,6 +111,15 @@ pub fn markdown(status: &StatusReport) -> String {
         u.dlss_preset,
         if u.frame_generation { "on" } else { "off" }
     );
+    for o in &status.list_options {
+        let choice = o.chosen.as_deref().map(str::to_string).unwrap_or_else(|| format!("auto (default {})", o.default));
+        let _ = writeln!(
+            md,
+            "- List setting {} (`{}`): {choice}. Sovngarde writes it each time it starts the game (`sovngarde modlist \
+             options`).",
+            o.name, o.id
+        );
+    }
     let _ = writeln!(
         md,
         "- Adult (NSFW) mods: **{}**",

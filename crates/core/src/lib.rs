@@ -59,6 +59,7 @@ pub mod ini;
 pub mod lab;
 pub mod launch;
 pub mod listfeed;
+pub mod listoptions;
 pub mod manifest;
 pub mod mcp;
 pub mod mo2;

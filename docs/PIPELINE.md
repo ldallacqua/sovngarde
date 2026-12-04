@@ -161,6 +161,8 @@ Needs SKSE and a connected Nexus Mods **Premium** account: Nexus only gives apps
 3. Mods are enabled in list order, so the last one has the highest priority.
 4. `plugins.txt` / `loadorder.txt`: base masters, Creation Club (`Skyrim.ccc`), then the list's pinned
    plugin order; plugins the user added are kept after them. LOOT is never run (see "Load order" in MODLIST.md).
+5. The list's settings are written (`listoptions::apply`, "Options" in [MODLIST.md](MODLIST.md)): keys in the
+   profile INIs, and INIs under Data in the mod "Sovngarde List Settings", which goes above every list mod.
 
 Skipped when the lockfile matches the list. FOMOD choices that don't fit the installer stop the step, with every
 problem listed ("Manifest format" in [MODLIST.md](MODLIST.md)).
@@ -192,6 +194,11 @@ from the Mods view. The installed list and the release candidate share it, so a 
 is already there for the release. Community Shaders saves its menu (END in game) to MO2's Overwrite; Play moves
 that `SettingsUser.json` into the mod before merging, so in-game edits are kept. Only changed files are written.
 MO2 caches the mod folders, so when something changes while MO2 runs, Play closes MO2 first.
+
+Then Play writes the list's settings (`listoptions::apply`): for each option, the player's choice or Auto's for
+the preset in use, as in the `modlist` step. The `Default` profile uses the installed list's options (from the
+lockfile); the release candidate uses the list the app offers, so a new option is tested there first. The mod
+"Sovngarde List Settings" keeps its place when the profile lists it, so a test mod above it stays above.
 
 `graphics::plan` resolves the automatic values against this PC (`hardware::detect`: the primary monitor's mode
 and the main GPU through DXGI):

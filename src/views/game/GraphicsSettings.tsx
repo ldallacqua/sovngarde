@@ -80,7 +80,7 @@ function scopeText(profiles: ProfileSupport[], t: Translate): string | null {
   return t("graphics.scopePartial", { profiles: names.join(", ") });
 }
 
-function Row({
+export function Row({
   label,
   aside,
   hint,

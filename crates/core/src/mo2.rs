@@ -412,7 +412,12 @@ pub fn enable_at_top(profile: &Path, mod_name: &str) -> Result<()> {
 
 /// Remove a mod's line from the profile's modlist.txt (the folder is left alone).
 pub fn remove_mod(layout: &Layout, mod_name: &str) -> Result<()> {
-    let path = layout.profile().join("modlist.txt");
+    remove_mod_in(&layout.profile(), mod_name)
+}
+
+/// Remove a mod's line from `profile`'s modlist.txt (the folder is left alone).
+pub fn remove_mod_in(profile: &Path, mod_name: &str) -> Result<()> {
+    let path = profile.join("modlist.txt");
     let Ok(raw) = std::fs::read_to_string(&path) else { return Ok(()) };
     let lines: Vec<&str> = raw
         .lines()

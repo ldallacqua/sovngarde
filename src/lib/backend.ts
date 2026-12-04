@@ -71,6 +71,8 @@ export interface Backend {
   screenResolution(): Promise<[number, number] | null>;
   /** This PC, what the game will run with these settings, and which profiles have the graphics mods. */
   graphicsInfo(settings: Settings): Promise<GraphicsInfo>;
+  /** Game options were opened: the list's new settings are no longer new. */
+  markListOptionsSeen(): Promise<StatusReport>;
   /** Windows' advanced display settings, where the monitor's refresh rate is set. */
   openDisplaySettings(): Promise<void>;
   bridgeInfo(): Promise<BridgeInfo>;
@@ -141,6 +143,7 @@ async function createTauriBackend(): Promise<Backend> {
     openLink: (url) => invoke("open_link", { url }),
     screenResolution: () => invoke("screen_resolution"),
     graphicsInfo: (settings) => invoke("graphics_info", { settings }),
+    markListOptionsSeen: () => invoke("mark_list_options_seen"),
     openDisplaySettings: () => invoke("open_display_settings"),
     bridgeInfo: () => invoke("bridge_info"),
     nexusConnect: (apiKey, shareWithMo2) => invoke("nexus_connect", { apiKey, shareWithMo2 }),

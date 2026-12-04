@@ -10,6 +10,7 @@ use crate::constants::{SKSE_VERSION, TARGET_GAME_VERSION};
 use crate::events::{StepId, StepStatus};
 use crate::game::{self, GameInstall, GameStore};
 use crate::listfeed;
+use crate::listoptions;
 use crate::mo2;
 use crate::modlist;
 use crate::pipeline;
@@ -67,6 +68,8 @@ pub struct StatusReport {
     pub modlist_needs_app: Option<listfeed::NeedsApp>,
     /// The Visual C++ runtime the list's SKSE plugins need.
     pub vc_runtime: vcruntime::VcRuntime,
+    /// The list's settings, as Game options show them (`listoptions`).
+    pub list_options: Vec<listoptions::OptionState>,
     pub stock_manifest_files: Option<usize>,
     pub quarantined: Vec<String>,
     pub applied_tweaks: Vec<String>,
@@ -167,6 +170,7 @@ pub fn collect(settings: &Settings) -> StatusReport {
         modlist_update: offered.as_ref().and_then(|m| listfeed::pending_update(&layout, m)),
         modlist_needs_app: listfeed::needs_app(),
         vc_runtime,
+        list_options: listoptions::states(&layout, settings, offered.as_ref()),
         stock_manifest_files: snapshot::load(&layout).map(|m| m.files.len()),
         quarantined: state.quarantined.clone(),
         applied_tweaks: state.applied_tweaks.clone(),

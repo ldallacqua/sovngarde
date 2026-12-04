@@ -120,6 +120,8 @@ fn describes_an_update_from_the_lockfile() {
         mods,
         plugins: vec![],
         updating_to: None,
+        options: vec![],
+        options_unseen: vec![],
     };
     std::fs::create_dir_all(layout.internal()).unwrap();
     std::fs::write(modlist::lock_path(&layout), serde_json::to_string(&lock).unwrap()).unwrap();

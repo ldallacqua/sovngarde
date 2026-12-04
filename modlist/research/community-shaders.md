@@ -146,8 +146,10 @@ the hand installs):
   `DynDOLOD-Grass-Mode = 0`. The old list used 40000 [L]; the author now writes 100000 [R].
   - NGIO 2.3.1 fills in every missing setting and saves the file where it is, opened in place (`OPEN_EXISTING`).
     Under MO2 that is the mod's own file, so no second INI lands in Overwrite [R].
+  - Shipped in list 0.3.1 as the option `grass-distance`. The file now lives in the mod "Sovngarde List Settings",
+    above NGIO, and NGIO saves into that copy. Play sets the four values again each time.
 - **Tree Wind:** the `Curation` profile's `SkyrimPrefs.ini` has `[Trees] uiMaxSkinnedTreesToRender=200` (was 40),
-  the tip on Tree Wind's page. It is not in the list yet: the manifest needs an INI tweak for it.
+  the tip on Tree Wind's page. Shipped in list 0.3.1 as the option `swaying-trees`.
 - **Engine Fixes:** the shipped `EngineFixes.toml`, unchanged. Its memory manager is on, so the preloader matters.
 - **Display Tweaks:** the shipped INI, unchanged: VSync on, a 240 fps limit, and the display mode from
   `SkyrimPrefs.ini` (borderless, 3840×2160 on the owner's PC). Sovngarde now writes `SSEDisplayTweaks_Custom.ini`
@@ -212,5 +214,6 @@ relies on:
   16 of 16 stops, save and load. The FullScreenBlur error is still in the log: the menus' background blur is off.
 - **Particle Patch choices:** custom textures and fake glow as particle light stay on for 0.3.0. The owner
   approves them with the manifest.
-- **Not shipped yet:** the NGIO grass settings and Tree Wind's tree count. The manifest can't carry list files or
-  INI settings yet.
+- **Shipped in 0.3.1:** the NGIO grass settings and Tree Wind's tree count, as list options (`grass-distance`,
+  `swaying-trees`). Low keeps the game's values. The lab's `GrassControl.ini` had gone missing from the NGIO mod
+  before 0.3.0's in-world tests, so those most likely ran with the game's grass distance.

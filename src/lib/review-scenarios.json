@@ -190,6 +190,12 @@
     "goal": "Set game preferences."
   },
   {
+    "id": "options-list-settings",
+    "stage": "options",
+    "scroll": "[data-review=list-options]",
+    "goal": "First setup, before the mod list is installed: see the list's own settings and when they are used."
+  },
+  {
     "id": "options-nsfw",
     "stage": "options",
     "goal": "Review the enabled adult-content option."
@@ -366,6 +372,11 @@
     "goal": "Understand that a newer list waits for a Sovngarde update."
   },
   {
+    "id": "ready-list-options-new",
+    "stage": "ready",
+    "goal": "After a list update that brought settings: see which ones, and open Game options to check them."
+  },
+  {
     "id": "new-install-all-done",
     "stage": "ready",
     "goal": "Open a newly installed Sovngarde over a finished setup (nothing remembered from clicks): every stage, Welcome and DLC included, shows done."
@@ -521,6 +532,20 @@
     "stage": "ready",
     "view": "game",
     "goal": "Player (Game tab) when Sovngarde couldn't read the graphics card or the monitor: see what Auto falls back to."
+  },
+  {
+    "id": "game-list-options-new",
+    "stage": "ready",
+    "view": "game",
+    "scroll": "[data-review=list-options]",
+    "goal": "Player (Game tab) right after a list update: find the new list settings, see what Sovngarde picked, and change one."
+  },
+  {
+    "id": "game-list-options-custom",
+    "stage": "ready",
+    "view": "game",
+    "scroll": "[data-review=list-options]",
+    "goal": "Player (Game tab) who picked the game default for grass: see their choice and how to go back to Auto."
   },
   {
     "id": "game-before-setup",

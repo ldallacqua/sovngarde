@@ -23,7 +23,7 @@ use crate::error::IoContext;
 use crate::events::StepContext;
 use crate::fomod;
 use crate::game;
-use crate::manifest::{self, GameTarget, Install, Manifest, ManifestMod, Source};
+use crate::manifest::{self, GameTarget, Install, ListOption, Manifest, ManifestMod, Source};
 use crate::mo2;
 use crate::nexus;
 use crate::rootbuilder;
@@ -70,6 +70,26 @@ pub struct Lockfile {
     /// Set while an install or update to this list version runs; an interrupted one leaves it set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub updating_to: Option<String>,
+    /// The installed list's settings ([`crate::listoptions`]), which Sovngarde writes at every Play.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<ListOption>,
+    /// Options the last update added or changed that the player hasn't looked at in Game options yet.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub options_unseen: Vec<String>,
+}
+
+/// The options an update adds or changes, by id: what the player should look at. A first install has none to
+/// point out: the player picks them while setting up.
+pub fn changed_options(previous: Option<&Lockfile>, offered: &[ListOption]) -> Vec<String> {
+    let Some(previous) = previous.filter(|p| !p.version.is_empty()) else { return Vec::new() };
+    offered
+        .iter()
+        .filter(|o| {
+            previous.options_unseen.contains(&o.id)
+                || !previous.options.iter().any(|old| old.id == o.id && old.same_effect(o))
+        })
+        .map(|o| o.id.clone())
+        .collect()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -142,7 +162,7 @@ pub fn load_lock(layout: &Layout) -> Option<Lockfile> {
     serde_json::from_str(&raw).ok()
 }
 
-fn save_lock(layout: &Layout, lock: &Lockfile) -> Result<()> {
+pub(crate) fn save_lock(layout: &Layout, lock: &Lockfile) -> Result<()> {
     let path = lock_path(layout);
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).at(parent)?;
@@ -221,6 +241,8 @@ pub fn install(ctx: &StepContext, layout: &Layout, manifest: &Manifest, api_key:
         mods: Vec::new(),
         plugins: Vec::new(),
         updating_to: None,
+        options: Vec::new(),
+        options_unseen: Vec::new(),
     });
     lock.updating_to = Some(manifest.version.clone());
     save_lock(layout, &lock)?;
@@ -273,6 +295,8 @@ pub fn install(ctx: &StepContext, layout: &Layout, manifest: &Manifest, api_key:
     lock.plugins = manifest.plugins.clone();
     lock.installed_at = Utc::now();
     lock.updating_to = None;
+    lock.options_unseen = changed_options(previous.as_ref(), &manifest.options);
+    lock.options = manifest.options.clone();
     save_lock(layout, &lock)?;
     Ok(report)
 }

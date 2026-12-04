@@ -173,6 +173,8 @@ export interface Settings {
   allowAdultContent: boolean;
   language: Language | null;
   nexus: NexusAccount | null;
+  /** The player's choice for each list option, by option id. Missing: Auto. */
+  listOptions: Record<string, string>;
 }
 
 export interface GameInstall {
@@ -251,6 +253,8 @@ export interface StatusReport {
   modlistNeedsApp: { version: string; minAppVersion: string } | null;
   /** The Visual C++ runtime the list's SKSE plugins need (vcruntime::VcRuntime). */
   vcRuntime: VcRuntime;
+  /** The list's settings, as Game options show them. */
+  listOptions: ListOptionState[];
   stockManifestFiles: number | null;
   quarantined: string[];
   appliedTweaks: string[];
@@ -276,6 +280,30 @@ export interface ListUpdate {
   removed: number;
   downloadSize: number;
   notesUrl: string;
+  /** Settings the update adds to Game options, and settings whose effect it changes. */
+  optionsAdded: OptionName[];
+  optionsChanged: OptionName[];
+}
+
+/** listoptions::OptionName */
+export interface OptionName {
+  id: string;
+  name: string;
+}
+
+/** A setting the list makes (listoptions::OptionState): Sovngarde picks a choice, the player may pick another. */
+export interface ListOptionState {
+  id: string;
+  name: string;
+  why: string;
+  /** The automatic choice, unless `presets` names another one for the graphics preset in use. */
+  default: string;
+  presets: Partial<Record<GamePreset, string>>;
+  choices: { id: string; name: string }[];
+  /** The player's choice. null: Auto. */
+  chosen: string | null;
+  /** The last update added or changed it, and Game options haven't been opened since. */
+  unseen: boolean;
 }
 
 export interface VcRuntime {

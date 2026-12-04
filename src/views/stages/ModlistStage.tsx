@@ -19,6 +19,7 @@ import {
   LoaderCircle,
   Package,
   RefreshCw,
+  SlidersHorizontal,
   Sparkles,
   TriangleAlert,
 } from "lucide-react";
@@ -26,7 +27,7 @@ import { AnimatePresence, motion, type Variants } from "motion/react";
 import { useEffect, useState } from "react";
 import { Badge, Button, StageBlock, Switch } from "@/components/ui";
 import { formatBytes } from "@/lib/format";
-import { modDescription, useT, type Translate } from "@/lib/i18n";
+import { listOptionNames, modDescription, useT, type Translate } from "@/lib/i18n";
 import { listStagger, stageItem } from "@/lib/motion";
 import { useStore } from "@/lib/store";
 import type { ListUpdate, ModView, ModlistStatus } from "@/lib/types";
@@ -286,6 +287,26 @@ export function ModlistStage() {
 const CONFIRM_ID = "list-update-confirm";
 
 /** "24 new mods · 1 removed": the counts that aren't zero. */
+/** The settings an update adds or changes, and where the player changes them. Nothing when it has none. */
+export function UpdateOptionsLine({ update }: { update: ListUpdate }) {
+  const t = useT();
+  const language = useStore((s) => s.language);
+  if (update.optionsAdded.length === 0 && update.optionsChanged.length === 0) return null;
+  const parts = [
+    update.optionsAdded.length > 0 ? t("modlist.updateOptionsNew", { names: listOptionNames(language, update.optionsAdded) }) : null,
+    update.optionsChanged.length > 0
+      ? t("modlist.updateOptionsChanged", { names: listOptionNames(language, update.optionsChanged) })
+      : null,
+    t("modlist.updateOptionsWhere"),
+  ].filter(Boolean);
+  return (
+    <p className="mt-1.5 flex items-start gap-2 text-[12.5px] leading-relaxed text-frost-200">
+      <SlidersHorizontal className="mt-[3px] size-3.5 shrink-0" strokeWidth={2.2} />
+      <span>{parts.join(" ")}</span>
+    </p>
+  );
+}
+
 export function updateSummary(t: Translate, update: ListUpdate): string {
   const parts = (
     [
@@ -339,6 +360,7 @@ function UpdateCard({
           <p className={clsx("mt-2 text-[12.5px] leading-relaxed", safe ? "text-moss-300" : "text-amber-200")}>
             {safe ? t("modlist.updateSavesSafe") : t("modlist.updateNewGame")}
           </p>
+          <UpdateOptionsLine update={update} />
         </div>
         <Button variant="ghost" size="sm" trailingIcon={ExternalLink} onClick={onNotes} className="shrink-0">
           {t("modlist.updateNotes")}

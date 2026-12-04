@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "name": "Sovngarde Starter",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "channel": "beta",
   "game": {
     "id": "skyrimse",
     "version": "1.5.97",
     "edition": "anniversary"
   },
-  "minAppVersion": "0.1.2",
+  "minAppVersion": "0.1.3",
   "savesFrom": "0.2.0",
   "mods": [
     {
@@ -651,5 +651,113 @@
     "Particle Patch.esp",
     "TerrainHelper.esp",
     "Alternate Start - Live Another Life.esp"
+  ],
+  "options": [
+    {
+      "id": "grass-distance",
+      "name": "Grass distance",
+      "why": "How far away grass is drawn. Far grass fills the landscape and costs some frame rate.",
+      "default": "far",
+      "presets": {
+        "Low": "game"
+      },
+      "choices": [
+        {
+          "id": "far",
+          "name": "Far",
+          "ini": [
+            {
+              "file": "SKSE/Plugins/GrassControl.ini",
+              "section": "GrassConfig",
+              "key": "Extend-grass-distance",
+              "value": "true"
+            },
+            {
+              "file": "SKSE/Plugins/GrassControl.ini",
+              "section": "GrassConfig",
+              "key": "Overwrite-grass-distance",
+              "value": "100000"
+            },
+            {
+              "file": "SKSE/Plugins/GrassControl.ini",
+              "section": "GrassConfig",
+              "key": "Overwrite-grass-fade-range",
+              "value": "0"
+            },
+            {
+              "file": "SKSE/Plugins/GrassControl.ini",
+              "section": "GrassConfig",
+              "key": "DynDOLOD-Grass-Mode",
+              "value": "0"
+            }
+          ]
+        },
+        {
+          "id": "game",
+          "name": "Game default",
+          "ini": [
+            {
+              "file": "SKSE/Plugins/GrassControl.ini",
+              "section": "GrassConfig",
+              "key": "Extend-grass-distance",
+              "value": "false"
+            },
+            {
+              "file": "SKSE/Plugins/GrassControl.ini",
+              "section": "GrassConfig",
+              "key": "Overwrite-grass-distance",
+              "value": "-1"
+            },
+            {
+              "file": "SKSE/Plugins/GrassControl.ini",
+              "section": "GrassConfig",
+              "key": "Overwrite-grass-fade-range",
+              "value": "-1"
+            },
+            {
+              "file": "SKSE/Plugins/GrassControl.ini",
+              "section": "GrassConfig",
+              "key": "DynDOLOD-Grass-Mode",
+              "value": "0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "swaying-trees",
+      "name": "Trees in the wind",
+      "why": "How many nearby trees move in the wind. More trees cost some frame rate.",
+      "default": "many",
+      "presets": {
+        "Low": "game"
+      },
+      "choices": [
+        {
+          "id": "many",
+          "name": "Many (200)",
+          "ini": [
+            {
+              "file": "SkyrimPrefs.ini",
+              "section": "Trees",
+              "key": "uiMaxSkinnedTreesToRender",
+              "value": "200"
+            }
+          ]
+        },
+        {
+          "id": "game",
+          "name": "Game default (40)",
+          "ini": [
+            {
+              "file": "SkyrimPrefs.ini",
+              "section": "Trees",
+              "key": "uiMaxSkinnedTreesToRender",
+              "value": "40"
+            }
+          ]
+        }
+      ]
+    }
   ]
 }
