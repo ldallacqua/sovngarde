@@ -7,7 +7,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && vite build --config vite.setup.config.ts",
     "preview": "vite preview",
     "review:shots": "pnpm build && node scripts/review-shots.mjs",
     "typecheck": "tsc --noEmit",
@@ -15,7 +15,8 @@
     "app:dev": "tauri dev",
     "app:build": "tauri build",
     "test:rust": "cargo test --workspace",
-    "cli": "cargo run -q -p sovngarde-cli --"
+    "cli": "cargo run -q -p sovngarde-cli --",
+    "setup:build": "vite build --config vite.setup.config.ts && cargo build --release -p sovngarde-setup"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

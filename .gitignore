@@ -4,6 +4,8 @@
 # Frontend
 node_modules/
 dist/
+dist-setup/
+/release/
 /review/
 
 # Tauri generated schemas

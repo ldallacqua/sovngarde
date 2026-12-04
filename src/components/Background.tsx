@@ -8,12 +8,17 @@ import { useEffect, useRef } from "react";
 import { useStore } from "@/lib/store";
 
 export function Background() {
+  const ready = useStore((s) => s.status?.ready === true);
+  const running = useStore((s) => s.running);
+  return <Sky ready={ready} running={running} />;
+}
+
+/** The night sky itself, without the store: the installer uses it too. */
+export function Sky({ ready = false, running = false }: { ready?: boolean; running?: boolean }) {
   const mx = useMotionValue(0);
   const my = useMotionValue(0);
   const sx = useSpring(mx, { stiffness: 35, damping: 18 });
   const sy = useSpring(my, { stiffness: 35, damping: 18 });
-  const ready = useStore((s) => s.status?.ready === true);
-  const running = useStore((s) => s.running);
 
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
