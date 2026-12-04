@@ -35,6 +35,9 @@
 - **`sovngarde-loot`** (`crates/loot`) — curator-only program for `curate sort`: LOOT's library (libloot) reads a
   JSON request on stdin and prints the sorted order and LOOT's notes. GPL-3.0-or-later like libloot, so it is a
   separate process that the MIT crates never link, and it is not bundled with the app.
+- **`sovngarde-setup`** (`crates/setup`) — the installer, kept apart from the app so it stays small: tao + wry for a
+  frameless WebView window that renders `src/setup/`, the payload format, shortcuts, the Installed apps entry and
+  the uninstaller. `sovngarde-pack` appends the app to it. Details: [RELEASING.md](RELEASING.md).
 - **`sovngarde-desktop`** (`src-tauri`) — Tauri 2 app. Each `#[tauri::command]` calls core on a blocking
   thread. The executable also serves MCP when started with the `mcp` argument, so end users only need one exe.
 
@@ -48,6 +51,10 @@ The pipeline reports through a `Reporter` trait (`events.rs`):
 | `progress { step, fraction \| null, message }` | Progress of the running step (`null` = indeterminate). |
 | `stepStatus { step, status, message }` | `pending → running → done \| skipped \| failed`. |
 | `steamQr { step, rows }` | DepotDownloader's console QR code, row by row. Empty rows = signed in. |
+
+The self-update (`update.rs`) has its own status, `UpdateStatus`, which the desktop shell sends on
+`sovngarde://update` whenever it changes. The installed app holds the named mutex `Local\Sovngarde.App`, so the
+setup can tell it is running.
 
 The desktop shell emits them on `sovngarde://event` and a final `sovngarde://run-finished`
 (`{ steps, ok, cancelled, error }`). The CLI prints them; the MCP server buffers them into the tool result.

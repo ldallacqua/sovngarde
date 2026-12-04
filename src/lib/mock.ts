@@ -31,6 +31,8 @@ import type {
   StepId,
   StepStatus,
   TweakState,
+  UpdatePhase,
+  UpdateStatus,
   WorldProgress,
   WorldReport,
   WorldTest,
@@ -104,6 +106,57 @@ export interface MockPreview {
   gameTest?: { phase: GameTestPhase; elapsedSecs: number };
   /** An in-world test is running, this far along, started this long ago. */
   worldTest?: { progress: WorldProgress; elapsedSecs: number };
+  /** The "update ready" dialog starts open. */
+  updateDialog?: boolean;
+}
+
+const UPDATE_NOTES = [
+  "- Sovngarde now installs, updates and uninstalls itself, with no admin rights.",
+  "- Updates download in the background and install when you restart.",
+  "- FOMOD installers with many pages keep your choices when you go back.",
+  "- The mod list's load order is checked by LOOT before every release.",
+].join("\n");
+const UPDATE_NOTES_PT = [
+  "- O Sovngarde agora se instala, se atualiza e se desinstala sozinho, sem precisar de administrador.",
+  "- As atualizações baixam em segundo plano e instalam quando você reinicia.",
+  "- Instaladores FOMOD com muitas páginas guardam suas escolhas quando você volta.",
+  "- A ordem de carregamento da lista passa pelo LOOT antes de cada versão.",
+].join("\n");
+
+/** The self-update's status in a preview: `update-*` scenarios, or `?update=ready|downloading|failed|checking|dev|notConfigured`. */
+function mockUpdate(phase: UpdatePhase | null): UpdateStatus {
+  const base: UpdateStatus = {
+    current: "0.1.0",
+    phase: "upToDate",
+    version: null,
+    notes: null,
+    notesPt: null,
+    received: 0,
+    total: 0,
+    error: null,
+    checkedAt: new Date(Date.now() - 12 * 60_000).toISOString(),
+  };
+  const size = 31_457_280;
+  switch (phase) {
+    case "ready":
+      return { ...base, phase, version: "0.2.0", notes: UPDATE_NOTES, notesPt: UPDATE_NOTES_PT, received: size, total: size };
+    case "downloading":
+      return { ...base, phase, version: "0.2.0", notes: UPDATE_NOTES, notesPt: UPDATE_NOTES_PT, received: Math.round(size * 0.62), total: size };
+    case "failed":
+      return {
+        ...base,
+        phase,
+        error: "Network error: https://github.com/ldallacqua/sovngarde/releases/latest/download/latest.json: Connection Failed: Connect error: connection timed out",
+      };
+    case "checking":
+    case "idle":
+      return { ...base, phase: "checking", checkedAt: null };
+    case "dev":
+    case "notConfigured":
+      return { ...base, phase, checkedAt: null };
+    default:
+      return base;
+  }
 }
 
 /** The in-world test's stops, as in gametest::world::TOUR. */
@@ -333,7 +386,7 @@ export function createMockBackend(): Backend {
   const testLive = scenarioId === "ready-test-live";
   // Scenarios with the game already running through MO2 (and one with the close prompt open).
   const playingScenario =
-    scenarioId === "ready-playing" || scenarioId === "ready-close-playing" || scenarioId === "ready-quit-pending" || scenarioId === "ready-candidate-playing" || testLive || worldLive;
+    scenarioId === "update-dialog-playing" || scenarioId === "ready-playing" || scenarioId === "ready-close-playing" || scenarioId === "ready-quit-pending" || scenarioId === "ready-candidate-playing" || testLive || worldLive;
   // Curator scenarios: a Curation profile with trial mods (the release candidate), and one with it running.
   const candidate = scenarioId === "ready-candidate" || scenarioId === "ready-candidate-playing" || scenarioId === "mods-candidate" || testScenario
     ? { trial: ["Static Mesh Improvement Mod - SMIM", "Immersive Citizens - AI Overhaul SSE"] }
@@ -360,6 +413,20 @@ export function createMockBackend(): Backend {
   let gameFrom = playingScenario ? 0 : Infinity;
   let gameUntil = playingScenario ? Infinity : 0;
   const gameRunning = () => Date.now() >= gameFrom && Date.now() < gameUntil;
+  // The self-update.
+  const updateHandlers = new Set<(status: UpdateStatus) => void>();
+  const updatePhase: UpdatePhase | null =
+    scenarioId === "update-ready" || scenarioId?.startsWith("update-dialog") || scenarioId === "settings-update-ready" ? "ready"
+      : scenarioId === "update-downloading" || scenarioId === "settings-update-downloading" ? "downloading"
+        : scenarioId === "settings-update-failed" ? "failed"
+          : scenarioId === "settings-update-dev" ? "dev"
+            : scenario ? null
+              : (params.get("update") as UpdatePhase | null);
+  let update = mockUpdate(updatePhase);
+  const setUpdate = (next: UpdateStatus) => {
+    update = next;
+    updateHandlers.forEach((h) => h(update));
+  };
 
   const stored = (() => {
     try {
@@ -804,7 +871,7 @@ export function createMockBackend(): Backend {
     // Scenarios of a view other than the journey: setup finished, unless the name says otherwise.
     const viewScenario = /^(game|settings|studio)(?=-|$)/.exec(id)?.[1] as "game" | "settings" | "studio" | undefined;
     const done = id.endsWith("-done") || playingScenario || id === "ready-candidate" || testScenario || id.startsWith("mods-") || id === "rail-hidden" ||
-      (viewScenario !== undefined && !id.endsWith("-before-setup")) || id === "ready-preset-pending";
+      (viewScenario !== undefined && !id.endsWith("-before-setup")) || id === "ready-preset-pending" || id.startsWith("update-");
     const failed = id.endsWith("-failed") && id !== "ready-stale-failure";
     const working = id.endsWith("-running") || id.startsWith("console-");
     const consoleFlow = id.startsWith("console-");
@@ -908,6 +975,7 @@ export function createMockBackend(): Backend {
       quitPending: id === "ready-quit-pending",
       view: id.startsWith("mods-") ? "mods" : viewScenario,
       railHidden: id === "rail-hidden",
+      updateDialog: id.startsWith("update-dialog"),
       ...(testLive && { gameTest: { phase: "shaders" as const, elapsedSecs: 74 } }),
       ...(worldLive && {
         worldTest: {
@@ -1104,6 +1172,26 @@ export function createMockBackend(): Backend {
       persist();
     },
     pickFolder: async () => "D:\\Games\\Sovngarde",
+    updateStatus: async () => update,
+    updateCheck: async () => {
+      if (update.phase === "dev" || update.phase === "notConfigured" || update.phase === "checking" || update.phase === "downloading") return;
+      const before = update;
+      // A check with an update waiting only looks for a newer one, quietly.
+      if (before.phase !== "ready") setUpdate({ ...before, phase: "checking", error: null });
+      await sleep(1400);
+      setUpdate(before.phase === "ready" ? { ...before, checkedAt: new Date().toISOString() } : { ...mockUpdate(null), checkedAt: new Date().toISOString() });
+    },
+    updateApply: async () => {
+      if (running) return "run";
+      if (gameRunning()) return "game";
+      await sleep(700);
+      console.info("[mock] Sovngarde would close now, update and open again.");
+      return null;
+    },
+    onUpdate: async (handler) => {
+      updateHandlers.add(handler);
+      return () => updateHandlers.delete(handler);
+    },
     onEvent: async (handler) => {
       eventHandlers.add(handler);
       return () => eventHandlers.delete(handler);

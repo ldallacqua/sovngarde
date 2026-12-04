@@ -40,6 +40,8 @@ const REPOSITORY: &str = "https://github.com/ldallacqua/sovngarde";
 const NEXUS_CREDENTIAL: &str = "Sovngarde_NexusApiKey";
 /// The app's WebView2 data, under `%LOCALAPPDATA%` (Tauri names it after the app identifier).
 const WEBVIEW_DATA: &str = "io.github.ldallacqua.sovngarde";
+/// The folder in `%TEMP%` the app downloads update setups to (core's `update::download_dir`).
+const UPDATE_DOWNLOADS: &str = "Sovngarde-Update";
 
 /// What `install.json` says.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -346,6 +348,8 @@ pub fn uninstall(dir: &Path, delete_settings: bool, report: &dyn Fn(Value)) -> R
     for lnk in [start_menu_shortcut(), desktop_shortcut()] {
         let _ = fs::remove_file(lnk);
     }
+    // Setups the app downloaded for updates (core's `update::download_dir`).
+    let _ = fs::remove_dir_all(std::env::temp_dir().join(UPDATE_DOWNLOADS));
     let mut left = Vec::new();
     if dir.exists() {
         clean_leftovers(dir);

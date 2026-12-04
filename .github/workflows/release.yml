@@ -1,0 +1,92 @@
+name: Release
+
+# A tag like v0.2.0 builds Sovngarde-Setup.exe, signs it for the updater and publishes a GitHub release with
+# latest.json, which installed copies read. Run by hand (workflow_dispatch), it only builds and uploads the
+# files as a workflow artifact. See docs/RELEASING.md.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build, sign and publish
+    runs-on: windows-latest
+    env:
+      CARGO_TARGET_DIR: C:\t
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Check the version
+        id: version
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } else { "" }
+          $version = node scripts/release.mjs check $tag
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      # Runs `pnpm build` first (tauri.conf.json), which also builds the setup's page into dist-setup/.
+      - name: Build the app
+        run: pnpm tauri build --no-bundle
+
+      - name: Build the setup
+        run: cargo build --release -p sovngarde-setup
+
+      - name: Pack Sovngarde-Setup.exe
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release | Out-Null
+          C:\t\release\sovngarde-pack.exe --setup C:\t\release\sovngarde-setup.exe --app C:\t\release\sovngarde-desktop.exe --license LICENSE --out release\Sovngarde-Setup.exe
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Sign for the updater
+        id: sign
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if (-not $env:TAURI_SIGNING_PRIVATE_KEY) {
+            if ("${{ github.ref_type }}" -eq "tag") { Write-Error "The TAURI_SIGNING_PRIVATE_KEY secret is missing: a release must be signed."; exit 1 }
+            Write-Warning "No signing key: the files are built but not signed."
+            "signed=false" >> $env:GITHUB_OUTPUT
+            exit 0
+          }
+          pnpm tauri signer sign --app-version ${{ steps.version.outputs.version }} release\Sovngarde-Setup.exe
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          node scripts/release.mjs manifest --setup release\Sovngarde-Setup.exe --out release
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          "signed=true" >> $env:GITHUB_OUTPUT
+
+      - name: Upload the files
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sovngarde-${{ steps.version.outputs.version }}
+          path: release/
+          if-no-files-found: error
+
+      - name: Publish the release
+        if: github.ref_type == 'tag' && steps.sign.outputs.signed == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" release\Sovngarde-Setup.exe release\latest.json --title "Sovngarde ${{ steps.version.outputs.version }}" --notes-file release\release-notes.md --verify-tag
+          if ($LASTEXITCODE -ne 0) { exit 1 }

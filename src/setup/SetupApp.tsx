@@ -343,6 +343,11 @@ function Pill({ tone, children }: { tone: "gold" | "moss" | "amber"; children: R
   );
 }
 
+/** A dark backing for the primary button, so its dimmed (disabled) look doesn't show the mountains through. */
+function Solid({ children }: { children: ReactNode }) {
+  return <span className="inline-flex rounded-2xl bg-ink-950">{children}</span>;
+}
+
 function Actions({ children }: { children: ReactNode }) {
   return (
     <motion.div variants={item} className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
@@ -355,10 +360,11 @@ function Note({ icon: Icon, tone = "muted", children }: { icon: LucideIcon; tone
   return (
     <motion.p
       variants={item}
-      className={clsx("mt-4 flex max-w-[480px] items-center justify-center gap-2 text-[12.5px]", tone === "warn" ? "text-amber-glow" : "text-snow-400")}
+      className={clsx("mt-4 max-w-[480px] text-balance text-[12.5px] leading-relaxed", tone === "warn" ? "text-amber-glow" : "text-snow-400")}
     >
-      <Icon className="size-3.5 shrink-0" strokeWidth={2.1} />
-      <span>{children}</span>
+      {/* Inline, so the icon stays by the first word when the text wraps. */}
+      <Icon className="mr-1.5 inline size-3.5 -translate-y-px align-middle" strokeWidth={2.1} />
+      {children}
     </motion.p>
   );
 }
@@ -427,9 +433,11 @@ function StartScreen({
       );
       body = t("setup.updateBody");
       actions = (
-        <Button ref={primary} variant="primary" size="xl" icon={RefreshCw} disabled={blocked} onClick={onInstall} className="min-w-[230px]">
-          {t("setup.update")}
-        </Button>
+        <Solid>
+          <Button ref={primary} variant="primary" size="xl" icon={RefreshCw} disabled={blocked} onClick={onInstall} className="min-w-[230px]">
+            {t("setup.update")}
+          </Button>
+        </Solid>
       );
       break;
     case "same":
@@ -437,9 +445,11 @@ function StartScreen({
       body = t("setup.sameBody");
       actions = (
         <>
-          <Button ref={primary} variant="primary" size="xl" trailingIcon={ArrowRight} disabled={blocked} onClick={() => send({ t: "open" })} className="min-w-[230px]">
-            {t("setup.open")}
-          </Button>
+          <Solid>
+            <Button ref={primary} variant="primary" size="xl" trailingIcon={ArrowRight} disabled={blocked} onClick={() => send({ t: "open" })} className="min-w-[230px]">
+              {t("setup.open")}
+            </Button>
+          </Solid>
           <Button variant="secondary" size="lg" icon={RotateCcw} disabled={blocked} onClick={onInstall}>
             {t("setup.reinstall")}
           </Button>
@@ -451,9 +461,11 @@ function StartScreen({
       body = t("setup.newerBody", v);
       actions = (
         <>
-          <Button ref={primary} variant="primary" size="xl" trailingIcon={ArrowRight} disabled={blocked} onClick={() => send({ t: "open" })} className="min-w-[230px]">
-            {t("setup.open")}
-          </Button>
+          <Solid>
+            <Button ref={primary} variant="primary" size="xl" trailingIcon={ArrowRight} disabled={blocked} onClick={() => send({ t: "open" })} className="min-w-[230px]">
+              {t("setup.open")}
+            </Button>
+          </Solid>
           <Button variant="secondary" size="lg" disabled={blocked} onClick={onInstall}>
             {t("setup.installAnyway", v)}
           </Button>
@@ -463,9 +475,11 @@ function StartScreen({
     default:
       body = t("setup.pitch");
       actions = (
-        <Button ref={primary} variant="primary" size="xl" trailingIcon={ArrowRight} disabled={blocked} onClick={onInstall} className="min-w-[230px]">
-          {t("setup.install")}
-        </Button>
+        <Solid>
+          <Button ref={primary} variant="primary" size="xl" trailingIcon={ArrowRight} disabled={blocked} onClick={onInstall} className="min-w-[230px]">
+            {t("setup.install")}
+          </Button>
+        </Solid>
       );
   }
 
@@ -528,7 +542,7 @@ function StartScreen({
         )}
       </AnimatePresence>
 
-      <motion.footer variants={item} className="absolute inset-x-0 bottom-3.5 text-[11.5px] tracking-wide text-snow-500">
+      <motion.footer variants={item} className="absolute inset-x-0 bottom-3.5 text-[11.5px] tracking-wide text-snow-400 [text-shadow:0_1px_3px_rgb(0_0_0/0.7)]">
         {t("setup.version", { version: init.version })}
         <span className="mx-2 opacity-50">·</span>
         {t("setup.footer", { mb })}
@@ -630,7 +644,7 @@ function StepRow({ label, state }: { label: string; state: StepState | undefined
     <li
       className={clsx(
         "relative flex h-10 items-center gap-3 rounded-xl px-3 text-[13px] transition-colors duration-300",
-        state === "running" ? "bg-gold-300/[0.07] text-snow-50" : state ? "text-snow-200" : "text-snow-500",
+        state === "running" ? "bg-gold-300/[0.07] text-snow-50" : state ? "text-snow-200" : "text-snow-400",
       )}
     >
       <span className="relative grid size-5 shrink-0 place-items-center">
@@ -699,6 +713,9 @@ function DoneScreen({ primary, result, reopened }: { primary: React.RefObject<HT
   );
 }
 
+/** Windows errors that mean another program holds or blocks a file: access denied (5), in use (32). */
+const LOCKED = /os error (5|32)\b|access is denied|being used by another process/i;
+
 function ErrorScreen({ primary, error, onRetry }: { primary: React.RefObject<HTMLButtonElement | null>; error: string; onRetry: () => void }) {
   const t = useT();
   const [copied, setCopied] = useState(false);
@@ -729,6 +746,7 @@ function ErrorScreen({ primary, error, onRetry }: { primary: React.RefObject<HTM
       >
         {error}
       </motion.pre>
+      {LOCKED.test(error) && <Note icon={AlertTriangle} tone="warn">{t("setup.lockedHint")}</Note>}
       <Actions>
         <Button ref={primary} variant="primary" size="lg" icon={RotateCcw} onClick={onRetry} className="min-w-[180px]">
           {t("setup.tryAgain")}
@@ -797,7 +815,7 @@ function ConfirmScreen({
           {t("setup.cancel")}
         </Button>
       </Actions>
-      <motion.footer variants={item} className="absolute inset-x-0 bottom-3.5 text-[11.5px] tracking-wide text-snow-500">
+      <motion.footer variants={item} className="absolute inset-x-0 bottom-3.5 text-[11.5px] tracking-wide text-snow-400 [text-shadow:0_1px_3px_rgb(0_0_0/0.7)]">
         {t("setup.version", { version: init.version })}
         <span className="mx-2 opacity-50">·</span>
         <span className="font-mono">{shorten(init.dir, 56)}</span>

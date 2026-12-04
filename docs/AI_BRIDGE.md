@@ -5,11 +5,14 @@ Sovngarde is an MCP server over stdio (newline-delimited JSON-RPC 2.0, protocol 
 
 ## Connect
 
-Installed app:
+Installed app (the setup installs it here, and updates keep the path):
 
 ```powershell
-claude mcp add sovngarde -- "C:\path\to\sovngarde-desktop.exe" mcp
+claude mcp add sovngarde -- "$env:LOCALAPPDATA\Programs\Sovngarde\Sovngarde.exe" mcp
 ```
+
+An MCP server started from the installed app keeps running through an update: the setup swaps the files without
+closing it, and the next start runs the new version.
 
 From a checkout (this repo's `.mcp.json` does this for you):
 

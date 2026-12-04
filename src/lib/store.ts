@@ -17,6 +17,8 @@ import type {
   PipelineEvent,
   Settings,
   StatusReport,
+  UpdateBlocker,
+  UpdateStatus,
   WorldProgress,
   WorldReport,
   StepId,
@@ -93,6 +95,12 @@ interface StoreState {
   railHidden: boolean;
   gameTest: GameTestState;
   worldTest: WorldTestState;
+  /** The app's self-update (null until the backend answers). */
+  update: UpdateStatus | null;
+  /** The "update ready" dialog is open. */
+  updateDialog: boolean;
+  /** "Restart and update" was accepted: the app is closing. */
+  updateApplying: boolean;
 
   init(): Promise<void>;
   refresh(quiet?: boolean): Promise<void>;
@@ -123,6 +131,11 @@ interface StoreState {
   loadWorldTest(): Promise<void>;
   /** Run the release candidate's in-world test. */
   startWorldTest(): Promise<void>;
+  setUpdateDialog(open: boolean): void;
+  /** Check GitHub for a newer Sovngarde now. */
+  checkForUpdate(): Promise<void>;
+  /** Restart into the downloaded update; returns what has to finish first, if anything. */
+  applyUpdate(): Promise<UpdateBlocker | null>;
 }
 
 let logId = 0;
@@ -174,6 +187,9 @@ export const useStore = create<StoreState>((set, get) => ({
   railHidden: loadRailHidden(),
   gameTest: { running: false, phase: null, startedAt: null, report: null },
   worldTest: { running: false, progress: null, startedAt: null, report: null },
+  update: null,
+  updateDialog: false,
+  updateApplying: false,
 
   async init() {
     try {
@@ -181,6 +197,7 @@ export const useStore = create<StoreState>((set, get) => ({
       set({ backend });
       await backend.onEvent((event) => handleEvent(event));
       await backend.onCloseRequested(() => set({ closePrompt: true }));
+      await backend.onUpdate((update) => set({ update }));
       await backend.onGameTestPhase((phase) => set((s) => ({ gameTest: { ...s.gameTest, phase } })));
       await backend.onWorldTestProgress((progress) => set((s) => ({ worldTest: { ...s.worldTest, progress } })));
       await backend.onRunFinished((finished) => {
@@ -214,6 +231,7 @@ export const useStore = create<StoreState>((set, get) => ({
         ...(preview?.qrRows && { qr: { step: "downgrade", rows: preview.qrRows } }),
         quitPending: preview?.quitPending ?? false,
         ...(preview?.view && { view: preview.view }),
+        ...(preview?.updateDialog && { updateDialog: true }),
         ...(preview && { railHidden: preview.railHidden === true }),
         ...(preview?.gameTest && {
           gameTest: { running: true, phase: preview.gameTest.phase, startedAt: Date.now() - preview.gameTest.elapsedSecs * 1000, report: null },
@@ -233,6 +251,7 @@ export const useStore = create<StoreState>((set, get) => ({
       }
       void get().pollSession();
       setInterval(() => void get().pollSession(), SESSION_POLL_MS);
+      backend.updateStatus().then((update) => set({ update }), () => undefined);
     } catch (e) {
       set({ bootError: e instanceof Error ? e.message : String(e) });
     }
@@ -375,6 +394,34 @@ export const useStore = create<StoreState>((set, get) => ({
 
   dismissToast(id) {
     set({ toasts: get().toasts.filter((t) => t.id !== id) });
+  },
+
+  setUpdateDialog(open) {
+    if (!open && get().updateApplying) return;
+    set({ updateDialog: open });
+  },
+
+  async checkForUpdate() {
+    try {
+      await get().backend?.updateCheck();
+    } catch (e) {
+      get().toast("error", e instanceof Error ? e.message : String(e));
+    }
+  },
+
+  async applyUpdate() {
+    const { backend, language } = get();
+    if (!backend || get().updateApplying) return null;
+    set({ updateApplying: true });
+    try {
+      const blocker = await backend.updateApply(language);
+      if (blocker) set({ updateApplying: false });
+      return blocker;
+    } catch (e) {
+      set({ updateApplying: false });
+      get().toast("error", e instanceof Error ? e.message : String(e));
+      return null;
+    }
   },
 
   setClosePrompt(open) {

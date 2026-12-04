@@ -21,6 +21,8 @@ import type {
   SteamAction,
   StepId,
   TweakState,
+  UpdateBlocker,
+  UpdateStatus,
   VerifyReport,
   WorldProgress,
   WorldReport,
@@ -75,6 +77,13 @@ export interface Backend {
   nexusConnect(apiKey: string, shareWithMo2: boolean): Promise<NexusAccount>;
   nexusDisconnect(): Promise<void>;
   pickFolder(title: string): Promise<string | null>;
+  /** The self-update's status. Changes come on onUpdate. */
+  updateStatus(): Promise<UpdateStatus>;
+  /** Check GitHub now (installed app only). */
+  updateCheck(): Promise<void>;
+  /** Restart into the downloaded update. Returns what has to finish first, or null when the app is closing. */
+  updateApply(language: string): Promise<UpdateBlocker | null>;
+  onUpdate(handler: (status: UpdateStatus) => void): Promise<() => void>;
   onEvent(handler: (event: PipelineEvent) => void): Promise<() => void>;
   onRunFinished(handler: (event: RunFinished) => void): Promise<() => void>;
   /** The window was closed while the game runs through MO2: ask before closing MO2. */
@@ -138,6 +147,10 @@ async function createTauriBackend(): Promise<Backend> {
       const picked = await dialog.open({ directory: true, multiple: false, title });
       return typeof picked === "string" ? picked : null;
     },
+    updateStatus: () => invoke("update_status"),
+    updateCheck: () => invoke("update_check"),
+    updateApply: (language) => invoke("update_apply", { language }),
+    onUpdate: (handler) => listen<UpdateStatus>("sovngarde://update", (e) => handler(e.payload)),
     onEvent: (handler) => listen<PipelineEvent>("sovngarde://event", (e) => handler(e.payload)),
     onRunFinished: (handler) => listen<RunFinished>("sovngarde://run-finished", (e) => handler(e.payload)),
     onCloseRequested: (handler) => listen("sovngarde://close-requested", () => handler()),

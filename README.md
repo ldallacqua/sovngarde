@@ -42,11 +42,24 @@ claude mcp add sovngarde -- "C:\path\to\sovngarde-desktop.exe" mcp
 
 See [docs/AI_BRIDGE.md](docs/AI_BRIDGE.md). The repository itself is AI-ready: start with [AGENTS.md](AGENTS.md).
 
+## Install
+
+Download **Sovngarde-Setup.exe** from the [latest release](https://github.com/ldallacqua/sovngarde/releases/latest)
+and run it. It installs for your Windows user only, with no admin rights, and adds Sovngarde to the Start menu and
+to Installed apps. Sovngarde then checks GitHub each time it starts and downloads updates by itself; **Restart and
+update** installs one, or it installs when you close the app. Uninstalling leaves your game folder alone.
+
+Windows may warn on first run because the setup isn't code-signed yet: **More info → Run anyway**.
+
+Publishing a release: [docs/RELEASING.md](docs/RELEASING.md).
+
 ## Stack
 
 - **Rust** core (`crates/core`) — all automation, UI-agnostic, unit-tested.
 - **Tauri 2** desktop shell (`src-tauri`) — thin IPC layer over the core.
 - **CLI + MCP server** (`crates/cli`, binary `sovngarde`).
+- **Setup** (`crates/setup`) — a small Rust installer and uninstaller with a WebView window, plus the app's
+  self-update (`crates/core/src/update.rs`).
 - **React 19 + TypeScript + Tailwind v4 + Motion** UI (`src/`), bilingual **en-US / pt-BR**.
 
 ## Develop

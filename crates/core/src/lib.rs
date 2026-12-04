@@ -37,6 +37,7 @@
 //! | [`builds`]    | The installed list and the release candidate, side by side        |
 //! | [`plugin`]    | Plugin headers: flags, form version, masters                      |
 //! | [`mcp`]       | MCP server (stdio JSON-RPC): the AI bridge                        |
+//! | [`update`]    | Self-update of the installed app: signed setups from GitHub releases |
 
 pub mod archive;
 pub mod builds;
@@ -72,6 +73,7 @@ pub mod status;
 pub mod steam;
 pub mod steam_console;
 pub mod tweaks;
+pub mod update;
 pub mod workspace;
 
 pub use error::{Error, Result};

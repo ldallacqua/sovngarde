@@ -3,7 +3,7 @@
 //! A thin layer over `sovngarde-core`: every `#[tauri::command]` here maps to one
 //! core call. Pipeline events stream to the webview on `sovngarde://event`, and
 //! `sovngarde://run-finished` fires when a run ends, `sovngarde://game-test` gives the startup
-//! test's phase, and `sovngarde://close-requested`
+//! test's phase, `sovngarde://update` the self-update's status, and `sovngarde://close-requested`
 //! when the window is closed while the game runs (the webview asks what to do). Closing
 //! Sovngarde closes this workspace's Mod Organizer 2. The frontend's typed client
 //! for these commands lives in `src/lib/backend.ts` — keep both in sync.
@@ -24,6 +24,7 @@ use sovngarde_core::snapshot::{self, VerifyReport};
 use sovngarde_core::status::{self, StatusReport};
 use sovngarde_core::steam_console::{self, ConsoleStatus};
 use sovngarde_core::tweaks::{self, TweakState};
+use sovngarde_core::update::{self, UpdateStatus};
 use sovngarde_core::workspace::Layout;
 use sovngarde_core::{builds, constants, context, gametest, graphics, launch, manifest, steam};
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
@@ -34,11 +35,15 @@ const RUN_FINISHED_CHANNEL: &str = "sovngarde://run-finished";
 const CLOSE_REQUESTED_CHANNEL: &str = "sovngarde://close-requested";
 const GAME_TEST_CHANNEL: &str = "sovngarde://game-test";
 const WORLD_TEST_CHANNEL: &str = "sovngarde://world-test";
+const UPDATE_CHANNEL: &str = "sovngarde://update";
 
 /// How long MO2 gets to close by itself before it is ended.
 const MO2_CLOSE_TIMEOUT: Duration = Duration::from_secs(15);
 /// How often a hidden Sovngarde looks whether the game has quit.
 const GAME_EXIT_POLL: Duration = Duration::from_secs(2);
+/// The first update check waits for the window to settle; later ones come this often.
+const UPDATE_FIRST_CHECK: Duration = Duration::from_secs(4);
+const UPDATE_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 
 type CommandResult<T> = Result<T, String>;
 
@@ -53,6 +58,39 @@ struct AppState {
     /// Cancellation flag of the startup or in-world test in progress, if any. One test at a time: both
     /// start the game.
     game_test: Mutex<Option<Arc<AtomicBool>>>,
+}
+
+/// The self-update (`sovngarde_core::update`): its status, and the verified setup once one is downloaded.
+struct Updates {
+    status: Mutex<UpdateStatus>,
+    setup: Mutex<Option<PathBuf>>,
+    /// One check at a time.
+    checking: AtomicBool,
+    /// Set once "Restart and update" started the setup, so quitting doesn't start it again.
+    applying: AtomicBool,
+}
+
+impl Updates {
+    fn new() -> Self {
+        Updates {
+            status: Mutex::new(UpdateStatus::initial()),
+            setup: Mutex::new(None),
+            checking: AtomicBool::new(false),
+            applying: AtomicBool::new(false),
+        }
+    }
+}
+
+/// Why "Restart and update" has to wait.
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum UpdateBlocker {
+    /// A setup step is running.
+    Run,
+    /// Skyrim is running: updating closes Mod Organizer 2.
+    Game,
+    /// A game test is running.
+    Test,
 }
 
 /// Forwards pipeline events to the webview.
@@ -360,11 +398,103 @@ fn cancel_quit_after_game(state: State<'_, AppState>) {
     }
 }
 
-/// Close this workspace's MO2, then exit.
+/// Close this workspace's MO2, then exit. A downloaded update installs silently once the app is gone.
 fn quit(app: &AppHandle, layout: &Layout) {
     launch::close_mo2(layout, MO2_CLOSE_TIMEOUT);
+    install_update_on_exit(app);
     app.state::<AppState>().quitting.store(true, Ordering::SeqCst);
     app.exit(0);
+}
+
+/// Start the silent setup for a downloaded update, unless "Restart and update" already started one.
+fn install_update_on_exit(app: &AppHandle) {
+    let updates = app.state::<Updates>();
+    if updates.applying.load(Ordering::SeqCst) {
+        return;
+    }
+    let setup = updates.setup.lock().ok().and_then(|s| s.clone());
+    if let Some(setup) = setup {
+        let _ = update::launch_setup(&setup, &update::setup_args(std::process::id(), false, ""));
+    }
+}
+
+/// One update check; its status changes go to the webview on `sovngarde://update`.
+fn check_for_update(app: &AppHandle) {
+    let updates = app.state::<Updates>();
+    if updates.checking.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let status = updates.status.lock().map(|s| s.clone()).unwrap_or_else(|_| UpdateStatus::initial());
+    let ready = updates.setup.lock().ok().and_then(|s| s.clone());
+    let publish = |next: &UpdateStatus| {
+        if let Ok(mut current) = updates.status.lock() {
+            *current = next.clone();
+        }
+        let _ = app.emit(UPDATE_CHANNEL, next);
+    };
+    let setup = update::check(status, ready, &AtomicBool::new(false), &publish);
+    if let Ok(mut slot) = updates.setup.lock() {
+        *slot = setup;
+    }
+    updates.checking.store(false, Ordering::SeqCst);
+}
+
+/// Check at start and every few hours, in the installed app only.
+fn start_update_checks(app: AppHandle) {
+    let enabled = app.state::<Updates>().status.lock().map(|s| s.enabled()).unwrap_or(false);
+    if !enabled {
+        return;
+    }
+    std::thread::spawn(move || {
+        std::thread::sleep(UPDATE_FIRST_CHECK);
+        loop {
+            check_for_update(&app);
+            std::thread::sleep(UPDATE_INTERVAL);
+        }
+    });
+}
+
+#[tauri::command]
+fn update_status(updates: State<'_, Updates>) -> UpdateStatus {
+    updates.status.lock().map(|s| s.clone()).unwrap_or_else(|_| UpdateStatus::initial())
+}
+
+/// "Check now": the result comes on `sovngarde://update`.
+#[tauri::command]
+fn update_check(app: AppHandle) {
+    let enabled = app.state::<Updates>().status.lock().map(|s| s.enabled()).unwrap_or(false);
+    if enabled {
+        std::thread::spawn(move || check_for_update(&app));
+    }
+}
+
+/// "Restart and update": start the setup's window, then close MO2 and exit. The setup waits for the app to
+/// exit, installs, and opens the new version. Returns what has to finish first, if anything.
+#[tauri::command]
+async fn update_apply(app: AppHandle, language: String) -> CommandResult<Option<UpdateBlocker>> {
+    {
+        let state = app.state::<AppState>();
+        if state.run.lock().map(|r| r.is_some()).unwrap_or(false) {
+            return Ok(Some(UpdateBlocker::Run));
+        }
+        if state.game_test.lock().map(|t| t.is_some()).unwrap_or(false) {
+            return Ok(Some(UpdateBlocker::Test));
+        }
+    }
+    if blocking(|| Ok(launch::session(&layout()))).await?.game_running {
+        return Ok(Some(UpdateBlocker::Game));
+    }
+    let setup = app.state::<Updates>().setup.lock().ok().and_then(|s| s.clone()).ok_or("No update is ready yet.")?;
+    let language = if language == "pt-BR" { "pt-BR" } else { "en-US" };
+    update::launch_setup(&setup, &update::setup_args(std::process::id(), true, language)).map_err(|e| e.to_string())?;
+    app.state::<Updates>().applying.store(true, Ordering::SeqCst);
+    std::thread::spawn(move || {
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.hide();
+        }
+        quit(&app, &layout());
+    });
+    Ok(None)
 }
 
 /// The window's close button: close MO2 too, unless the game is running through it, in
@@ -521,10 +651,17 @@ async fn nexus_disconnect() -> CommandResult<()> {
 }
 
 pub fn run() {
+    // The setup waits while this is held (and the MCP server, which doesn't hold it, keeps running).
+    update::hold_app_mutex();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(AppState::default())
+        .manage(Updates::new())
+        .setup(|app| {
+            start_update_checks(app.handle().clone());
+            Ok(())
+        })
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 on_close_requested(window, api);
@@ -566,6 +703,9 @@ pub fn run() {
             bridge_info,
             nexus_connect,
             nexus_disconnect,
+            update_status,
+            update_check,
+            update_apply,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Sovngarde");

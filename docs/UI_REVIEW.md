@@ -42,6 +42,7 @@ were subsequently reviewed in the browser mock. See the [review report](review/2
 | 25 | Ready, top bar | The owner can't run Skyrim on this PC and asked for an end-to-end test an AI agent can run. Nothing showed whether a release candidate even reaches the main menu. | A **Startup test** panel on the Ready screen (and `sovngarde test`, MCP `test_game`) starts the candidate, waits for the main menu and the plugins, closes the game and reports. It shows a verdict with a next step, four facts and findings, each with an action (open the log, skse64.log, the crash log or Overwrite). Warnings fold away. While it runs, it shows four steps with Cancel, Play waits, and the pill says "Testing". A chip under the RC button shows the last result. Scenarios `ready-test-*`; [review](review/2026-12-03.md#startup-test). |
 | 26 | Ready | The startup test stops at the main menu: a new game, places and saves were still a person's test. | An **In-world test** panel under the startup test (and `sovngarde test --world`, MCP `test_game` with `world: true`) plays a throwaway game in a hidden copy of the profile: 12 places, 4 NPCs with screenshots, a restart after a crash, then a save and a load. Idle, a strong line gives the time and says not to touch anything. While it runs: five steps, the stop it is on, "8 of 16 stops", and a chip after a restart. The result has a verdict, four facts, the tour with a camera button per NPC, and findings with actions (the crash log of a crashed stop, `skse64.log` when the run halted). With no screen on, it leaves out the NPC stops, still runs the places and the save, and says so. Scenarios `ready-world-*`; [review](review/2026-12-03.md#in-world-test). |
 | 17 | Nexus Mods (and the mod list's "connect" card) | After connecting the key, the profile card did not appear until the player left the stage and came back; after disconnecting, the key form stayed hidden the same way. A card that mounts after the stage's entrance only inherited the entrance's variants, which had already finished, so it stayed at opacity 0. | Cards that swap in later drive their own variants (`initial="enter" animate="center"`), and the blocks inside follow them. Checked by connecting and disconnecting in the mock app, with and without reduced motion. |
+| 27 | Setup window, top bar, Settings | Players had to build Sovngarde from source, and a new version meant doing it again. The owner asked for an installer as polished as the app. | `Sovngarde-Setup.exe` installs per user with no admin rights, in Sovngarde's style, and the app updates itself from signed GitHub releases: a teal pill when an update is ready, a dialog with the notes in the UI's language, "Restart and update", and an Updates card in Settings. Tested end to end on the PC (install, update, silent update, uninstall). The top bar fits Portuguese at 1280 with every pill. Scenarios `update-*`, `settings-update-*` and the setup states; [review](review/2026-12-04.md). |
 
 ## Open findings
 
@@ -78,6 +79,12 @@ about a block lower on the page sets `scroll`, a CSS selector: the screenshot sc
   id starts with `game`, `settings` or `studio` opens that view with setup finished, unless it ends in
   `-before-setup`; one ending in `-amd` or `-unknown` gets that PC.
 - Other views: `settings-app` (Settings) and `studio-tweaks` (INI Studio).
+- Updates: `update-ready` (the title bar pill), `update-downloading` (its ring), `update-dialog`,
+  `update-dialog-playing` (the game runs, so the update waits), and the Settings card in
+  `settings-update-ready`, `settings-update-downloading`, `settings-update-failed` and `settings-update-dev`. Any
+  other scenario takes `&update=<phase>` in the URL.
+- The setup window (`setup.html`, `pnpm dev` then `/setup.html?...`): see `SETUP_STATES` in
+  `scripts/review-shots.mjs` for the query of each state, from `setup-new` to `setup-removed`.
 
 A new stage or state is not done until it has a scenario.
 
@@ -93,7 +100,8 @@ pnpm review:shots
 
 The script captures each scenario at **1280×800, 1600×900 and 1920×1080** in **pt-BR and en-US** with reduced
 motion. It writes screenshots and an `index.html` contact sheet to the ignored `review/<date>/` directory.
-For a targeted pass, use `pnpm review:shots --only console-waiting --out review/console-check`.
+For a targeted pass, use `pnpm review:shots --only console-waiting --out review/console-check`. The setup
+window has one size (760×600): after `pnpm build`, run `node scripts/review-shots.mjs --setup --out review/setup`.
 
 ### 3. Expert review
 

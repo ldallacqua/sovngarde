@@ -22,6 +22,7 @@ import {
 import { motion } from "motion/react";
 import type { ReactNode } from "react";
 import { Button, Card, SectionLabel, Segmented } from "@/components/ui";
+import { UpdatesCard } from "@/components/Update";
 import { shortPath } from "@/lib/format";
 import { useT } from "@/lib/i18n";
 import { EASE_OUT_EXPO, stageItem } from "@/lib/motion";
@@ -135,6 +136,8 @@ export function SettingsView() {
           ))}
         </div>
       </motion.section>
+
+      <UpdatesCard />
 
       <Card variants={stageItem} className="flex items-center gap-4 p-5">
         <Info className="size-4 text-snow-400" />

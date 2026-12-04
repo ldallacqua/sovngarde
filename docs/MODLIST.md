@@ -306,8 +306,10 @@ stops with a message that says so. The list's history is in `modlist/CHANGELOG.m
    installs). Still to do: a real end-to-end test on a game.
 7. **Updates:** ~~lockfile versus manifest → diff~~ — done in the `modlist` step. Still to do: fetch the manifest
    from GitHub and show an **Update** button in the journey.
-8. **Packaging:** Tauri bundle (NSIS) + `tauri-plugin-updater` against GitHub Releases (`latest.json`) and a
-   release workflow.
+8. **Packaging:** ~~our own setup (`crates/setup`, in the app's style, no admin rights), self-update against
+   GitHub Releases (`latest.json`, minisign signature bound to the version) and a release workflow~~ — done
+   2026-12-04, see [RELEASING.md](RELEASING.md). Still to do: the release signing key and the first published
+   release; Windows code signing.
 9. **Curation:** ~~the process: research, lab install, conflict review, testing, manifest~~ — documented
    2026-11-29 in [curation/README.md](curation/README.md). Still to do: the curator commands listed under "Tools"
    there (~~Nexus lookups, single-file download, lab install with FOMOD choices~~ — done; conflict and plugin reports,

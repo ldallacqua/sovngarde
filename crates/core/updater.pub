@@ -1,0 +1,2 @@
+# The public key that release setups are signed with (base64, from `tauri signer generate`).
+# No key line means updates are off. See docs/RELEASING.md.

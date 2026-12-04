@@ -16,9 +16,11 @@ Steam install, and exposes it to AI agents over MCP. Product overview: [README.m
 | `crates/core/data/ini-tweaks.json` | Curated INI tweak catalog (data, not code). |
 | `crates/core/data/templates/` | Base `Skyrim.ini` / `SkyrimPrefs.ini`, used when the game folder lacks its own defaults (`Skyrim_Default.ini`, `Low.ini` … `Ultra.ini`). |
 | `crates/cli/` | `sovngarde` CLI and `sovngarde mcp` stdio server. |
+| `crates/setup/` | `sovngarde-setup`: the installer, updater target and uninstaller (one exe), and `sovngarde-pack`, which appends the app to it. Its window renders `src/setup/`. See [docs/RELEASING.md](docs/RELEASING.md). |
 | `crates/loot/` | `sovngarde-loot`: LOOT's library for `curate sort`. **GPL-3.0-or-later**, a separate program the MIT app never links and players never get. Keep it small. |
 | `src-tauri/src/lib.rs` | Tauri commands — thin wrappers over core. Keep logic out of here. |
 | `src/lib/` | Frontend state (`store.ts`), IPC client (`backend.ts`), browser mock (`mock.ts`), i18n, journey model. |
+| `src/setup/` | The setup's page (`setup.html`, built into `dist-setup/` by `pnpm build`). In a browser, `/setup.html` runs it against a simulator. |
 | `src/views/stages/` | One component per journey stage. |
 | `src/components/` | Design-system pieces (`ui.tsx`), background, title bar, per-step log, QR. |
 | `modlist/` | The curated mod list: `modlist.toml`, one `mods/<id>.toml` per mod, the built `manifest.json`, and its records (changelog, decisions, research, rejected mods). |
@@ -30,6 +32,7 @@ Deeper dives: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/PIPELINE.md](d
 Next big feature (curated modlist): [docs/MODLIST.md](docs/MODLIST.md).
 Changing the mod list: [docs/curation/README.md](docs/curation/README.md).
 UI review process and findings: [docs/UI_REVIEW.md](docs/UI_REVIEW.md).
+Installer, self-update and releases: [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Commands
 

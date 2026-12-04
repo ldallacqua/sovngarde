@@ -1,5 +1,6 @@
-// Frameless window chrome: brand, primary navigation, readiness, language and
-// window controls. Empty areas carry `data-tauri-drag-region` to move the window.
+// Frameless window chrome: brand, primary navigation, the update pill, readiness, language and
+// window controls. Empty areas carry `data-tauri-drag-region` to move the window. Below 1280 px the
+// navigation shows only the active tab's name, so the window controls stay on screen at the minimum width.
 
 import clsx from "clsx";
 import type { LucideIcon } from "lucide-react";
@@ -12,6 +13,7 @@ import { spring } from "@/lib/motion";
 import { useStore, type View } from "@/lib/store";
 import type { Language } from "@/lib/types";
 import { Emblem } from "./Emblem";
+import { UpdatePill } from "./Update";
 
 const NAV: { id: View; icon: LucideIcon }[] = [
   { id: "journey", icon: Route },
@@ -31,7 +33,7 @@ export function TitleBar() {
   return (
     <header
       data-tauri-drag-region
-      className="relative z-30 flex h-[58px] shrink-0 items-center gap-3 border-b border-white/[0.06] bg-ink-950/40 pl-4 backdrop-blur-xl"
+      className="relative z-30 flex h-[58px] shrink-0 items-center gap-2 border-b border-white/[0.06] bg-ink-950/40 pl-4 backdrop-blur-xl 2xl:gap-3"
     >
       <div data-tauri-drag-region className="flex items-center gap-3 pr-2">
         <motion.div
@@ -52,7 +54,7 @@ export function TitleBar() {
         </div>
       </div>
 
-      <nav className="ml-3 flex items-center gap-0.5 rounded-2xl border border-white/[0.07] bg-black/25 p-1">
+      <nav className="ml-1 flex items-center gap-0.5 rounded-2xl border border-white/[0.07] bg-black/25 p-1 2xl:ml-3">
         {NAV.map(({ id, icon: Icon }) => {
           const active = view === id;
           return (
@@ -60,9 +62,12 @@ export function TitleBar() {
               key={id}
               type="button"
               onClick={() => setView(id)}
+              title={t(`nav.${id}`)}
+              aria-label={t(`nav.${id}`)}
               className={clsx(
-                "relative flex h-8 items-center gap-2 rounded-xl px-3 text-[12.5px] font-medium whitespace-nowrap transition-colors duration-200",
-                active ? "text-snow-50" : "text-snow-400 hover:text-snow-100",
+                "relative flex h-8 items-center gap-2 rounded-xl text-[12.5px] font-medium whitespace-nowrap transition-colors duration-200",
+                // Inactive tabs stay a little tighter up to 2xl, so Portuguese fits at 1280 with every pill.
+                active ? "px-3 text-snow-50" : "px-2.5 text-snow-400 hover:text-snow-100 2xl:px-3",
               )}
             >
               {active && (
@@ -80,7 +85,7 @@ export function TitleBar() {
                 />
               )}
               <Icon className={clsx("relative size-[15px] transition-colors", active && "text-gold-300")} strokeWidth={2.1} />
-              <span className="relative">{t(`nav.${id}`)}</span>
+              <span className={clsx("relative", !active && "max-xl:hidden")}>{t(`nav.${id}`)}</span>
             </button>
           );
         })}
@@ -88,6 +93,7 @@ export function TitleBar() {
 
       <div data-tauri-drag-region className="h-full flex-1" />
 
+      <UpdatePill />
       <ReadinessPill />
       <LanguageToggle />
 

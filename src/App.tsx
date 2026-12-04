@@ -10,6 +10,7 @@ import { ClosePrompt, QuitPendingBar } from "@/components/ClosePrompt";
 import { Emblem } from "@/components/Emblem";
 import { TitleBar } from "@/components/TitleBar";
 import { Toasts } from "@/components/Toasts";
+import { UpdateDialog } from "@/components/Update";
 import { Button } from "@/components/ui";
 import { useT } from "@/lib/i18n";
 import { EASE_OUT_EXPO, viewPage } from "@/lib/motion";
@@ -78,6 +79,7 @@ export function App() {
         </AnimatePresence>
         {showApp && <QuitPendingBar />}
         <ClosePrompt />
+        {showApp && <UpdateDialog />}
         <Toasts />
       </div>
     </MotionConfig>

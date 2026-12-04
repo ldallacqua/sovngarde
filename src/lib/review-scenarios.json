@@ -509,5 +509,53 @@
     "id": "ready-quit-pending",
     "stage": "ready",
     "goal": "Back in Sovngarde after choosing to close it with the game: see that it will close, and keep it open."
+  },
+  {
+    "id": "update-ready",
+    "stage": "ready",
+    "goal": "Notice that a new Sovngarde is ready, and open it from the title bar."
+  },
+  {
+    "id": "update-dialog",
+    "stage": "ready",
+    "goal": "Read what's new and restart into the update, or leave it for later."
+  },
+  {
+    "id": "update-dialog-playing",
+    "stage": "ready",
+    "goal": "Understand why the update waits while Skyrim runs."
+  },
+  {
+    "id": "update-downloading",
+    "stage": "ready",
+    "goal": "See that an update is downloading without being interrupted."
+  },
+  {
+    "id": "settings-update-ready",
+    "stage": "ready",
+    "view": "settings",
+    "scroll": "[data-review=updates]",
+    "goal": "Updates (Settings): see the version and restart into the update."
+  },
+  {
+    "id": "settings-update-downloading",
+    "stage": "ready",
+    "view": "settings",
+    "scroll": "[data-review=updates]",
+    "goal": "Updates (Settings): follow the download."
+  },
+  {
+    "id": "settings-update-failed",
+    "stage": "ready",
+    "view": "settings",
+    "scroll": "[data-review=updates]",
+    "goal": "Updates (Settings): see that the check failed and try again."
+  },
+  {
+    "id": "settings-update-dev",
+    "stage": "ready",
+    "view": "settings",
+    "scroll": "[data-review=updates]",
+    "goal": "Updates (Settings): understand that a development build doesn't update."
   }
 ]

@@ -27,7 +27,8 @@
   run with recorded choices (`curate fomod`, `curate install --choices`); and sorting it with LOOT's library
   (`sovngarde curate …`; `sovngarde-loot`, curator-only, GPL). Next: asset conflict reports, a userlist for `curate sort`, and comparing the lab with the one-click install. The
   process they serve: [curation/README.md](curation/README.md) ("Tools"). Players' machines never run LOOT.
-- **Signed releases** with auto-update (Tauri updater).
+- **Signed releases** with auto-update: done in the app (own setup, signed `latest.json`, see
+  [RELEASING.md](RELEASING.md)). Next: the first published release, then Windows code signing.
 
 ## Later
 

@@ -533,3 +533,26 @@ export interface ConsoleStatus {
 }
 export const PROFILE_INIS = ["Skyrim.ini", "SkyrimPrefs.ini", "SkyrimCustom.ini"] as const;
 export type ProfileIni = (typeof PROFILE_INIS)[number];
+
+/** Where the app's self-update stands (crates/core/src/update.rs `Phase`). */
+export type UpdatePhase = "dev" | "notConfigured" | "idle" | "checking" | "upToDate" | "downloading" | "ready" | "failed";
+
+/** crates/core/src/update.rs `UpdateStatus`. */
+export interface UpdateStatus {
+  /** The running version. */
+  current: string;
+  phase: UpdatePhase;
+  /** The newer version found, while downloading and once ready. */
+  version: string | null;
+  notes: string | null;
+  /** The notes in Portuguese, when the release has them. */
+  notesPt: string | null;
+  received: number;
+  total: number;
+  error: string | null;
+  /** The last check that reached GitHub (ISO time). */
+  checkedAt: string | null;
+}
+
+/** Why "Restart and update" has to wait (src-tauri `UpdateBlocker`). */
+export type UpdateBlocker = "run" | "game" | "test";
