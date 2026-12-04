@@ -31,6 +31,13 @@ the [curation process](README.md).
   the list keeps all Anniversary content.
 - **`curate install` and `curate sort` refuse while MO2 runs.** MO2 would overwrite their profile changes when it
   exits.
+- **SSEEdit's Data folder is made of hard links** to the mods' own files (`<workspace>\.sovngarde\sseedit\Data`).
+  Saving a plugin in `curate sseedit --open` changes the mod's file. Look, don't save.
+- **`curate records` and `--open` refuse while SSEEdit runs:** it holds the view's files open. Close it first.
+- **An empty `curate records` report is a result, not a failure.** It means no record the plugin takes part in
+  loses a change. If SSEEdit didn't load a checked plugin, the command fails and says so.
+- **Community Shaders fills Overwrite** with its shader cache (`ShaderCache\`, thousands of files) after the
+  first game start. It's a rebuildable cache, not a mod's file. Ask the owner before deleting it.
 
 ## MO2
 
@@ -46,13 +53,20 @@ the [curation process](README.md).
 ## Tools
 
 - **Tools find the Steam game through the registry,** not the Stock Game. Point each one at the Stock Game: start
-  them through MO2, and give SSEEdit the data path (`-D:"<workspace>\Stock Game\Data"`) when it still picks the
-  wrong game.
+  them through MO2. `curate records` and `curate sseedit --open` give SSEEdit its own Data folder, plugin list and
+  INI, so they never read the Steam game.
+- **SSEEdit's command line is its own.** `-I:` takes the INI file, not its folder; a fatal error (a wrong path)
+  leaves its window open and waiting. A script (`.pas`) puts it in script mode, which ignores `-autoload` and
+  `-autoexit`: `curate records` presses OK in the plugin dialog and closes the window itself. In a script, xEdit's
+  built-in functions win over yours of the same name (`Check` is one): prefix your own names.
 - **LOOT's masterlist update can time out** and leave an old or empty masterlist. Check the masterlist date
   before trusting a sort.
 - **LOOT can satisfy a rule by moving the wrong plugin.** Recheck the overlaps after every sort.
 - **LOOT's warnings about Creation Club plugins** may describe a different version of the file. Check them in
   SSEEdit against your own masters.
+- **Creation Club plugins show up in many record pairs.** They touch the same worldspace, cell and navmesh records
+  as most mods. One to six records per pair is usually that, not a real clash; `curate records` says whether
+  anything is lost.
 - **`curate` flags are word matches.** A mod's own version can look like a game version, and an author can write
   "1.6" meaning something else. Read the words a flag quotes before you act on it. No flag doesn't mean safe.
 - **Nexus's content index isn't the archive.** `curate preview` can be missing for a file, or list paths in

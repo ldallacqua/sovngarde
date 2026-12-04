@@ -13,9 +13,9 @@ Sources:
 - [R] The NGIO source on GitHub (`DwemerEngineer/No-Grass-In-Objects-NG`, `src/Config.cpp`, `src/Util.cpp`,
   `include/GrassControl/Config.h`, main branch on 2026-12-02).
 - [R] The Upscaling source (`community-shaders/skyrim-community-shaders`, `src/Features/Upscaling.h`, dev branch).
-- [L] The old list's decisions 0006 (Community Shaders) and 0014 (Grass Optimizations without a cache).
+- [O] The old list's decisions 0006 (Community Shaders) and 0014 (Grass Optimizations without a cache).
 
-Marks: [R] read in the source, [L] the old list's experience, [S] secondhand.
+Marks: [R] read in the source, [O] the old list's experience, [S] secondhand.
 
 ## Takeaway
 
@@ -24,7 +24,7 @@ Marks: [R] read in the source, [L] the old list's experience, [S] secondhand.
 - 2.0 builds several old features into the core (Light Limit Fix with Inverse Square Lighting, Tree Wind's engine,
   …). The separate feature files now only switch a feature on. Old feature overrides are no longer read [R].
 - Post Processing and Effects 11 are two exclusive pipelines. We take Post Processing, which Physical Sky needs.
-  HDR and Effects 11 stay out: the owner found them buggy before [L].
+  HDR and Effects 11 stay out: the owner found them buggy before [O].
 - With Physical Sky, Exponential Height Fog, Skylighting and Post Processing installed, Community Shaders applies
   the "Default Physical Sky" pack the first time it starts. That pack turns those features on [R].
 - The menu key is END [R]. The first launch compiles shaders, with "Compiling Shaders" shown top left. The cache
@@ -143,7 +143,7 @@ the hand installs):
 
 - **NGIO:** `SKSE/Plugins/GrassControl.ini` in the NGIO mod, with the simplest setup from Grass Optimizations' page:
   `Extend-grass-distance = true`, `Overwrite-grass-distance = 100000`, `Overwrite-grass-fade-range = 0`,
-  `DynDOLOD-Grass-Mode = 0`. The old list used 40000 [L]; the author now writes 100000 [R].
+  `DynDOLOD-Grass-Mode = 0`. The old list used 40000 [O]; the author now writes 100000 [R].
   - NGIO 2.3.1 fills in every missing setting and saves the file where it is, opened in place (`OPEN_EXISTING`).
     Under MO2 that is the mod's own file, so no second INI lands in Overwrite [R].
   - Shipped in list 0.3.1 as the option `grass-distance`. The file now lives in the mod "Sovngarde List Settings",

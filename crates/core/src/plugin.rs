@@ -98,6 +98,56 @@ fn zstring(field: &[u8]) -> String {
     field.iter().take_while(|b| **b != 0).map(|b| *b as char).collect()
 }
 
+/// One record of a plugin, from its 24-byte header: enough to tell which plugins change the same
+/// record. The record's data is never read (it may be compressed).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RecordRef {
+    /// The plugin that made the record: an index into the masters, or the number of masters for
+    /// the plugin itself.
+    pub origin: usize,
+    /// The record's object id in that plugin (the form id without its top byte).
+    pub id: u32,
+    pub signature: [u8; 4],
+}
+
+/// Call `f` with every record of the plugin at `path` (its header aside), in file order, and
+/// return its masters. Groups are walked, not skipped, so cells' references and navmeshes count.
+pub fn each_record(path: &Path, mut f: impl FnMut(RecordRef)) -> Result<Vec<String>> {
+    let bad = |why: &str| Error::Other(format!("{} isn't a valid plugin: {why}", path.display()));
+    let masters = read_header(path)?.masters;
+    let file = std::fs::File::open(path).at(path)?;
+    let len = file.metadata().at(path)?.len();
+    let mut r = std::io::BufReader::with_capacity(1 << 16, file);
+    let mut head = [0u8; HEADER_LEN];
+    r.read_exact(&mut head).map_err(|_| bad("too short"))?;
+    let size = u32::from_le_bytes(head[4..8].try_into().unwrap()) as u64;
+    r.seek_relative(size as i64).at(path)?;
+    let mut at = HEADER_LEN as u64 + size;
+    while at + HEADER_LEN as u64 <= len {
+        r.read_exact(&mut head).map_err(|_| bad("a record cut short"))?;
+        at += HEADER_LEN as u64;
+        if &head[0..4] == b"GRUP" {
+            // A group's records follow its header; reading on walks into it.
+            continue;
+        }
+        let size = u32::from_le_bytes(head[4..8].try_into().unwrap()) as u64;
+        let form_id = u32::from_le_bytes(head[12..16].try_into().unwrap());
+        if form_id != 0 {
+            f(RecordRef {
+                origin: ((form_id >> 24) as usize).min(masters.len()),
+                id: form_id & 0x00FF_FFFF,
+                signature: head[0..4].try_into().unwrap(),
+            });
+        }
+        r.seek_relative(size as i64).at(path)?;
+        at += size;
+    }
+    if at != len {
+        return Err(bad("the last record is cut short"));
+    }
+    Ok(masters)
+}
+
 /// A global variable: a `GLOB` record.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Global {
@@ -324,6 +374,28 @@ pub(crate) mod tests {
 
         std::fs::write(&source, plugin_bytes(0, 1.7, &[])).unwrap();
         assert_eq!(find_global(&source, "Survival_PlayerHasBeenPrompted").unwrap(), None);
+    }
+
+    #[test]
+    fn walks_every_record_with_its_origin() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Mod.esp");
+        // 0x00…: Skyrim.esm's record; 0x01…: the plugin's own; 0x07…: a broken index counts as its own.
+        let globals = [(0x0000_0801, "A"), (0x0100_0802, "B"), (0x0700_0803, "C")];
+        std::fs::write(&path, plugin_with_globals(&["Skyrim.esm"], &globals)).unwrap();
+        let mut seen = Vec::new();
+        let masters = each_record(&path, |r| seen.push(r)).unwrap();
+        assert_eq!(masters, ["Skyrim.esm"]);
+        let short: Vec<(usize, u32, &[u8])> = seen.iter().map(|r| (r.origin, r.id, &r.signature[..])).collect();
+        assert_eq!(
+            short,
+            [(1, 0x900, &b"KYWD"[..]), (0, 0x801, &b"GLOB"[..]), (1, 0x802, &b"GLOB"[..]), (1, 0x803, &b"GLOB"[..])]
+        );
+
+        let mut bytes = std::fs::read(&path).unwrap();
+        bytes.truncate(bytes.len() - 3);
+        std::fs::write(&path, bytes).unwrap();
+        assert!(each_record(&path, |_| {}).is_err());
     }
 
     #[test]

@@ -34,14 +34,19 @@
 //! | [`nexus`]     | Nexus Mods API key validation + Windows Credential Manager        |
 //! | [`curate`]    | Curator tools: Nexus search, mod facts, requirements, file previews |
 //! | [`lab`]       | Curation lab: trial installs in the `Curation` profile, LOOT sorting |
+//! | [`conflicts`] | Curation lab: files and records two mods both change, without a program |
+//! | [`sseedit`]   | Curation lab: SSEEdit installed and run without a click, record by record |
+//! | [`bsa`]       | The files inside a Skyrim SE archive (`.bsa`)                     |
 //! | [`builds`]    | The installed list and the release candidate, side by side        |
 //! | [`plugin`]    | Plugin headers: flags, form version, masters                      |
 //! | [`mcp`]       | MCP server (stdio JSON-RPC): the AI bridge                        |
 //! | [`update`]    | Self-update of the installed app: signed setups from GitHub releases |
 
 pub mod archive;
+pub mod bsa;
 pub mod builds;
 pub mod compat;
+pub mod conflicts;
 pub mod constants;
 pub mod context;
 pub mod copy;
@@ -71,6 +76,7 @@ pub mod rootbuilder;
 pub mod settings;
 pub mod skse;
 pub mod snapshot;
+pub mod sseedit;
 pub mod status;
 pub mod steam;
 pub mod steam_console;

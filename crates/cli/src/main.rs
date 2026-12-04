@@ -17,8 +17,8 @@ use sovngarde_core::pipeline::{self, RunOptions};
 use sovngarde_core::settings::{self, Settings};
 use sovngarde_core::workspace::Layout;
 use sovngarde_core::{
-    context, curate, gametest, graphics, hardware, lab, launch, listfeed, listoptions, mo2, modlist, nexus, snapshot,
-    status, tweaks,
+    conflicts, context, curate, gametest, graphics, hardware, lab, launch, listfeed, listoptions, mo2, modlist, nexus,
+    snapshot, sseedit, status, tweaks,
 };
 
 #[derive(Parser)]
@@ -291,6 +291,46 @@ enum CurateAction {
     /// Sort the Curation profile's plugins with LOOT (needs `cargo build -p sovngarde-loot`).
     /// MO2 must be closed.
     Sort {
+        #[arg(long)]
+        json: bool,
+    },
+    /// The files and records the trial mods share with other mods in the Curation profile, and
+    /// which copy wins. Reads files only: no program opens, MO2 may stay open.
+    Conflicts {
+        /// Check this mod (MO2 folder name) instead of the trial mods. Repeat for several.
+        #[arg(long = "mod", value_name = "NAME")]
+        mods: Vec<String>,
+        /// Check every mod.
+        #[arg(long, conflicts_with = "mods")]
+        all: bool,
+        /// List every path and record, not the first few.
+        #[arg(long)]
+        paths: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// SSEEdit for the lab, from xEdit's official GitHub release. Without --yes it shows the
+    /// download and its size. With --open, starts it on the Curation profile, for a look.
+    Sseedit {
+        /// Download and unpack it into the workspace's Tools folder: the owner said yes to this size.
+        #[arg(long)]
+        yes: bool,
+        /// Start SSEEdit with its window, every plugin of Curation loaded. Look, don't save.
+        #[arg(long, conflicts_with = "yes")]
+        open: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Compare records with SSEEdit, no click needed: for each record the trial mods' plugins
+    /// take part in, the plugins whose change a later plugin overwrites, field by field.
+    /// SSEEdit's window opens and closes by itself (about 15 seconds).
+    Records {
+        /// Check this mod (MO2 folder name) instead of the trial mods. Repeat for several.
+        #[arg(long = "mod", value_name = "NAME")]
+        mods: Vec<String>,
+        /// Check the plugins of every mod.
+        #[arg(long, conflicts_with = "mods")]
+        all: bool,
         #[arg(long)]
         json: bool,
     },
@@ -655,6 +695,159 @@ fn print_get_plan(plan: &curate::GetPlan) {
     println!("  to   {}{}", plan.destination.display(), if plan.downloaded { "  (already there)" } else { "" });
 }
 
+fn focus(mods: Vec<String>, all: bool) -> conflicts::Focus {
+    if all {
+        conflicts::Focus::All
+    } else if mods.is_empty() {
+        conflicts::Focus::Trial
+    } else {
+        conflicts::Focus::Mods(mods)
+    }
+}
+
+fn kinds<K: std::fmt::Display>(kinds: &std::collections::BTreeMap<K, usize>) -> String {
+    kinds.iter().map(|(k, n)| format!("{n} {k}")).collect::<Vec<_>>().join(", ")
+}
+
+/// How many file or record pairs the text report shows. One line sums up the rest.
+const SHOWN_PAIRS: usize = 12;
+/// How many records `curate records` shows in text.
+const SHOWN_RECORDS: usize = 30;
+
+fn print_conflicts(got: &conflicts::LabConflicts) {
+    println!(
+        "Checked: {} ({} plugins: {}). Read {} mods and {} active plugins.",
+        got.focus.join(", "),
+        got.focus_plugins.len(),
+        if got.focus_plugins.is_empty() { "none".to_string() } else { got.focus_plugins.join(", ") },
+        got.mods,
+        got.plugins
+    );
+    println!();
+    if got.files.is_empty() {
+        println!("Files: no file is shared with another mod.");
+    } else {
+        println!("Files (the first one wins; loose files beat BSAs, then MO2 priority or the plugin order):");
+        let copy = |m: &str, a: &Option<String>| match a {
+            Some(a) => format!("{m} ({a})"),
+            None => m.to_string(),
+        };
+        // The biggest pairs, and every pair with a warning. `--json` has them all.
+        let warns = |f: &conflicts::FileConflict| f.flags.iter().any(|x| matches!(x.level, curate::Level::Warn));
+        let (shown, hidden): (Vec<_>, Vec<_>) =
+            got.files.iter().enumerate().partition(|(i, f)| *i < SHOWN_PAIRS || warns(f));
+        for (_, f) in &shown {
+            println!(
+                "  {}  over  {}: {} files ({})",
+                copy(&f.winner, &f.winner_archive),
+                copy(&f.loser, &f.loser_archive),
+                f.count,
+                kinds(&f.kinds)
+            );
+            for p in &f.paths {
+                println!("      {p}");
+            }
+            print_flags(&f.flags, "    ");
+        }
+        if !hidden.is_empty() {
+            let files: usize = hidden.iter().map(|(_, f)| f.count).sum();
+            println!("  ...and {} smaller pairs ({files} files). --json lists them all.", hidden.len());
+        }
+    }
+    println!();
+    if !got.edits.is_empty() {
+        println!("What their plugins change:");
+        for e in &got.edits {
+            println!("  {} ({}): {} new records, changes {}", e.plugin, e.source, e.new, kinds(&e.changes));
+        }
+        println!();
+    }
+    if got.records.is_empty() {
+        println!("Records: no record is changed by another plugin too.");
+    } else {
+        println!("Records both plugins change (the first one loads later and wins):");
+        let (shown, rest) = got.records.split_at(got.records.len().min(SHOWN_PAIRS));
+        for r in shown {
+            println!("  {}  over  {}: {} records ({})", r.winner, r.loser, r.count, kinds(&r.kinds));
+            for rec in &r.records {
+                println!("      {rec}");
+            }
+        }
+        if !rest.is_empty() {
+            let mut left = std::collections::BTreeMap::<&str, usize>::new();
+            for r in rest {
+                for (k, n) in &r.kinds {
+                    *left.entry(k.as_str()).or_default() += n;
+                }
+            }
+            println!(
+                "  ...and {} smaller pairs ({} records: {}). --json lists them all.",
+                rest.len(),
+                rest.iter().map(|r| r.count).sum::<usize>(),
+                kinds(&left)
+            );
+        }
+    }
+    if !got.flags.is_empty() {
+        println!();
+        print_flags(&got.flags, "");
+    }
+}
+
+fn print_records(got: &sseedit::RecordReport) {
+    println!(
+        "SSEEdit compared {} records that {} take part in, with others, in {} s.",
+        got.compared,
+        got.plugins.join(", "),
+        got.seconds
+    );
+    if got.losses.is_empty() {
+        println!("No plugin loses a change.");
+    } else {
+        println!("Changes that lose to a later plugin:");
+        for l in &got.losses {
+            let critical = if l.critical > 0 { format!(", {} critical", l.critical) } else { String::new() };
+            println!("  {} loses to {} on {} records{critical}", l.plugin, l.winner, l.records);
+            if !l.fields.is_empty() {
+                println!("      fields: {}", kinds(&l.fields));
+            }
+        }
+        println!();
+        println!("Records (the last plugin wins):");
+        let (shown, rest) = got.records.split_at(got.records.len().min(SHOWN_RECORDS));
+        for r in shown {
+            // Versions that only repeat the master add nothing here; `--json` keeps them.
+            let versions: Vec<String> = r
+                .versions
+                .iter()
+                .filter(|v| v.state != "same-as-master")
+                .map(|v| format!("{} {}", v.plugin, v.state))
+                .collect();
+            let same = r.versions.len() - versions.len();
+            let same = if same > 0 { format!("  [+{same} same as the master]") } else { String::new() };
+            let name = if r.editor_id.is_empty() { String::new() } else { format!(" {}", r.editor_id) };
+            println!(
+                "  {} {}{name}{}: {}{same}",
+                r.signature,
+                r.form,
+                if r.critical { " (critical)" } else { "" },
+                versions.join(" > ")
+            );
+            for lost in &r.lost {
+                let fields = if lost.fields.is_empty() { "see SSEEdit".to_string() } else { lost.fields.join(", ") };
+                println!("      {} loses: {fields}", lost.plugin);
+            }
+        }
+        if !rest.is_empty() {
+            println!("  ...and {} more records. --json lists them all.", rest.len());
+        }
+    }
+    if !got.flags.is_empty() {
+        println!();
+        print_flags(&got.flags, "");
+    }
+}
+
 fn run_curate(action: CurateAction, layout: &Layout) -> Result<()> {
     let nexus = curate::Nexus;
     let list = listfeed::current().ok();
@@ -904,6 +1097,53 @@ fn run_curate(action: CurateAction, layout: &Layout) -> Result<()> {
                     got.official_dirty.len()
                 );
             }
+        }
+        CurateAction::Conflicts { mods, all, paths, json } => {
+            let got = conflicts::lab(layout, &focus(mods, all), paths)?;
+            if json {
+                return print_json(&got);
+            }
+            print_conflicts(&got);
+        }
+        CurateAction::Sseedit { yes, open, json } => {
+            if open {
+                let root = sseedit::open(layout)?;
+                println!("SSEEdit is starting with every plugin of Curation (its Data folder: {}).", root.display());
+                println!("Look, don't save: saving would change the mod's own plugin.");
+                println!("Every 14 days SSEEdit first shows a message from its developer: read it and close it.");
+                return Ok(());
+            }
+            let plan = sseedit::plan(layout);
+            if !yes {
+                if json {
+                    return print_json(&plan);
+                }
+                println!("SSEEdit {} (xEdit's official release on GitHub)", plan.version);
+                println!("  from {}", plan.url);
+                println!("  size {} bytes ({})", plan.size, human_bytes(plan.size));
+                println!("  to   {}", plan.folder.display());
+                if plan.installed {
+                    println!("Already installed.");
+                } else {
+                    println!("With the owner's yes on this file and size, run it again with --yes.");
+                }
+                return Ok(());
+            }
+            let ctx = StepContext::new(StepId::Modlist, Arc::new(TerminalReporter), Arc::new(AtomicBool::new(false)));
+            let got = sseedit::install(&ctx, layout, plan.size)?;
+            if json {
+                return print_json(&got);
+            }
+            println!("SSEEdit {} is in {}.", got.version, got.folder.display());
+            println!("Compare records with `sovngarde curate records` (docs/curation/CONFLICTS.md).");
+        }
+        CurateAction::Records { mods, all, json } => {
+            let ctx = StepContext::new(StepId::Modlist, Arc::new(TerminalReporter), Arc::new(AtomicBool::new(false)));
+            let got = sseedit::records(&ctx, layout, &focus(mods, all))?;
+            if json {
+                return print_json(&got);
+            }
+            print_records(&got);
         }
         CurateAction::Select { profile } => {
             lab::select_profile(layout, &profile)?;

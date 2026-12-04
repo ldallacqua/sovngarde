@@ -55,8 +55,8 @@ Then read these sources in this order. Note what each one says, and where.
 7. **The author's other pages.** GitHub releases and source say which game versions an SKSE plugin supports.
 8. **The archive's contents** (`curate preview <mod> <file>`, or the file preview on Nexus). They list without
    downloading: plugins, BSAs, SKSE plugins, a `fomod` folder, files that go next to `SkyrimSE.exe`.
-9. **After installing in the lab:** the plugin headers in SSEEdit (masters, ESL flag, form version) and the SKSE
-   logs. These checks belong to [INSTALL.md](INSTALL.md) and [TESTING.md](TESTING.md), but their results go back
+9. **After installing in the lab:** the plugin headers (`curate install` prints masters, ESL flag and form
+   version) and the SKSE logs. These checks belong to [INSTALL.md](INSTALL.md) and [TESTING.md](TESTING.md), but their results go back
    into the note.
 
 Then check the mod against [CRITERIA.md](CRITERIA.md), one criterion at a time.
@@ -67,7 +67,9 @@ Then check the mod against [CRITERIA.md](CRITERIA.md), one criterion at a time.
   - **[R]**: read on the source itself (the mod page, the file list, the author's README). What the `curate`
     commands print from Nexus counts. Their flags don't: a flag is a lead until you've read its source.
   - **[S]**: second-hand (a search summary, a forum post, someone else's list). Treat it as a lead, not a fact.
-  - **[L]**: checked locally, in the lab (files, SSEEdit, logs, in game).
+  - **[L]**: checked locally, in the lab (files, `curate conflicts`, `curate records`, logs, in game).
+  - **[O]**: the old list ([skyrim-modlist-decisions](https://github.com/ldallacqua/skyrim-modlist-decisions)):
+    what it chose and what the owner found then. A starting point, not a fact about today: check it again.
 - **Date the note.** Nexus pages change.
 - **Say what you didn't check.** Every note ends with "Not verified".
 - **Counting lists measures adoption, not quality.** Say how lists were counted, and count list families once.

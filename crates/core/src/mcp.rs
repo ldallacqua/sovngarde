@@ -21,7 +21,9 @@ use crate::pipeline::{self, RunOptions};
 use crate::settings;
 use crate::workspace::Layout;
 use crate::{Error, Result};
-use crate::{context, curate, gametest, graphics, lab, launch, manifest, mo2, snapshot, status, tweaks};
+use crate::{
+    conflicts, context, curate, gametest, graphics, lab, launch, manifest, mo2, snapshot, sseedit, status, tweaks,
+};
 
 const SUPPORTED_PROTOCOLS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
@@ -40,7 +42,8 @@ To research a mod for the curated list, follow docs/curation in the Sovngarde re
 (curate_search, curate_info, curate_files, curate_describe, curate_preview; curate_get downloads one file for the \
 lab, only after the owner's yes on its exact size). The research tools read Nexus without an API key and \
 download nothing. Their flags are leads, not verdicts. curate_install and curate_sort set up the Curation profile for \
-the owner's in-game test; ask them to close MO2 first. The owner launches the game, with the app's \"Play release candidate\" \
+the owner's in-game test; ask them to close MO2 first. curate_conflicts and curate_records (SSEEdit, no click) review \
+conflicts; curate_sseedit installs SSEEdit after the owner's yes on its size. The owner launches the game, with the app's \"Play release candidate\" \
 button.";
 
 pub fn serve(workspace: Option<PathBuf>) -> Result<()> {
@@ -331,7 +334,71 @@ fn tool_definitions() -> Vec<Value> {
             json!({}),
             &[],
         ),
+        tool(
+            "curate_conflicts",
+            "The files and records the trial mods (or the mods named) share with other mods in the Curation \
+             profile, and which copy wins: loose files beat BSAs, then MO2 priority or the plugin order; for records, \
+             the plugin that loads later. Flags scripts, SKSE plugins and menus that lose. Reads files only: no \
+             program opens. What a record loses, field by field: curate_records.",
+            json!({
+                "mods": focus_schema(),
+                "all": { "type": "boolean", "description": "Check every mod instead" },
+                "paths": { "type": "boolean", "description": "Every path and record, not the first few" }
+            }),
+            &[],
+        ),
+        tool(
+            "curate_sseedit",
+            "SSEEdit for the lab, from xEdit's official GitHub release, into the workspace's Tools folder. Without \
+             confirmSize it downloads nothing and returns the version, URL and size: show them to the owner and ask, \
+             unless they already said yes to SSEEdit (the list's owner has, for curating the list). Then call again \
+             with confirmSize set to that size. With open: true, starts SSEEdit with its window on the Curation \
+             profile, for a look by hand or through computer use; don't save there.",
+            json!({
+                "confirmSize": {
+                    "type": "integer",
+                    "description": "The size in bytes the owner said yes to. Leave it out to see the plan."
+                },
+                "open": { "type": "boolean", "description": "Start SSEEdit with its window instead" }
+            }),
+            &[],
+        ),
+        tool(
+            "curate_records",
+            "Compare records with SSEEdit, without a click: for each record the trial mods' plugins (or the mods \
+             named) take part in, every plugin's verdict (master, loses, wins) and, for each losing plugin, the \
+             fields the winner doesn't keep. SSEEdit's window opens and closes by itself in about 15 seconds. It \
+             needs curate_sseedit first. Use it after curate_conflicts shows records two plugins change.",
+            json!({
+                "mods": focus_schema(),
+                "all": { "type": "boolean", "description": "Check the plugins of every mod instead" }
+            }),
+            &[],
+        ),
     ]
+}
+
+fn focus_schema() -> Value {
+    json!({
+        "type": "array",
+        "items": { "type": "string" },
+        "description": "MO2 folder names of the mods to check. Leave it out for the trial mods (the ones curate_install made)."
+    })
+}
+
+fn focus_arg(args: &Value) -> conflicts::Focus {
+    let mods: Vec<String> = args
+        .get("mods")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect())
+        .unwrap_or_default();
+    if args.get("all").and_then(Value::as_bool).unwrap_or(false) {
+        conflicts::Focus::All
+    } else if mods.is_empty() {
+        conflicts::Focus::Trial
+    } else {
+        conflicts::Focus::Mods(mods)
+    }
 }
 
 fn choices_schema() -> Value {
@@ -571,6 +638,39 @@ fn run_tool(workspace: &Option<PathBuf>, name: &str, args: &Value) -> Result<Val
             &choices_arg(args)?.unwrap_or_default(),
         )?)?,
         "curate_sort" => serde_json::to_value(lab::sort(&StepContext::detached(StepId::Modlist), &layout)?)?,
+        "curate_conflicts" => serde_json::to_value(conflicts::lab(
+            &layout,
+            &focus_arg(args),
+            args.get("paths").and_then(Value::as_bool).unwrap_or(false),
+        )?)?,
+        "curate_sseedit" => {
+            if args.get("open").and_then(Value::as_bool).unwrap_or(false) {
+                let root = sseedit::open(&layout)?;
+                json!({ "started": true, "dataFolder": root.join("Data"), "note": "Look, don't save: saving changes the mod's own plugin. Every 14 days SSEEdit first shows a message from its developer: the person at the screen closes it." })
+            } else {
+                match args.get("confirmSize").and_then(Value::as_u64) {
+                    None => {
+                        let plan = sseedit::plan(&layout);
+                        let note = if plan.installed {
+                            "Already installed.".to_string()
+                        } else {
+                            format!(
+                                "Nothing was downloaded. Show the owner SSEEdit {}, from {}, {} bytes. Only after \
+                                 their yes, call curate_sseedit again with confirmSize = {}.",
+                                plan.version, plan.url, plan.size, plan.size
+                            )
+                        };
+                        json!({ "plan": plan, "note": note })
+                    }
+                    Some(size) => {
+                        serde_json::to_value(sseedit::install(&StepContext::detached(StepId::Modlist), &layout, size)?)?
+                    }
+                }
+            }
+        }
+        "curate_records" => {
+            serde_json::to_value(sseedit::records(&StepContext::detached(StepId::Modlist), &layout, &focus_arg(args))?)?
+        }
         other => return Err(Error::Other(format!("unknown tool '{other}'"))),
     })
 }

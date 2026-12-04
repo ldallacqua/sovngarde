@@ -103,10 +103,14 @@ pub fn wait_for_game_exit(layout: &Layout, poll: Duration, cancel: &AtomicBool) 
 }
 
 fn mo2_processes(layout: &Layout) -> Vec<u32> {
-    let exe = layout.mo2_exe();
-    win::processes(&[&file_name(&exe)])
+    processes_of(&layout.mo2_exe())
+}
+
+/// Running processes started from this exact program file.
+pub(crate) fn processes_of(exe: &Path) -> Vec<u32> {
+    win::processes(&[&file_name(exe)])
         .into_iter()
-        .filter(|(_, path)| same_path(path, &exe))
+        .filter(|(_, path)| same_path(path, exe))
         .map(|(pid, _)| pid)
         .collect()
 }

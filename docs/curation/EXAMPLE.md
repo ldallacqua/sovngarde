@@ -75,7 +75,7 @@ From the file lists [R]; the fit with 1.5.97 is to check:
 
 To check before recommending them:
 
-- Which USSEP version LAL 4.1.4 asks for (its readme, or its masters in SSEEdit).
+- Which USSEP version LAL 4.1.4 asks for (its readme, or its masters, which `curate install` prints).
 - Which LAL and USSEP files Wabbajack lists on 1.5.97 pin. That is the strongest evidence.
 - The open question in [../MODLIST.md](../MODLIST.md) ("Still to do"): which master files Sovngarde's Stock Game
   holds. USSEP is plugins and scripts, with no SKSE plugin, so its game-version need comes from the master files and
@@ -127,7 +127,7 @@ Following [INSTALL.md](INSTALL.md):
 4. Install as MO2 mods named after their Nexus names: "Unofficial Skyrim Special Edition Patch", the USCCCP mod, and
    "Alternate Start - Live Another Life - SSE". Don't extract the BSAs.
 5. Place them: USSEP and USCCCP in the foundation block, after BEES; LAL after the mods it should override.
-6. Enable their plugins. In SSEEdit, note each plugin's masters, ESL flag and form version.
+6. Enable their plugins (`curate install` does). Note each plugin's masters, ESL flag and form version from its output.
 7. Settings: read LAL's INI and note anything worth changing. Subtitles: check whether Sovngarde's INI catalog has a
    subtitle tweak (`bDialogueSubtitles` and `bGeneralSubtitles` in `SkyrimPrefs.ini`, `[Interface]`). If not,
    propose one, since the start quest's text needs it.
@@ -136,9 +136,12 @@ Following [INSTALL.md](INSTALL.md):
 
 Following [CONFLICTS.md](CONFLICTS.md), with the author's page as the checklist:
 
-- **Assets:** search the lab for loose copies of the scripts LAL's FAQ names. Any loose copy wins over LAL's BSA and
+- **Assets:** `curate conflicts --mod "Alternate Start - Live Another Life - SSE"`, then look for loose copies of
+  the scripts LAL's FAQ names. Any loose copy wins over LAL's BSA and
   breaks the start.
-- **Records,** in SSEEdit: LAL against USSEP on MQ101 and MQ102. LAL must win; check that it loads after USSEP.
+- **Records:** `curate records` with the same `--mod`. LAL against USSEP on MQ101 and MQ102: LAL must win, so it
+  loads after USSEP. The report also shows what USSEP loses there (on 2026-12-04: `Stages` and `VMAD` on MQ102, and
+  dialogue responses on a dozen INFO records where LAL's version is the master's), for the owner to judge.
 - **The Abandoned Prison cell (00021594):** does any list mod edit it?
 - **Opening Scene Overhaul** and the other incompatible mods: none in the list.
 - **Creation Club content:** some Creation Club quests begin early in a new game. A test item, since LAL changes how

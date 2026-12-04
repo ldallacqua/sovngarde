@@ -376,8 +376,8 @@ stops with a message that says so. The list's history is in `modlist/CHANGELOG.m
    done 2026-12-04 (v0.1.0). Still to do: Windows code signing.
 9. **Curation:** ~~the process: research, lab install, conflict review, testing, manifest~~ — documented
    2026-11-29 in [curation/README.md](curation/README.md). Still to do: the curator commands listed under "Tools"
-   there (~~Nexus lookups, single-file download, lab install with FOMOD choices~~ — done; conflict and plugin reports,
-   lab-versus-install diff, `modlist lint`).
+   there (~~Nexus lookups, single-file download, lab install with FOMOD choices, conflict and record reports~~ —
+   done; lab-versus-install diff, `modlist lint`).
 
 This supersedes the "Snapshots & one-button restore" and "Signed releases" items in [ROADMAP.md](ROADMAP.md):
 restoring is re-installing the pinned manifest.

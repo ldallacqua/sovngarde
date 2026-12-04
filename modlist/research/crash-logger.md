@@ -11,7 +11,7 @@ Sources:
 - [R] The downloaded archive: its files, and the DLL's exports.
 - [R] `skse64.log`, `CrashLogger.log` and the test reports from the candidate's runs on 2026-12-04.
 
-Marks: [R] read in the source, [L] the old list's experience, [S] secondhand.
+Marks: [R] read in the source, [O] the old list's experience, [S] secondhand.
 
 ## Takeaway
 

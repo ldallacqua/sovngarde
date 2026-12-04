@@ -48,6 +48,8 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo run -p sovngarde-cli -- status --json
 cargo run -p sovngarde-cli -- curate info 272   # research a mod on Nexus (no key, no download)
 cargo build -p sovngarde-loot                   # once, for `curate sort` (curator-only, GPL)
+cargo run -p sovngarde-cli -- curate conflicts  # what the lab's trial mods share with other mods
+cargo run -p sovngarde-cli -- curate records    # what their records lose, through SSEEdit (`curate sseedit` installs it)
 ```
 
 On deep Windows paths set `CARGO_TARGET_DIR` to a short folder if linking fails.
@@ -66,6 +68,20 @@ On deep Windows paths set `CARGO_TARGET_DIR` to a short folder if linking fails.
 7. **Frontend ↔ backend types are mirrored by hand.** Changing a serialized Rust type means updating
    `src/lib/types.ts` (and `mock.ts`) in the same change. Rust serializes camelCase.
 
+## Docs stay current
+
+This applies to every agent and every human: coding agents changing the code, curators changing the list, and
+agents using Sovngarde over MCP who find a doc wrong.
+
+- **Change the docs in the same commit as the behavior.** A new or changed command, flag, MCP tool, step, file
+  format, folder, rule or workflow updates every doc that describes it: this file, `CLAUDE.md`, `README.md`,
+  `docs/` (including `docs/curation/`) and the module tables in `crates/core/src/lib.rs` and each module's header.
+- **Search before you finish.** Grep the docs for the names you changed (a command, a flag, a file) and fix every
+  stale mention. A doc that says "planned" for what now exists is stale.
+- **A doc that's wrong is a bug.** If you follow a doc and it misleads you, fix the doc in the same task, or say so
+  in your report when you can't.
+- **Docs are English, in plain short sentences.** One idea per sentence. Say what to do, then why.
+
 ## Conventions
 
 - Code, comments, commits and core log lines: **English**. UI strings: `src/lib/i18n.ts`, in **both**
@@ -77,6 +93,8 @@ On deep Windows paths set `CARGO_TARGET_DIR` to a short folder if linking fails.
   map it to a journey stage in `src/lib/journey.ts`, simulate it in `mock.ts`, document it in `docs/PIPELINE.md`.
 - New INI tweak: add it to `crates/core/data/ini-tweaks.json`; optionally translate it under `tweaks` in `i18n.ts`.
 - New MCP tool: `tool_definitions()` + `call_tool()` in `crates/core/src/mcp.rs`, and list it in `docs/AI_BRIDGE.md`.
+- A child process that may outlive a command must not inherit Sovngarde's standard handles: an MCP server's
+  pipes or a shell's would stay open. `sseedit.rs` shows how (`Stdio::null()` and `win::keep_std_handles`).
 - Programs that outlive Sovngarde (MO2, Steam) start through `launch::spawn_detached`, not `Command::spawn`:
   under `pnpm tauri dev` the app runs in cargo's job object, and an MO2 started inside it cannot launch anything
   (error 5). See "Play" in `docs/PIPELINE.md`.
@@ -93,12 +111,20 @@ the manifest entry, a check that the one-click install matches the lab, and a ch
 - Download lab files with `curate get <mod> <file>`: show the owner what it prints first, and add `--yes` (MCP:
   `confirmSize`) only after their yes on that file and size.
 - **The curator does the lab work; the owner tests.** Install the mod and its requirements with `curate install`,
-  sort with `curate sort`, review conflicts, and leave `Curation` ready to play, with what to try. Read a FOMOD's
+  sort with `curate sort`, review conflicts with `curate conflicts` (files) and `curate records` (records, through
+  SSEEdit without a click), and leave `Curation` ready to play, with what to try. Read a FOMOD's
   options with `curate fomod`, choose each one on purpose, and install with `--choices`; ask the owner only when a
   choice matters. The owner launches the game, tests, and gives the go-ahead; only then change
   the manifest. The owner tests with the app's "Play release candidate" button; the gold Play stays on the list.
+- **The old list is a reference.** When the owner names mods "we chose before", read
+  [skyrim-modlist-decisions](https://github.com/ldallacqua/skyrim-modlist-decisions) for the mods and their
+  dependencies, then research each one as it is today and install current versions that work on 1.5.97
+  ("Starting from the old list" in the curation guide).
+- **Commands first, the screen last.** Use the `curate` commands for every job they do. The owner allows computer
+  use for a GUI step no command covers; then build the command, so the next curator doesn't need the screen.
 - Never curate in the `Default` profile: the `modlist` step rewrites it.
-- Downloads need the owner's yes on the exact files and sizes.
+- Downloads need the owner's yes on the exact files and sizes. SSEEdit's pinned release (`curate sseedit --yes`)
+  is already approved.
 - Use the owner's Nexus key only through `nexus::stored_key()`. Never print or log it, or a signed download link.
 
 ## UI changes — review before done

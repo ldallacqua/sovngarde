@@ -28,7 +28,7 @@ in MO2 with an AI agent. Its rules carry over here. Its tools are being rebuilt 
 | 6. Test | The owner plays a new character on the lab profile. Logs, Overwrite, save and reload. | A test result, and the owner's go-ahead | [TESTING.md](TESTING.md) |
 | 7. Promote | Write the mod's TOML, place it, update the load order, build. | A manifest change | [MANIFEST.md](MANIFEST.md) |
 | 8. Verify | Run the `modlist` step on `Default` and compare it with the lab. | A match | [MANIFEST.md](MANIFEST.md) |
-| 9. Release | Changelog with save safety, version bump, commit. | A list version | [MANIFEST.md](MANIFEST.md) |
+| 9. Release | Changelog with save safety, version bump, commit; then a `list-v*` tag, with the owner's yes. | A published list version | [MANIFEST.md](MANIFEST.md) |
 
 No stage is skipped because a mod "looks simple". A small mod built for the wrong game version crashes the game
 as surely as a big one.
@@ -46,8 +46,9 @@ When the owner says "install Alternate Start - Live Another Life", this is the w
    and get a yes.
 4. **Install it in the lab,** with its requirements: `curate get`, then `curate install`. Explicit file ids,
    explicit installer choices, placed where it belongs. ([INSTALL.md](INSTALL.md))
-5. **Review conflicts and load order.** Sort with `curate sort`. Fix what drops something wanted, with a patch or
-   LOOT metadata. Never with a silent drag. ([CONFLICTS.md](CONFLICTS.md))
+5. **Review conflicts and load order.** Sort with `curate sort`. Then `curate conflicts` for the files it shares and
+   `curate records` for the records it changes. Fix what drops something wanted, with a patch or LOOT metadata.
+   Never with a silent drag. ([CONFLICTS.md](CONFLICTS.md))
 6. **Hand it to the owner to test** on a new character, with what to try. Afterwards read the logs; Overwrite stays
    empty. ([TESTING.md](TESTING.md))
 7. **Promote it, after the owner's go-ahead.** Write the mod's TOML, place it, update the plugins, build, verify on
@@ -57,6 +58,41 @@ When the owner says "install Alternate Start - Live Another Life", this is the w
 
 [EXAMPLE.md](EXAMPLE.md) walks through this for Live Another Life. It shows the most common surprise: the current
 file needs a newer game than 1.5.97.
+
+## Starting from the old list
+
+The owner may say "install the lighting mods we chose before", meaning the old list,
+[skyrim-modlist-decisions](https://github.com/ldallacqua/skyrim-modlist-decisions) (a clone may sit in
+`C:\dev\skyrim-modlist-decisions`). The old list is a reference, not a plan to copy:
+
+1. **Read what it chose and why.** Its decision records name the mods (Community Shaders and its features, say),
+   their requirements and patches, and what the owner found in game. Write that down as a shortlist, marked
+   **[O]** ([RESEARCH.md](RESEARCH.md)).
+2. **Research each one again, today.** Read the mod's page as it is now: the current version, its requirements,
+   its 1.5.97 file, its bug reports, its patches. A mod may have changed, been replaced or be abandoned. A newer
+   mod may do the job better. A version pinned there is not a reason to pin it here.
+3. **Pick the current version that works on 1.5.97,** by [CRITERIA.md](CRITERIA.md). When the newest file needs a
+   newer game, take the newest 1.5.97 file, and say so.
+4. **Choose patch hub options for Sovngarde's list,** not the old one: tick a patch only for mods this list has.
+5. **Write a takeaway for the batch** (below) and wait for the owner's yes. Then follow the short path above.
+
+[../../modlist/research/community-shaders.md](../../modlist/research/community-shaders.md) is a worked example: it
+starts from the old list's decisions and checks every claim again.
+
+## A batch of mods
+
+A request often means several mods that belong together: a framework, its features, their requirements and
+patches. Treat them as one batch:
+
+- **One takeaway, one download yes.** List every file of the batch with its size and the total. Say which mod each
+  one serves, and which are optional.
+- **Install in dependency order:** frameworks and their requirements first, then the mods that use them, then
+  patches and patch hubs last, after everything they patch is in.
+- **Sort and review once the batch is in,** then again after each fix. `curate conflicts` and `curate records`
+  take several `--mod` names at once.
+- **One test, one list version.** The owner tests the batch together. It ships as one list version, with one
+  changelog entry that names every mod.
+- **Split it when it's too big to test in one sitting,** or when part of it needs a decision the rest doesn't.
 
 ## Who decides what
 
@@ -109,8 +145,9 @@ Curation happens in a test profile. Never in the player's profile.
   3. Start each new curation task from a fresh copy, so the lab starts from the released list. Delete lab saves you
      no longer need.
 - **Curator tools:** `curate sort` runs LOOT's library through `sovngarde-loot`, a separate GPL program
-  (`crates/loot`) that is never shipped to players. Build it once with `cargo build -p sovngarde-loot`. SSEEdit is
-  still an MO2 executable for record conflicts.
+  (`crates/loot`) that is never shipped to players. Build it once with `cargo build -p sovngarde-loot`.
+  `curate sseedit` downloads SSEEdit's official release into `<workspace>\Tools\SSEEdit` (the owner approved that
+  download); `curate records` runs it without a click. Neither goes into a profile or the list.
 - **Mod folders are shared** between profiles. A trial mod's folder in `MO2/mods/` shows up in `Default` too,
   disabled. Leave it disabled there. Delete a rejected mod's folder at the end of the task.
 - **Two Play buttons.** The Ready stage's gold **Play** always starts the installed list (`Default`). While a
@@ -132,15 +169,16 @@ Curation happens in a test profile. Never in the player's profile.
 ## Tools
 
 What exists today, what to use meanwhile, and what is planned. The commands live in `crates/core/src/curate.rs`
-(Nexus) and `crates/core/src/lab.rs` (the lab), with thin CLI (`sovngarde curate …`) and MCP (`curate_*`)
-wrappers, as [../../AGENTS.md](../../AGENTS.md) describes. Add the planned ones the same way.
+(Nexus), `crates/core/src/lab.rs` (the lab), `crates/core/src/conflicts.rs` (files and record overlaps) and
+`crates/core/src/sseedit.rs` (SSEEdit), with thin CLI (`sovngarde curate …`) and MCP (`curate_*`) wrappers, as
+[../../AGENTS.md](../../AGENTS.md) describes. Add the planned ones the same way.
 
 ### The `curate` commands
 
 `search`, `info`, `files`, `describe` and `preview` read Nexus's public API: no API key, no download. `get`
-downloads one file. `install`, `sort` and `select` work on the lab and need MO2 closed. From a checkout, run them
-with `cargo run -q -p sovngarde-cli -- curate …`. Every command but `select` takes `--json`. A mod can be given as
-its id or its Nexus link.
+downloads one file. `install`, `sort` and `select` work on the lab and need MO2 closed. `conflicts` and `records`
+only read the lab. From a checkout, run them with `cargo run -q -p sovngarde-cli -- curate …`. Every command but
+`select` takes `--json`. A mod can be given as its id or its Nexus link; `--mod` takes the MO2 mod's name.
 
 | Command | What it shows |
 |---|---|
@@ -154,10 +192,14 @@ its id or its Nexus link.
 | `curate install <mod> <file>` | Installs a downloaded file as an MO2 mod named after the Nexus mod (`--name` to change it), on top of `Curation`, with its plugins enabled. Prints each plugin's masters, ESL flag and form version, missing masters, BSAs and INIs. A FOMOD installer needs `--choices <file.toml>`: it runs with them, as the list's installer will. |
 | `curate sort` | Sorts `Curation`'s plugins with LOOT (masterlist downloaded fresh) and writes its `plugins.txt` and `loadorder.txt`. Prints the order and LOOT's notes, the installed plugins left off, and how many of Bethesda's own plugins LOOT finds dirty. |
 | `curate select <profile>` | Picks the profile MO2 opens when started by hand. The app's Play buttons pick their own. |
+| `curate conflicts` | The files and records the trial mods share with other mods in `Curation`, pair by pair: who wins, how many, what kind, examples, and flags (scripts, SKSE plugins, menus, BSAs that don't load, a full Overwrite). `--mod <name>` (repeat it) checks those mods; `--all` checks every mod; `--paths` lists every path. Seconds, no SSEEdit. |
+| `curate sseedit` | Without `--yes`: SSEEdit's pinned release, its size and its folder. With `--yes`: downloads it from xEdit's GitHub release, checks size and BLAKE3, and unpacks it into `Tools\SSEEdit`. `--open` starts it with its window on `Curation`, every plugin loaded, for a look by hand. |
+| `curate records` | Runs SSEEdit without a click on `Curation` and lists each record where a plugin's change loses to a later plugin, with the fields it loses, per record and per plugin. Flags lost scripts, keywords, leveled list entries, navmeshes and other changes that matter, critical conflicts, and winners that undo every change. Same `--mod` and `--all`. About 15 seconds. |
 
 Over MCP the same tools are `curate_search`, `curate_info`, `curate_files`, `curate_describe`,
 `curate_preview`, `curate_get` (its `confirmSize` takes the place of `--yes`: the size in bytes the owner said yes
-to), `curate_fomod`, `curate_install` (both take `choices`) and `curate_sort`.
+to), `curate_fomod`, `curate_install` (both take `choices`), `curate_sort`, `curate_conflicts`, `curate_sseedit`
+(`confirmSize` installs, `open` opens) and `curate_records`.
 
 **Flags are leads, not verdicts.** A `warn` flag is something to check before the mod can go in. An `info` flag is a
 fact worth knowing. The flags look for:
@@ -185,17 +227,20 @@ What the commands print from Nexus (versions, requirements, file lists, descript
 | Install a plain archive in the lab | `curate install <mod> <file>` | Exists |
 | Run a FOMOD installer with recorded choices | `curate fomod` to read it, `curate install … --choices` | Exists. The manifest's `kind = "fomod"` runs the same code |
 | Place a mod in the lab profile | `curate install` puts it on top; MO2's left pane moves it lower | `curate place` |
-| Asset conflicts | MO2: the conflict flags in the left pane, and the mod's Conflicts tab | `curate conflicts`, loose files and BSAs |
-| Plugin headers: masters, ESL flag, form version | `curate install` | Exists. Record counts: SSEEdit |
-| Record conflicts | SSEEdit | Stays in SSEEdit |
+| Asset conflicts | `curate conflicts`: loose files and BSAs, by the game's rules | Exists |
+| Plugin headers: masters, ESL flag, form version | `curate install` | Exists. Record counts: `curate conflicts` |
+| Which records two plugins both change | `curate conflicts` | Exists |
+| Record conflicts: what a plugin's change loses | `curate records` (SSEEdit, no click); `curate sseedit --open` to look by hand | Exists |
 | Load order suggestion | `curate sort` (LOOT's library, through `sovngarde-loot`) | Exists. Players' machines never run LOOT ("Load order" in [../MODLIST.md](../MODLIST.md)) |
 | Compare the lab with the one-click install | Compare the two profiles' `modlist.txt`, `plugins.txt` and file lists ([MANIFEST.md](MANIFEST.md)) | `curate diff` |
 | The manifest matches its TOML files | `sovngarde modlist build --check`, and `cargo test --workspace` | Exists |
 | List health | The checklists in [TESTING.md](TESTING.md) | `modlist lint` |
 
-Until a planned command exists, do that job with the tool in the "Today" column. The GUI tools (MO2's installer,
-SSEEdit) are the owner's to run, unless the owner lets the curator drive them through computer use. In that case,
-write down exactly what to click and choose before starting.
+Until a planned command exists, do that job with the tool in the "Today" column. **Commands first:** use a
+command whenever one does the job, so the work runs without a screen. When a job truly needs a GUI (MO2, SSEEdit's
+window) and no command does it, the owner allows the curator to drive it through computer use. Write down what you
+will click and choose before starting, never save in SSEEdit's window, and report what you did. A job you had to do
+by hand twice is a command to build.
 
 ## Ground rules
 
@@ -204,7 +249,10 @@ write down exactly what to click and choose before starting.
 - **Close MO2 before editing profile files.** MO2 rewrites `modlist.txt`, `plugins.txt` and `loadorder.txt` when
   it exits, and would undo the edit.
 - **Downloads need the owner's yes.** Show each file's name, Nexus mod and file id, and size, and the total. One
-  yes covers that batch. Anything beyond it gets asked again.
+  yes covers that batch. Anything beyond it gets asked again. One standing yes: SSEEdit's pinned release through
+  `curate sseedit --yes`.
+- **Keep the docs true.** When a command, a step or a rule changes, the docs that describe it change in the same
+  commit ("Docs stay current" in [../../AGENTS.md](../../AGENTS.md)).
 - **The owner's Nexus key stays secret.** Use it only through Sovngarde's code (`nexus::stored_key()`). Never print,
   log or paste the key or a signed download link.
 - **Launching the game is the owner's action,** unless the owner asks the curator to do it.

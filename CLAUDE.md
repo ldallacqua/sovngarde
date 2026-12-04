@@ -12,6 +12,8 @@ Quick reminders:
   [docs/UI_REVIEW.md](docs/UI_REVIEW.md). Resolve open blockers and major findings before starting new UI work.
 - Adding, updating or removing a mod in `modlist/` follows [docs/curation/README.md](docs/curation/README.md):
   research, lab install, conflict review and test come before the manifest.
+- Docs change in the same commit as the behavior they describe ("Docs stay current" in AGENTS.md). Grep the docs
+  for every name you changed before calling it done.
 
 To *use* Sovngarde as an MCP server (instead of developing it), see [docs/AI_BRIDGE.md](docs/AI_BRIDGE.md);
 this repo's `.mcp.json` registers the CLI server for local development.

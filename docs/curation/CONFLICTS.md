@@ -16,15 +16,24 @@ There are two kinds of conflict, checked separately:
 
 ## 1. Asset conflicts
 
-**Where to look:** MO2's left pane (the lightning icons on each mod), and the mod's Information window → Conflicts
-tab. MO2 only shows conflicts inside BSAs when its archive parsing setting is on (an experimental setting under
-Workarounds); turn it on in the lab.
+**The tool:** `sovngarde curate conflicts`. With no option it checks the trial mods (the mods `Curation` has and
+the list doesn't); `--mod <name>` checks named mods (repeat it for a batch); `--all` checks every mod. It reads
+`Curation` the way the game would see it: the Stock Game's files, each enabled mod's loose files and BSAs, and
+Overwrite. It takes seconds and needs nothing else running. MCP: `curate_conflicts`.
 
-**How the winner is chosen:**
+It prints **pairs**: a winner, a loser, how many files, which kinds, and a few example paths (`--paths` lists them
+all, `--json` gives everything). A pair is always the final winner against one losing copy. Two losers aren't
+compared with each other: when three mods ship a file, you see the winner over each of the other two.
+
+**How the winner is chosen** (the tool applies these rules):
 
 - Loose file against loose file: the mod with the higher priority (later in `mods = [...]`) wins.
 - Loose file against a file in a BSA: the loose file wins, whatever the priority.
-- BSA against BSA: the BSA whose plugin loads later wins.
+- BSA against BSA: the BSA whose plugin loads later wins. The game's own `Skyrim - *.bsa` load first.
+- A BSA loads only if an active plugin has its name (`Mod.bsa` or `Mod - Textures.bsa` for `Mod.esp`). The tool
+  flags a BSA that doesn't load.
+
+MO2's left pane and the Conflicts tab show the same thing for loose files; use them to look closer.
 
 **What to check for each conflict:**
 
@@ -42,8 +51,29 @@ Workarounds); turn it on in the lab.
 
 ## 2. Record conflicts
 
-**The tool:** SSEEdit, run through MO2 in the lab, with the whole lab list loaded. Use "Apply Filter to show
-Conflicts", then look at every record where the new mod takes part.
+**First, the overlaps.** `curate conflicts` also lists, pair by pair, the records two plugins both change, and what
+each checked plugin changes (new records, and overrides by master and record type). Two plugins changing a record
+is normal. What matters is what the loser's version loses.
+
+**Then what is lost: `sovngarde curate records`** (same `--mod` and `--all`; MCP `curate_records`). It runs
+SSEEdit, the community's record tool, on `Curation`'s whole load order, without a click, in about 15 seconds:
+
+1. `curate sseedit` once, to install SSEEdit (the owner's yes for it stands).
+2. `curate records --mod <name>`. SSEEdit's window opens and closes by itself. Sovngarde builds the Data folder
+   SSEEdit reads (hard links in `<workspace>\.sovngarde\sseedit\Data`), presses OK in its plugin dialog, runs a
+   read-only script and closes it.
+3. Read the report. For each record SSEEdit marks red (a change that loses) or pink (critical), it lists every
+   version in load order with SSEEdit's verdict (`master`, `loses`, `wins`, `wins-as-master`, …), and for each
+   losing plugin the fields where its change is gone. A summary per losing plugin comes first.
+
+Its flags point at what usually matters: lost scripts (`VMAD`), keywords, leveled list entries, factions, perks,
+spells, items, navmeshes and AI packages; critical conflicts; and `wins-as-master`, a winner identical to the
+master that undoes every other plugin's change on that record.
+
+**To look by hand,** `curate sseedit --open` starts SSEEdit with every plugin of `Curation` loaded. Look, never
+save: the plugins in its Data folder are the mods' own files. Every 14 days SSEEdit first shows a message from its
+developer; the person at the screen closes it. The curator may drive this window through computer use when a
+question needs it ([README.md](README.md), "Tools").
 
 **Act when the winner drops something wanted:**
 
@@ -87,10 +117,10 @@ the lab, checks the result, and the order is pinned in the manifest (see "Load o
 
    Keep the rules in `modlist/loot/userlist.yaml`, so every curator sorts the same way. Create the file with the
    first rule, and teach `curate sort` to load it then (it reads only LOOT's masterlist today).
-4. **Check before writing a rule an author asks for.** Look at the actual record overlaps in SSEEdit first. An
-   installer's order instructions can fight the list.
-5. **Recheck overlaps after the sort.** LOOT may satisfy a rule by moving a different plugin than the one you
-   meant.
+4. **Check before writing a rule an author asks for.** Look at the actual record overlaps (`curate records`)
+   first. An installer's order instructions can fight the list.
+5. **Recheck overlaps after the sort** (`curate conflicts`, `curate records`). LOOT may satisfy a rule by moving a
+   different plugin than the one you meant.
 6. **Sort twice.** The second sort must change nothing.
 7. **Read the end of the list by eye:** patches after their targets, generated outputs last.
 8. **Copy the result** into `plugins = [...]` in `modlist.toml`: the list's plugins only, in the sorted order. The
@@ -140,7 +170,10 @@ list has none yet.
 
 **Overwrite stays empty.** Anything that lands there came from a program writing files at runtime: logs, caches,
 settings. Find which mod or tool wrote it. Then move it into the right mod or an outputs mod, or delete it if it's
-disposable.
+disposable. `curate conflicts` warns when it isn't empty. Ask the owner before deleting anything there.
+
+Known writers: Community Shaders builds its shader cache in `ShaderCache\` (thousands of files, rebuilt when
+missing); SKSE plugins write settings and logs under `SKSE\`; Root Builder may leave files under `Root\`.
 
 ## 8. Writing it down
 

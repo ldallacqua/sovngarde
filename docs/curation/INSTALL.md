@@ -120,7 +120,7 @@ file conflicts. Place the trial mod in the lab where it will sit in that list.
 ## 6. Plugins
 
 - Enable the mod's plugins in the lab (`curate install` does). A plugin the installer didn't install stays out.
-- Check each plugin's header. `curate install` prints it, and flags missing masters; SSEEdit shows the rest:
+- Check each plugin's header. `curate install` prints it, and flags missing masters:
   - every master is in the list, or in the game;
   - the ESL flag (a light plugin doesn't use a full slot);
   - the form version: 44 is current. 43 is a reason to look closer, not an error;
@@ -131,12 +131,13 @@ file conflicts. Place the trial mod in the lab where it will sit in that list.
 ## 7. Settings
 
 - **The mod's own INIs** (in its folder): read them. Note each setting the list should change, and why.
-- **Game INI settings the mod needs** (for example, subtitles on): check Sovngarde's INI tweak catalog
-  (`crates/core/data/ini-tweaks.json`). If a setting fits every player, it can be a tweak. Otherwise it waits for
-  the manifest's planned `ini` field.
+- **Game INI settings and mod INI values the list needs:** a list option (`[[option]]` in `modlist.toml`, "Options"
+  in [../MODLIST.md](../MODLIST.md)) sets keys in a profile INI or in a mod's INI under Data, with a choice per
+  graphics preset. A setting every player wants and can turn off can also be a tweak in Sovngarde's catalog
+  (`crates/core/data/ini-tweaks.json`). Try the values in the lab's INIs first.
 - **MCM settings:** note the defaults the list should change.
-- The manifest can't ship our own config files yet. Record every wanted change in the TOML comments and the
-  changelog, so it's ready when it can ([MANIFEST.md](MANIFEST.md), "What the manifest can't say yet").
+- The manifest can't ship whole config files of our own yet. Record those changes in the TOML comments and the
+  changelog, so they're ready when it can ([MANIFEST.md](MANIFEST.md), "What the manifest can't say yet").
 
 ## 8. Leave it tidy
 

@@ -101,6 +101,18 @@ pub const AI_CONTEXT_FILE: &str = "AI_CONTEXT.md";
 pub const MO2_PROFILE: &str = "Default";
 /// The curators' lab profile (docs/curation/README.md, "The lab").
 pub const LAB_PROFILE: &str = "Curation";
+
+/// SSEEdit for the curation lab (`curate sseedit`, `curate records`): xEdit's official release on
+/// GitHub, the same version as Nexus's SSEEdit page (mod 164). Curator-only: it goes in the
+/// workspace's `Tools` folder, never in a profile or the list.
+pub const SSEEDIT_VERSION: &str = "4.1.5f";
+pub const SSEEDIT_URL: &str = "https://github.com/TES5Edit/TES5Edit/releases/download/xedit-4.1.5f/xEdit.4.1.5f.7z";
+pub const SSEEDIT_SIZE: u64 = 31_345_110;
+pub const SSEEDIT_BLAKE3: &str = "a7ad84d6ff5f28c9a2217952329aebecffd67d73d22e644e5a26f60919026817";
+/// The 64-bit xEdit for the Elder Scrolls games; `-SSE` picks Skyrim SE.
+pub const SSEEDIT_EXE: &str = "xTESEdit64.exe";
+/// Under the workspace's `Tools` folder.
+pub const SSEEDIT_DIR: &str = "SSEEdit";
 /// LOOT's metadata for Skyrim SE. The branch matches the libloot version in `crates/loot`.
 pub const LOOT_MASTERLIST_URL: &str = "https://raw.githubusercontent.com/loot/skyrimse/v0.29/masterlist.yaml";
 pub const LOOT_PRELUDE_URL: &str = "https://raw.githubusercontent.com/loot/prelude/v0.29/prelude.yaml";

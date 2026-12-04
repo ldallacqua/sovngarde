@@ -24,8 +24,10 @@
 - **Curator tools**: CLI and MCP commands for an AI curator. Done: search Nexus, mod facts with recursive
   requirements, file lists, descriptions and file previews, with 1.5.97 flags; downloading one pinned file into
   MO2 with size and MD5 checks; installing in the `Curation` profile with plugin header checks, FOMOD installers
-  run with recorded choices (`curate fomod`, `curate install --choices`); and sorting it with LOOT's library
-  (`sovngarde curate …`; `sovngarde-loot`, curator-only, GPL). Next: asset conflict reports, a userlist for `curate sort`, and comparing the lab with the one-click install. The
+  run with recorded choices (`curate fomod`, `curate install --choices`); sorting it with LOOT's library
+  (`sovngarde curate …`; `sovngarde-loot`, curator-only, GPL); file and record overlap reports (`curate
+  conflicts`); and SSEEdit's record comparison without a click (`curate sseedit`, `curate records`). Next: a
+  userlist for `curate sort`, and comparing the lab with the one-click install. The
   process they serve: [curation/README.md](curation/README.md) ("Tools"). Players' machines never run LOOT.
 - **Signed releases** with auto-update: done in the app (own setup, signed `latest.json`, see
   [RELEASING.md](RELEASING.md)). Next: the first published release, then Windows code signing.

@@ -148,11 +148,15 @@ repository's rules for pushing.
 - Delete lab saves you no longer need.
 - Refresh `Curation` from `Default` before the next task ([README.md](README.md), "The lab").
 
-## Releasing (later)
+## 9. Release
 
-When the list moves to its own repository: tagged releases, a `beta` and a `stable` channel, a signed
-`manifest.json` (see "Assessment" in [../MODLIST.md](../MODLIST.md)). A version goes to `stable` after the owner has
-played it on `beta`.
+A committed list version reaches players through a `list-v*` tag: the **List release** workflow signs
+`manifest.json` and publishes it, and the app offers it as an update ([../RELEASING.md](../RELEASING.md), "Publish
+a list version"). **Every tag needs the owner's yes,** asked for that version. Publish first any app release the list
+needs (`min_app_version`).
+
+Still planned: the list's own repository, and a `beta` and a `stable` channel, where a version goes to `stable`
+after the owner has played it on `beta` (see "Assessment" in [../MODLIST.md](../MODLIST.md)).
 
 ## What the manifest can't say yet
 
