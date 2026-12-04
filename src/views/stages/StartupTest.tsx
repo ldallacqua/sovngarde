@@ -27,23 +27,23 @@ import { formatBytes } from "@/lib/format";
 import { useT } from "@/lib/i18n";
 import { EASE_OUT_EXPO, bouncy } from "@/lib/motion";
 import { useStore } from "@/lib/store";
-import type { FolderId, GameTestPhase, GameTestReport, GameTestVerdict, LogIssue } from "@/lib/types";
+import type { FolderId, GameTestPhase, GameTestReport, GameTestVerdict, LogIssue, OverwriteGroup, PluginLoad } from "@/lib/types";
 
-type T = ReturnType<typeof useT>;
+export type T = ReturnType<typeof useT>;
 
 /** The four steps shown while a test runs; compiling shaders is part of the plugins' step. */
 const STEPS = ["launching", "loading", "settling", "closing"] as const;
 const stepOf = (phase: GameTestPhase) => (phase === "shaders" ? "settling" : phase);
 /** Findings shown before "Show all". */
-const FIRST_FINDINGS = 4;
+export const FIRST_FINDINGS = 4;
 const PANEL = "[data-review=startup-test]";
 
-function duration(secs: number, t: T): string {
+export function duration(secs: number, t: T): string {
   return secs < 60 ? t("test.secs", { n: secs }) : t("test.minSecs", { m: Math.floor(secs / 60), s: secs % 60 });
 }
 
 /** The time, every second, while mounted. */
-function useNow(): number {
+export function useNow(): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -53,7 +53,7 @@ function useNow(): number {
 }
 
 /** Open a log the report names, or a folder; a file that's gone becomes an error toast. */
-function useOpen() {
+export function useOpen() {
   const backend = useStore((s) => s.backend);
   const toast = useStore((s) => s.toast);
   const run = (open: Promise<void> | undefined) => void open?.catch((e: unknown) => toast("error", String(e)));
@@ -94,8 +94,9 @@ export function StartupTestPanel() {
   const { running, report } = useStore((s) => s.gameTest);
   const start = useStore((s) => s.startGameTest);
   const cancel = useStore((s) => s.cancelGameTest);
-  // The player's own game (not the test's) blocks a new test.
-  const busy = useStore((s) => s.session?.gameRunning === true) && !running;
+  // The player's own game, or the in-world test, blocks a new test.
+  const otherTest = useStore((s) => s.worldTest.running);
+  const busy = useStore((s) => s.session?.gameRunning === true) && !running && !otherTest;
   const [cancelling, setCancelling] = useState(false);
   useEffect(() => {
     if (!running) setCancelling(false);
@@ -130,10 +131,10 @@ export function StartupTestPanel() {
           </div>
         ) : (
           <div className="flex flex-col items-end gap-1">
-            <Button variant="secondary" icon={ScanSearch} disabled={busy} onClick={() => void start()}>
+            <Button variant="secondary" icon={ScanSearch} disabled={busy || otherTest} onClick={() => void start()}>
               {t(report ? "test.again" : "test.start")}
             </Button>
-            {busy && <span className="text-[11.5px] text-snow-400">{t("test.busy")}</span>}
+            {(busy || otherTest) && <span className="text-[11.5px] text-snow-400">{t(otherTest ? "world.busyTest" : "test.busy")}</span>}
           </div>
         )}
       </div>
@@ -222,7 +223,7 @@ function Progress() {
   );
 }
 
-const VERDICT: Record<GameTestVerdict, { icon: LucideIcon; ring: string; text: string; glow: string }> = {
+export const VERDICT: Record<GameTestVerdict, { icon: LucideIcon; ring: string; text: string; glow: string }> = {
   passed: {
     icon: CircleCheck,
     ring: "border-moss-400/30 bg-moss-400/[0.07]",
@@ -243,22 +244,30 @@ const VERDICT: Record<GameTestVerdict, { icon: LucideIcon; ring: string; text: s
   },
 };
 
-interface Finding {
+export interface Finding {
   key: string;
   icon: LucideIcon;
   tone: "ember" | "gold" | "frost";
   title: string;
+  /** The title is a name in the UI, not a file: no monospace. */
+  plainTitle?: boolean;
   detail: string;
   /** The detail is a line copied from a log, in the log's language. */
   fromLog?: boolean;
   action?: { label: string; run: () => void };
 }
 
-type Open = ReturnType<typeof useOpen>;
+export type Open = ReturnType<typeof useOpen>;
 
-function findingsOf(report: GameTestReport, t: T, open: Open): Finding[] {
+/** What the logs and Overwrite say, for both tests: crash logs first (they name the cause), then plugins that
+ * didn't load, log errors and new files in Overwrite. */
+export function logFindings(
+  report: { crashLogs: string[]; issues: LogIssue[]; overwrite: OverwriteGroup[] },
+  failedPlugins: PluginLoad[],
+  t: T,
+  open: Open,
+): Finding[] {
   const found: Finding[] = [];
-  // Crash logs first: they name the cause.
   for (const name of report.crashLogs) {
     found.push({
       key: `crash-${name}`,
@@ -269,7 +278,7 @@ function findingsOf(report: GameTestReport, t: T, open: Open): Finding[] {
       action: { label: t("test.open.crash"), run: () => open.log(name) },
     });
   }
-  for (const plugin of report.plugins.filter((p) => !p.loaded)) {
+  for (const plugin of failedPlugins) {
     found.push({
       key: `plugin-${plugin.file}`,
       icon: CircleX,
@@ -304,6 +313,11 @@ function findingsOf(report: GameTestReport, t: T, open: Open): Finding[] {
       action: { label: t("test.open.overwrite"), run: () => open.folder("overwrite") },
     });
   }
+  return found;
+}
+
+function findingsOf(report: GameTestReport, t: T, open: Open): Finding[] {
+  const found = logFindings(report, report.plugins.filter((p) => !p.loaded), t, open);
   if (report.forcedClose) found.push({ key: "forced", icon: Power, tone: "gold", title: t("test.steps.closing"), detail: t("test.finding.forced") });
   if (!report.settled && report.outcome === "mainMenu") {
     found.push({ key: "settle", icon: Hourglass, tone: "gold", title: t("test.steps.settling"), detail: t("test.finding.settle") });
@@ -311,7 +325,7 @@ function findingsOf(report: GameTestReport, t: T, open: Open): Finding[] {
   return found;
 }
 
-const TONE: Record<Finding["tone"], string> = {
+export const TONE: Record<Finding["tone"], string> = {
   ember: "text-ember-300 bg-ember-400/10 ring-ember-400/25",
   gold: "text-gold-200 bg-gold-400/10 ring-gold-400/25",
   frost: "text-frost-200 bg-frost-300/10 ring-frost-300/25",
@@ -423,7 +437,7 @@ function Result({ report }: { report: GameTestReport }) {
   );
 }
 
-function FindingRow({ finding }: { finding: Finding }) {
+export function FindingRow({ finding }: { finding: Finding }) {
   const t = useT();
   const Icon = finding.icon;
   return (
@@ -432,7 +446,7 @@ function FindingRow({ finding }: { finding: Finding }) {
         <Icon className="size-3.5" strokeWidth={2.2} />
       </span>
       <div className="min-w-0 flex-1">
-        <div className="truncate font-mono text-[12px] text-snow-100" title={finding.title}>
+        <div className={clsx("truncate text-snow-100", finding.plainTitle ? "text-[12.5px] font-medium" : "font-mono text-[12px]")} title={finding.title}>
           {finding.title}
         </div>
         <p className="mt-0.5 text-[12.5px] leading-relaxed break-words text-snow-300">
@@ -454,7 +468,7 @@ function FindingRow({ finding }: { finding: Finding }) {
 }
 
 /** The log warnings: counted in the facts, listed here on demand. They don't change the verdict. */
-function Warnings({ issues, total }: { issues: LogIssue[]; total: number }) {
+export function Warnings({ issues, total }: { issues: LogIssue[]; total: number }) {
   const t = useT();
   const open = useOpen();
   const [shown, setShown] = useState(false);

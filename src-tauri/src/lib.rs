@@ -33,6 +33,7 @@ const EVENT_CHANNEL: &str = "sovngarde://event";
 const RUN_FINISHED_CHANNEL: &str = "sovngarde://run-finished";
 const CLOSE_REQUESTED_CHANNEL: &str = "sovngarde://close-requested";
 const GAME_TEST_CHANNEL: &str = "sovngarde://game-test";
+const WORLD_TEST_CHANNEL: &str = "sovngarde://world-test";
 
 /// How long MO2 gets to close by itself before it is ended.
 const MO2_CLOSE_TIMEOUT: Duration = Duration::from_secs(15);
@@ -49,7 +50,8 @@ struct AppState {
     quitting: AtomicBool,
     /// Cancellation flag of a pending "close when I quit the game", if any.
     quit_after_game: Mutex<Option<Arc<AtomicBool>>>,
-    /// Cancellation flag of the startup test in progress, if any.
+    /// Cancellation flag of the startup or in-world test in progress, if any. One test at a time: both
+    /// start the game.
     game_test: Mutex<Option<Arc<AtomicBool>>>,
 }
 
@@ -214,19 +216,22 @@ async fn play_candidate() -> CommandResult<()> {
     blocking(|| launch::play_candidate(&layout())).await
 }
 
+/// Take the test slot: only one game test runs at a time.
+fn claim_test(state: &AppState) -> CommandResult<Arc<AtomicBool>> {
+    let mut slot = state.game_test.lock().map_err(|e| e.to_string())?;
+    if slot.is_some() {
+        return Err("A game test is already running.".into());
+    }
+    let cancel = Arc::new(AtomicBool::new(false));
+    *slot = Some(cancel.clone());
+    Ok(cancel)
+}
+
 /// The startup test (`gametest`): start a build, wait for the main menu, close it, report. Its
 /// phases stream on `sovngarde://game-test`.
 #[tauri::command]
 async fn test_game(app: AppHandle, state: State<'_, AppState>, candidate: bool) -> CommandResult<gametest::Report> {
-    let cancel = {
-        let mut slot = state.game_test.lock().map_err(|e| e.to_string())?;
-        if slot.is_some() {
-            return Err("A startup test is already running.".into());
-        }
-        let cancel = Arc::new(AtomicBool::new(false));
-        *slot = Some(cancel.clone());
-        cancel
-    };
+    let cancel = claim_test(&state)?;
     let build = if candidate { gametest::Build::Candidate } else { gametest::Build::List };
     let result = blocking(move || {
         let progress = |phase: gametest::Phase| {
@@ -241,7 +246,55 @@ async fn test_game(app: AppHandle, state: State<'_, AppState>, candidate: bool) 
     result
 }
 
-/// Stop the startup test: the game closes, and `test_game` ends with "Operation cancelled".
+/// The in-world test (`gametest::world`): a throwaway game visits places and shows NPCs, then its save is
+/// loaded. Its progress streams on `sovngarde://world-test`.
+#[tauri::command]
+async fn test_world(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    candidate: bool,
+) -> CommandResult<gametest::world::WorldReport> {
+    let cancel = claim_test(&state)?;
+    let build = if candidate { gametest::Build::Candidate } else { gametest::Build::List };
+    let result = blocking(move || {
+        let progress = |p: &gametest::world::WorldProgress| {
+            let _ = app.emit(WORLD_TEST_CHANNEL, p);
+        };
+        gametest::world::run(&layout(), build, &progress, &cancel)
+    })
+    .await;
+    if let Ok(mut slot) = state.game_test.lock() {
+        *slot = None;
+    }
+    result
+}
+
+/// The latest in-world test of a build, if any.
+#[tauri::command]
+async fn last_world_test(candidate: bool) -> CommandResult<Option<gametest::world::WorldReport>> {
+    let build = if candidate { gametest::Build::Candidate } else { gametest::Build::List };
+    blocking(move || Ok(gametest::world::latest(&layout(), build))).await
+}
+
+/// Open the latest in-world test's screenshots folder, or one screenshot in it.
+#[tauri::command]
+fn open_world_shots(app: AppHandle, candidate: bool, file: Option<String>) -> CommandResult<()> {
+    let layout = layout();
+    let build = if candidate { gametest::Build::Candidate } else { gametest::Build::List };
+    let report = gametest::world::latest(&layout, build).ok_or("No in-world test has run yet.")?;
+    let dir = gametest::world::shots_dir(&layout, &report).ok_or("This run's screenshots are no longer kept.")?;
+    let path = match file {
+        Some(name) if manifest::is_safe_name(&name) && report.screenshots.contains(&name) => dir.join(name),
+        Some(name) => return Err(format!("{name} is not one of this run's screenshots")),
+        None => dir,
+    };
+    if !path.exists() {
+        return Err(format!("{} does not exist", path.display()));
+    }
+    app.opener().open_path(path.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
+}
+
+/// Stop the startup or in-world test: the game closes, and the test ends with "Operation cancelled".
 #[tauri::command]
 fn cancel_game_test(state: State<'_, AppState>) {
     if let Ok(slot) = state.game_test.lock()
@@ -494,6 +547,9 @@ pub fn run() {
             test_game,
             cancel_game_test,
             last_game_test,
+            test_world,
+            last_world_test,
+            open_world_shots,
             open_mo2,
             play_session,
             quit_after_game,

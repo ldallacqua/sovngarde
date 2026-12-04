@@ -22,6 +22,8 @@ import type {
   StepId,
   TweakState,
   VerifyReport,
+  WorldProgress,
+  WorldReport,
 } from "./types";
 
 export interface Backend {
@@ -44,9 +46,14 @@ export interface Backend {
   playCandidate(): Promise<void>;
   /** The startup test: start a build, wait for the main menu, close the game, report. Phases come on onGameTestPhase. */
   testGame(candidate: boolean): Promise<GameTestReport>;
-  /** Stop the startup test: the game closes and testGame fails with "Operation cancelled". */
+  /** Stop the startup or in-world test: the game closes and the test fails with "Operation cancelled". */
   cancelGameTest(): Promise<void>;
   lastGameTest(candidate: boolean): Promise<GameTestReport | null>;
+  /** The in-world test: a throwaway game visits places and shows NPCs, then its save loads. Progress comes on onWorldTestProgress. */
+  testWorld(candidate: boolean): Promise<WorldReport>;
+  lastWorldTest(candidate: boolean): Promise<WorldReport | null>;
+  /** Open the latest in-world test's screenshots folder, or one screenshot in it. */
+  openWorldShots(candidate: boolean, file?: string): Promise<void>;
   openMo2(): Promise<void>;
   playSession(): Promise<PlaySession>;
   /** Minimize the window now; exit and close MO2 once the game has quit. */
@@ -73,6 +80,7 @@ export interface Backend {
   /** The window was closed while the game runs through MO2: ask before closing MO2. */
   onCloseRequested(handler: () => void): Promise<() => void>;
   onGameTestPhase(handler: (phase: GameTestPhase) => void): Promise<() => void>;
+  onWorldTestProgress(handler: (progress: WorldProgress) => void): Promise<() => void>;
   window: {
     minimize(): Promise<void>;
     toggleMaximize(): Promise<void>;
@@ -107,6 +115,9 @@ async function createTauriBackend(): Promise<Backend> {
     testGame: (candidate) => invoke("test_game", { candidate }),
     cancelGameTest: () => invoke("cancel_game_test"),
     lastGameTest: (candidate) => invoke("last_game_test", { candidate }),
+    testWorld: (candidate) => invoke("test_world", { candidate }),
+    lastWorldTest: (candidate) => invoke("last_world_test", { candidate }),
+    openWorldShots: (candidate, file) => invoke("open_world_shots", { candidate, file: file ?? null }),
     openMo2: () => invoke("open_mo2"),
     playSession: () => invoke("play_session"),
     quitAfterGame: () => invoke("quit_after_game"),
@@ -131,6 +142,7 @@ async function createTauriBackend(): Promise<Backend> {
     onRunFinished: (handler) => listen<RunFinished>("sovngarde://run-finished", (e) => handler(e.payload)),
     onCloseRequested: (handler) => listen("sovngarde://close-requested", () => handler()),
     onGameTestPhase: (handler) => listen<GameTestPhase>("sovngarde://game-test", (e) => handler(e.payload)),
+    onWorldTestProgress: (handler) => listen<WorldProgress>("sovngarde://world-test", (e) => handler(e.payload)),
     window: {
       minimize: () => win.minimize(),
       toggleMaximize: () => win.toggleMaximize(),

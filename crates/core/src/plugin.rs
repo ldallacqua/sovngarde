@@ -1,7 +1,10 @@
 //! Reads a Skyrim SE plugin's header: the `TES4` record at the start of every `.esp`,
 //! `.esm` and `.esl`. It holds the flags, the form version and the masters.
+//!
+//! It also finds a global variable (`GLOB` record) in a plugin, and writes a small plugin that changes
+//! globals: the in-world test uses it to answer first-run prompts.
 
-use std::io::Read;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
 use serde::Serialize;
@@ -11,8 +14,13 @@ use crate::{Error, Result};
 
 const MASTER_FLAG: u32 = 0x1;
 const LIGHT_FLAG: u32 = 0x200;
+const COMPRESSED_FLAG: u32 = 0x0004_0000;
 /// A real header is a few KB. This only stops a broken file from making us read a lot.
 const MAX_HEADER: u32 = 1 << 20;
+/// Records and groups start with 24 bytes in Skyrim SE.
+const HEADER_LEN: usize = 24;
+/// Skyrim SE's form version.
+const FORM_VERSION: u16 = 44;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -57,25 +65,177 @@ pub fn read_header(path: &Path) -> Result<Header> {
         version: 0.0,
         masters: Vec::new(),
     };
+    let whole = each_field(&data, |kind, field| match kind {
+        b"HEDR" if field.len() >= 4 => header.version = f32::from_le_bytes(field[0..4].try_into().unwrap()),
+        b"MAST" => header.masters.push(zstring(field)),
+        _ => {}
+    });
+    if !whole {
+        return Err(bad("field cut short"));
+    }
+    Ok(header)
+}
+
+/// Call `f` with each field of a record's data. False when the last field is cut short.
+fn each_field(data: &[u8], mut f: impl FnMut(&[u8], &[u8])) -> bool {
     let mut at = 0;
     // An `XXXX` field holds the size of the next one, when that is over 64 KB (USSEP's ONAM).
     let mut big: Option<usize> = None;
     while at + 6 <= data.len() {
         let kind = &data[at..at + 4];
         let len = big.take().unwrap_or(u16::from_le_bytes([data[at + 4], data[at + 5]]) as usize);
-        let field = data.get(at + 6..at + 6 + len).ok_or_else(|| bad("field cut short"))?;
+        let Some(field) = data.get(at + 6..at + 6 + len) else { return false };
         match kind {
             b"XXXX" if len == 4 => big = Some(u32::from_le_bytes(field.try_into().unwrap()) as usize),
-            b"HEDR" if len >= 4 => header.version = f32::from_le_bytes(field[0..4].try_into().unwrap()),
-            b"MAST" => {
-                let name: String = field.iter().take_while(|b| **b != 0).map(|b| *b as char).collect();
-                header.masters.push(name);
-            }
-            _ => {}
+            _ => f(kind, field),
         }
         at += 6 + len;
     }
-    Ok(header)
+    true
+}
+
+fn zstring(field: &[u8]) -> String {
+    field.iter().take_while(|b| **b != 0).map(|b| *b as char).collect()
+}
+
+/// A global variable: a `GLOB` record.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Global {
+    /// As the plugin has it: the top byte is an index into its masters, or past them for the plugin itself.
+    pub form_id: u32,
+    /// `s` (short), `l` (long) or `f` (float).
+    pub kind: u8,
+}
+
+/// The global `editor_id` (case ignored) that the plugin at `path` defines or changes. Only the top-level
+/// `GLOB` group is read; the other groups are skipped.
+pub fn find_global(path: &Path, editor_id: &str) -> Result<Option<Global>> {
+    let bad = |why: &str| Error::Other(format!("{} isn't a valid plugin: {why}", path.display()));
+    let mut file = std::fs::File::open(path).at(path)?;
+    let mut head = [0u8; HEADER_LEN];
+    file.read_exact(&mut head).map_err(|_| bad("too short"))?;
+    if &head[0..4] != b"TES4" {
+        return Err(bad("no TES4 header"));
+    }
+    let size = u32::from_le_bytes(head[4..8].try_into().unwrap());
+    file.seek(SeekFrom::Current(i64::from(size))).at(path)?;
+    loop {
+        let mut group = [0u8; HEADER_LEN];
+        if file.read_exact(&mut group).is_err() {
+            return Ok(None);
+        }
+        if &group[0..4] != b"GRUP" {
+            return Err(bad("a record outside a group"));
+        }
+        let size = u32::from_le_bytes(group[4..8].try_into().unwrap()) as usize;
+        let body = size.checked_sub(HEADER_LEN).ok_or_else(|| bad("a group too small"))?;
+        if &group[8..12] != b"GLOB" {
+            file.seek(SeekFrom::Current(body as i64)).at(path)?;
+            continue;
+        }
+        let mut data = vec![0u8; body];
+        file.read_exact(&mut data).map_err(|_| bad("a group cut short"))?;
+        return Ok(global_in(&data, editor_id));
+    }
+}
+
+fn global_in(group: &[u8], editor_id: &str) -> Option<Global> {
+    let mut at = 0;
+    while at + HEADER_LEN <= group.len() {
+        let head = &group[at..at + HEADER_LEN];
+        let size = u32::from_le_bytes(head[4..8].try_into().unwrap()) as usize;
+        let flags = u32::from_le_bytes(head[8..12].try_into().unwrap());
+        let form_id = u32::from_le_bytes(head[12..16].try_into().unwrap());
+        let fields = group.get(at + HEADER_LEN..at + HEADER_LEN + size)?;
+        at += HEADER_LEN + size;
+        if &head[0..4] != b"GLOB" || flags & COMPRESSED_FLAG != 0 {
+            continue;
+        }
+        let (mut name, mut kind) = (String::new(), b'f');
+        each_field(fields, |k, v| match k {
+            b"EDID" => name = zstring(v),
+            b"FNAM" if !v.is_empty() => kind = v[0],
+            _ => {}
+        });
+        if name.eq_ignore_ascii_case(editor_id) {
+            return Some(Global { form_id, kind });
+        }
+    }
+    None
+}
+
+/// One global for [`write_globals`]: `editor_id`, defined in `master` with `form_id` as that file has it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GlobalValue {
+    pub master: String,
+    pub form_id: u32,
+    pub kind: u8,
+    pub editor_id: String,
+    pub value: f32,
+}
+
+/// Write a light plugin with nothing but these globals, each set to its value. Its masters are the plugins
+/// that define them, so it loads after them.
+pub fn write_globals(path: &Path, globals: &[GlobalValue]) -> Result<()> {
+    let mut masters: Vec<&str> = Vec::new();
+    for g in globals {
+        if !masters.iter().any(|m| m.eq_ignore_ascii_case(&g.master)) {
+            masters.push(&g.master);
+        }
+    }
+    let mut records = Vec::new();
+    for g in globals {
+        let index = masters.iter().position(|m| m.eq_ignore_ascii_case(&g.master)).unwrap_or(0) as u32;
+        let mut fields = Vec::new();
+        push_field(&mut fields, b"EDID", format!("{}\0", g.editor_id).as_bytes());
+        push_field(&mut fields, b"FNAM", &[g.kind]);
+        push_field(&mut fields, b"FLTV", &g.value.to_le_bytes());
+        push_record(&mut records, b"GLOB", 0, (index << 24) | (g.form_id & 0x00FF_FFFF), &fields);
+    }
+    let mut header = Vec::new();
+    let mut hedr = 1.7f32.to_le_bytes().to_vec();
+    // Records and groups, then the next free object ID.
+    hedr.extend_from_slice(&(globals.len() as u32 + 1).to_le_bytes());
+    hedr.extend_from_slice(&0x800u32.to_le_bytes());
+    push_field(&mut header, b"HEDR", &hedr);
+    push_field(&mut header, b"CNAM", b"Sovngarde\0");
+    for m in &masters {
+        push_field(&mut header, b"MAST", format!("{m}\0").as_bytes());
+        push_field(&mut header, b"DATA", &[0; 8]);
+    }
+    let mut out = Vec::new();
+    push_record(&mut out, b"TES4", LIGHT_FLAG, 0, &header);
+    push_group(&mut out, b"GLOB", &records);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).at(parent)?;
+    }
+    std::fs::write(path, out).at(path)
+}
+
+fn push_field(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
+    out.extend_from_slice(kind);
+    out.extend_from_slice(&(data.len() as u16).to_le_bytes());
+    out.extend_from_slice(data);
+}
+
+fn push_record(out: &mut Vec<u8>, kind: &[u8; 4], flags: u32, form_id: u32, fields: &[u8]) {
+    out.extend_from_slice(kind);
+    out.extend_from_slice(&(fields.len() as u32).to_le_bytes());
+    out.extend_from_slice(&flags.to_le_bytes());
+    out.extend_from_slice(&form_id.to_le_bytes());
+    out.extend_from_slice(&[0; 4]);
+    out.extend_from_slice(&FORM_VERSION.to_le_bytes());
+    out.extend_from_slice(&[0; 2]);
+    out.extend_from_slice(fields);
+}
+
+/// A top-level group of `kind` records.
+fn push_group(out: &mut Vec<u8>, kind: &[u8; 4], records: &[u8]) {
+    out.extend_from_slice(b"GRUP");
+    out.extend_from_slice(&((HEADER_LEN + records.len()) as u32).to_le_bytes());
+    out.extend_from_slice(kind);
+    out.extend_from_slice(&[0; 12]);
+    out.extend_from_slice(records);
 }
 
 #[cfg(test)]
@@ -106,6 +266,64 @@ pub(crate) mod tests {
         out.extend_from_slice(&[0; 2]);
         out.extend_from_slice(&fields);
         out
+    }
+
+    /// A light plugin with `masters`, a keyword group and a group of float globals: (FormID, editor ID).
+    pub(crate) fn plugin_with_globals(masters: &[&str], globals: &[(u32, &str)]) -> Vec<u8> {
+        let mut out = plugin_bytes(LIGHT_FLAG, 1.7, masters);
+        let mut keyword = Vec::new();
+        push_field(&mut keyword, b"EDID", b"SomeKeyword\0");
+        let mut records = Vec::new();
+        push_record(&mut records, b"KYWD", 0, 0x0100_0900, &keyword);
+        push_group(&mut out, b"KYWD", &records);
+        let mut records = Vec::new();
+        for (id, name) in globals {
+            let mut fields = Vec::new();
+            push_field(&mut fields, b"EDID", format!("{name}\0").as_bytes());
+            push_field(&mut fields, b"FNAM", b"f");
+            push_field(&mut fields, b"FLTV", &0f32.to_le_bytes());
+            push_record(&mut records, b"GLOB", 0, *id, &fields);
+        }
+        push_group(&mut out, b"GLOB", &records);
+        out
+    }
+
+    /// The value of the first global in a plugin's bytes.
+    pub(crate) fn first_global_value(bytes: &[u8]) -> f32 {
+        let at = bytes.windows(4).position(|w| w == b"FLTV").unwrap();
+        f32::from_le_bytes(bytes[at + 6..at + 10].try_into().unwrap())
+    }
+
+    #[test]
+    fn finds_a_global_and_writes_a_plugin_that_changes_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("Survival.esl");
+        let globals = [(0x0100_0801, "Other"), (0x0100_0802, "Survival_PlayerHasBeenPrompted")];
+        std::fs::write(&source, plugin_with_globals(&["Skyrim.esm"], &globals)).unwrap();
+        let found = find_global(&source, "survival_playerhasbeenprompted").unwrap().unwrap();
+        assert_eq!(found, Global { form_id: 0x0100_0802, kind: b'f' });
+        assert_eq!(find_global(&source, "Missing").unwrap(), None);
+
+        let out = dir.path().join("Test.esp");
+        let value = GlobalValue {
+            master: "Survival.esl".into(),
+            form_id: found.form_id,
+            kind: found.kind,
+            editor_id: "Survival_PlayerHasBeenPrompted".into(),
+            value: 1.0,
+        };
+        write_globals(&out, &[value]).unwrap();
+        let header = read_header(&out).unwrap();
+        assert!(header.light && !header.master);
+        assert_eq!(header.form_version, 44);
+        assert_eq!(header.masters, ["Survival.esl"]);
+        // Its first master is index 0; the record keeps its own ID.
+        let changed = find_global(&out, "Survival_PlayerHasBeenPrompted").unwrap().unwrap();
+        assert_eq!(changed, Global { form_id: 0x0000_0802, kind: b'f' });
+        assert_eq!(first_global_value(&std::fs::read(&out).unwrap()), 1.0);
+
+        std::fs::write(&source, plugin_bytes(0, 1.7, &[])).unwrap();
+        assert_eq!(find_global(&source, "Survival_PlayerHasBeenPrompted").unwrap(), None);
     }
 
     #[test]

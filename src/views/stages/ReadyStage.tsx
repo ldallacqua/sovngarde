@@ -11,6 +11,7 @@ import { CANDIDATE_PROFILE, type Candidate } from "@/lib/types";
 import { GameSummaryLine } from "../game/GameSummary";
 import { StageShell, useStage } from "./StageShell";
 import { StartupTestLink, StartupTestPanel } from "./StartupTest";
+import { WorldTestPanel } from "./WorldTest";
 
 /** Give up waiting for the game to appear after this long (MO2's first launch builds Root Builder's backup). */
 const LAUNCH_TIMEOUT_MS = 90_000;
@@ -32,8 +33,8 @@ export function ReadyStage() {
   const session = useStore((s) => s.session);
   const pollSession = useStore((s) => s.pollSession);
   const ready = state === "done";
-  // While the startup test runs, the game is the test's: the Play buttons wait, and nothing reads as "playing".
-  const testing = useStore((s) => s.gameTest.running);
+  // While a test runs, the game is the test's: the Play buttons wait, and nothing reads as "playing".
+  const testing = useStore((s) => s.gameTest.running || s.worldTest.running);
   const playing = session?.gameRunning === true && !testing;
   const candidate = status.candidate;
   const candidateRunning = playing && session?.profile === CANDIDATE_PROFILE;
@@ -132,6 +133,7 @@ export function ReadyStage() {
       </AnimatePresence>
 
       {ready && candidate && <StartupTestPanel />}
+      {ready && candidate && <WorldTestPanel />}
 
       <StageBlock className="p-6">
         <SectionLabel>{t("ready.checklist")}</SectionLabel>

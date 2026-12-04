@@ -57,6 +57,19 @@ pub fn close_game(layout: &Layout, timeout: Duration) -> bool {
     !pids.is_empty() && win::close(&pids, timeout)
 }
 
+/// Bring this workspace's game to the front, if it isn't there. True when it is in front. Windows lets only the
+/// process in front hand the focus on: this works while Sovngarde is in front (just after Test was clicked), and
+/// not from a background process.
+pub fn focus_game(layout: &Layout) -> bool {
+    let game = layout.stock_game().join(GAME_EXE);
+    let pids: Vec<u32> = win::processes(&[GAME_EXE])
+        .into_iter()
+        .filter(|(_, path)| same_path(path, &game))
+        .map(|(pid, _)| pid)
+        .collect();
+    !pids.is_empty() && (win::in_front(&pids) || (win::focus(&pids) && win::in_front(&pids)))
+}
+
 /// Close every MO2 of this workspace the way its close button does, then end any still
 /// running after `timeout`. Returns how many were running. Closing MO2 while the game runs
 /// takes the game's mods away, so callers check [`session`] first.
@@ -153,7 +166,7 @@ const PROFILE_SWITCH_TIMEOUT: Duration = Duration::from_secs(15);
 /// Start Skyrim through MO2's SKSE entry with `profile`. MO2 starts the game with the
 /// profile it has open, so a running MO2 with another one is closed first, the way its close
 /// button does (the game isn't running, so nothing loses its mods).
-fn play_profile(layout: &Layout, profile: &str) -> Result<()> {
+pub(crate) fn play_profile(layout: &Layout, profile: &str) -> Result<()> {
     let exe = layout.mo2_exe();
     if !exe.is_file() {
         return Err(Error::Precondition("Mod Organizer 2 is not installed yet.".into()));
@@ -332,8 +345,8 @@ mod win {
         QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GW_OWNER, GetWindow, GetWindowThreadProcessId, IsIconic, IsWindowVisible, PostMessageW,
-        SW_RESTORE, SetForegroundWindow, ShowWindow, WM_CLOSE,
+        EnumWindows, GW_OWNER, GetForegroundWindow, GetWindow, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
+        PostMessageW, SW_RESTORE, SetForegroundWindow, ShowWindow, WM_CLOSE,
     };
 
     /// Running processes with one of `names` as their executable, with their full paths.
@@ -415,6 +428,16 @@ mod win {
         true
     }
 
+    /// True when the window in front belongs to one of these processes.
+    pub fn in_front(pids: &[u32]) -> bool {
+        // SAFETY: plain window calls; a null window gives process 0, which is never in `pids`.
+        unsafe {
+            let mut pid = 0;
+            GetWindowThreadProcessId(GetForegroundWindow(), &mut pid);
+            pid != 0 && pids.contains(&pid)
+        }
+    }
+
     /// Ask the processes' windows to close, then end the processes still running after `timeout`.
     /// Returns true when one had to be ended.
     pub fn close(pids: &[u32], timeout: Duration) -> bool {
@@ -453,6 +476,10 @@ mod win {
     }
 
     pub fn focus(_pids: &[u32]) -> bool {
+        false
+    }
+
+    pub fn in_front(_pids: &[u32]) -> bool {
         false
     }
 

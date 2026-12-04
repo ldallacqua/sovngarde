@@ -381,6 +381,54 @@
     "scroll": "[data-review=startup-test]"
   },
   {
+    "id": "ready-world-idle",
+    "stage": "ready",
+    "goal": "Curator: the in-world test, never run yet: what it does, how long it takes, that the game takes the screen.",
+    "scroll": "[data-review=world-test]"
+  },
+  {
+    "id": "ready-world-live",
+    "stage": "ready",
+    "goal": "The in-world test running after a crash: the second start, the stop it is on, the count, Cancel, and the Play buttons waiting.",
+    "scroll": "[data-review=world-test]"
+  },
+  {
+    "id": "ready-world-passed",
+    "stage": "ready",
+    "goal": "A passed in-world test: the verdict, the facts, every stop, the NPC screenshots and what the test turned off.",
+    "scroll": "[data-review=world-test]"
+  },
+  {
+    "id": "ready-world-crash",
+    "stage": "ready",
+    "goal": "A failed in-world test: one stop crashed the game, the test started it again and finished; the crash log.",
+    "scroll": "[data-review=world-test]"
+  },
+  {
+    "id": "ready-world-halted",
+    "stage": "ready",
+    "goal": "An in-world test that stopped before its first stop: why, and what to look at next.",
+    "scroll": "[data-review=world-test]"
+  },
+  {
+    "id": "ready-world-noscreen",
+    "stage": "ready",
+    "goal": "The PC had no screen on: the places and the save ran, the NPC screenshots were left out on purpose, and it says how to cover them.",
+    "scroll": "[data-review=world-test]"
+  },
+  {
+    "id": "ready-world-notinfront",
+    "stage": "ready",
+    "goal": "Every stop ran and the save loaded, but another window had the focus during the NPC stops: the NPCs have no pictures, a warning that says how to fix it.",
+    "scroll": "[data-review=world-test]"
+  },
+  {
+    "id": "ready-world-notsaved",
+    "stage": "ready",
+    "goal": "Every stop ran, but the game stopped answering while it saved: a warning, not a failure, and what it means.",
+    "scroll": "[data-review=world-test]"
+  },
+  {
     "id": "rail-hidden",
     "stage": "ready",
     "goal": "Setup is complete and the journey rail is hidden: get more room, and bring the rail back."

@@ -446,7 +446,7 @@ fn has_ext(path: &Path, exts: &[&str]) -> bool {
     path.extension().is_some_and(|e| exts.iter().any(|x| e.eq_ignore_ascii_case(x)))
 }
 
-fn hash_file(path: &Path) -> Result<String> {
+pub(crate) fn hash_file(path: &Path) -> Result<String> {
     let mut hasher = blake3::Hasher::new();
     let mut file = std::fs::File::open(path).at(path)?;
     let mut buffer = vec![0u8; 1 << 20];

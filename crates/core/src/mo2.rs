@@ -392,6 +392,24 @@ pub fn ensure_enabled_at_bottom(profile: &Path, mod_name: &str) -> Result<bool> 
     Ok(true)
 }
 
+/// Enable `mod_name` in `profile` at the highest priority, so its files win over every other mod's. A line
+/// it already has moves there.
+pub fn enable_at_top(profile: &Path, mod_name: &str) -> Result<()> {
+    let path = profile.join("modlist.txt");
+    let raw = std::fs::read_to_string(&path).unwrap_or_else(|_| format!("{PROFILE_HEADER}\r\n"));
+    let mut lines: Vec<String> = raw
+        .lines()
+        .filter(|l| {
+            let t = l.trim();
+            !(t.len() > 1 && (t.starts_with('+') || t.starts_with('-')) && t[1..].eq_ignore_ascii_case(mod_name))
+        })
+        .map(str::to_string)
+        .collect();
+    let at = lines.iter().take_while(|l| l.trim_start().starts_with('#')).count();
+    lines.insert(at, format!("+{mod_name}"));
+    std::fs::write(&path, lines.join("\r\n") + "\r\n").at(&path)
+}
+
 /// Remove a mod's line from the profile's modlist.txt (the folder is left alone).
 pub fn remove_mod(layout: &Layout, mod_name: &str) -> Result<()> {
     let path = layout.profile().join("modlist.txt");
@@ -469,6 +487,20 @@ mod tests {
         let empty = tempfile::tempdir().unwrap();
         assert!(ensure_enabled_at_bottom(empty.path(), "Mine").unwrap());
         assert_eq!(read_modlist_in(empty.path()).len(), 1);
+    }
+
+    #[test]
+    fn a_mod_enabled_at_the_top_wins_over_every_other() {
+        let dir = tempfile::tempdir().unwrap();
+        let profile = dir.path();
+        std::fs::write(profile.join("modlist.txt"), "# header\r\n+A\r\n-mine\r\n*DLC: Dawnguard\r\n").unwrap();
+        enable_at_top(profile, "Mine").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(profile.join("modlist.txt")).unwrap(),
+            "# header\r\n+Mine\r\n+A\r\n*DLC: Dawnguard\r\n"
+        );
+        enable_at_top(profile, "Mine").unwrap();
+        assert_eq!(read_modlist_in(profile).iter().filter(|m| m.name.eq_ignore_ascii_case("mine")).count(), 1);
     }
 
     #[test]

@@ -17,6 +17,8 @@ import type {
   PipelineEvent,
   Settings,
   StatusReport,
+  WorldProgress,
+  WorldReport,
   StepId,
   StepStatus,
 } from "./types";
@@ -30,6 +32,15 @@ export interface GameTestState {
   /** When the running test started (ms since the epoch). */
   startedAt: number | null;
   report: GameTestReport | null;
+}
+
+/** The release candidate's in-world test: the one running, and the latest report. */
+export interface WorldTestState {
+  running: boolean;
+  progress: WorldProgress | null;
+  /** When the running test started (ms since the epoch). */
+  startedAt: number | null;
+  report: WorldReport | null;
 }
 
 export interface LogEntry {
@@ -81,6 +92,7 @@ interface StoreState {
   /** The player hid the journey rail. It only stays hidden while every stage is done. */
   railHidden: boolean;
   gameTest: GameTestState;
+  worldTest: WorldTestState;
 
   init(): Promise<void>;
   refresh(quiet?: boolean): Promise<void>;
@@ -105,7 +117,12 @@ interface StoreState {
   loadGameTest(): Promise<void>;
   /** Run the release candidate's startup test. */
   startGameTest(): Promise<void>;
+  /** Stop the startup or in-world test, whichever runs. */
   cancelGameTest(): Promise<void>;
+  /** Read the release candidate's latest in-world test. */
+  loadWorldTest(): Promise<void>;
+  /** Run the release candidate's in-world test. */
+  startWorldTest(): Promise<void>;
 }
 
 let logId = 0;
@@ -156,6 +173,7 @@ export const useStore = create<StoreState>((set, get) => ({
   session: null,
   railHidden: loadRailHidden(),
   gameTest: { running: false, phase: null, startedAt: null, report: null },
+  worldTest: { running: false, progress: null, startedAt: null, report: null },
 
   async init() {
     try {
@@ -164,6 +182,7 @@ export const useStore = create<StoreState>((set, get) => ({
       await backend.onEvent((event) => handleEvent(event));
       await backend.onCloseRequested(() => set({ closePrompt: true }));
       await backend.onGameTestPhase((phase) => set((s) => ({ gameTest: { ...s.gameTest, phase } })));
+      await backend.onWorldTestProgress((progress) => set((s) => ({ worldTest: { ...s.worldTest, progress } })));
       await backend.onRunFinished((finished) => {
         const { toast, runningStep, language } = get();
         set({ running: false, runningStep: null });
@@ -199,8 +218,19 @@ export const useStore = create<StoreState>((set, get) => ({
         ...(preview?.gameTest && {
           gameTest: { running: true, phase: preview.gameTest.phase, startedAt: Date.now() - preview.gameTest.elapsedSecs * 1000, report: null },
         }),
+        ...(preview?.worldTest && {
+          worldTest: {
+            running: true,
+            progress: preview.worldTest.progress,
+            startedAt: Date.now() - preview.worldTest.elapsedSecs * 1000,
+            report: null,
+          },
+        }),
       });
-      if (status.candidate) void get().loadGameTest();
+      if (status.candidate) {
+        void get().loadGameTest();
+        void get().loadWorldTest();
+      }
       void get().pollSession();
       setInterval(() => void get().pollSession(), SESSION_POLL_MS);
     } catch (e) {
@@ -393,8 +423,8 @@ export const useStore = create<StoreState>((set, get) => ({
   },
 
   async startGameTest() {
-    const { backend, gameTest } = get();
-    if (!backend || gameTest.running) return;
+    const { backend, gameTest, worldTest } = get();
+    if (!backend || gameTest.running || worldTest.running) return;
     set({ gameTest: { ...gameTest, running: true, phase: "launching", startedAt: Date.now() } });
     try {
       const report = await backend.testGame(true);
@@ -411,6 +441,34 @@ export const useStore = create<StoreState>((set, get) => ({
 
   async cancelGameTest() {
     await get().backend?.cancelGameTest();
+  },
+
+  async loadWorldTest() {
+    const backend = get().backend;
+    if (!backend) return;
+    try {
+      const report = await backend.lastWorldTest(true);
+      set((s) => ({ worldTest: { ...s.worldTest, report: s.worldTest.report ?? report } }));
+    } catch {
+      /* no report to show */
+    }
+  },
+
+  async startWorldTest() {
+    const { backend, gameTest, worldTest } = get();
+    if (!backend || gameTest.running || worldTest.running) return;
+    set({ worldTest: { ...worldTest, running: true, progress: null, startedAt: Date.now() } });
+    try {
+      const report = await backend.testWorld(true);
+      set({ worldTest: { running: false, progress: null, startedAt: null, report } });
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      set((s) => ({ worldTest: { ...s.worldTest, running: false, progress: null, startedAt: null } }));
+      const { toast, language } = get();
+      if (message === "Operation cancelled") toast("info", translator(language)("world.cancelled"));
+      else toast("error", message);
+    }
+    void get().pollSession();
   },
 
   setRailHidden(hidden) {

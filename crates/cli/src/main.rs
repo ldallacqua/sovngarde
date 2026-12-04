@@ -91,11 +91,15 @@ enum Command {
         candidate: bool,
     },
     /// Start the list the way Play does, wait for the main menu, close the game and report what the logs
-    /// and MO2's Overwrite show. The game opens on screen; it doesn't enter the world.
+    /// and MO2's Overwrite show. The game opens on screen; it doesn't enter the world (see --world).
     Test {
         /// Test the release candidate instead: the curation lab's Curation profile.
         #[arg(long)]
         candidate: bool,
+        /// The in-world test: a throwaway game in a hidden test profile, where AutoTest visits places and
+        /// photographs NPCs, then its save is loaded. Takes 10 to 40 minutes.
+        #[arg(long)]
+        world: bool,
         #[arg(long)]
         json: bool,
     },
@@ -342,7 +346,7 @@ fn print_json(value: &impl serde::Serialize) -> Result<()> {
 }
 
 fn print_test_report(report: &gametest::Report) {
-    use gametest::{Level, Outcome, Verdict};
+    use gametest::{Outcome, Verdict};
     let outcome = match report.outcome {
         Outcome::MainMenu => "reached the main menu",
         Outcome::NotStarted => "the game didn't start",
@@ -368,11 +372,24 @@ fn print_test_report(report: &gametest::Report) {
     for plugin in report.plugins.iter().filter(|p| !p.loaded) {
         println!("  not loaded {}  {}", plugin.file, plugin.message.as_deref().unwrap_or("(no result in skse64.log)"));
     }
-    for name in &report.crash_logs {
+    print_findings(&report.crash_logs, &report.issues, &report.overwrite);
+    let verdict = match report.verdict {
+        Verdict::Passed => "PASSED",
+        Verdict::Warnings => "PASSED, WITH THINGS TO LOOK AT",
+        Verdict::Failed => "FAILED",
+    };
+    println!("\nResult       {verdict}  ({} min {} s)", report.total_secs / 60, report.total_secs % 60);
+    println!("Not covered  a new game, places and the save: the in-world test does those (--world).");
+}
+
+/// Crash logs, log errors and Overwrite, as both tests report them.
+fn print_findings(crash_logs: &[String], issues: &[gametest::LogIssue], overwrite: &[gametest::OverwriteGroup]) {
+    use gametest::Level;
+    for name in crash_logs {
         println!("Crash log    {name}");
     }
-    let errors: Vec<_> = report.issues.iter().filter(|i| i.level == Level::Error).collect();
-    let warnings = report.issues.iter().filter(|i| i.level == Level::Warning).map(|i| i.count).sum::<usize>();
+    let errors: Vec<_> = issues.iter().filter(|i| i.level == Level::Error).collect();
+    let warnings = issues.iter().filter(|i| i.level == Level::Warning).map(|i| i.count).sum::<usize>();
     println!(
         "Log errors   {}{}",
         errors.len(),
@@ -382,26 +399,122 @@ fn print_test_report(report: &gametest::Report) {
         let times = if issue.count > 1 { format!(" (x{})", issue.count) } else { String::new() };
         println!("  {}  {}{times}", issue.log, truncate(&issue.text, 140));
     }
-    if report.overwrite.is_empty() {
+    if overwrite.is_empty() {
         println!("Overwrite    nothing written");
     } else {
-        let new: usize = report.overwrite.iter().map(|g| g.new).sum();
-        let changed: usize = report.overwrite.iter().map(|g| g.changed).sum();
-        let bytes: u64 = report.overwrite.iter().map(|g| g.bytes).sum();
+        let new: usize = overwrite.iter().map(|g| g.new).sum();
+        let changed: usize = overwrite.iter().map(|g| g.changed).sum();
+        let bytes: u64 = overwrite.iter().map(|g| g.bytes).sum();
         println!("Overwrite    {new} new and {changed} rewritten files, {}", human_bytes(bytes));
-        for group in &report.overwrite {
+        for group in overwrite {
             let (path, new, changed) = (&group.path, group.new, group.changed);
             let cache = if group.cache { "  (a cache, expected)" } else { "" };
             println!("  {path:<44} {new:>5} new {changed:>5} rewritten  {}{cache}", human_bytes(group.bytes));
         }
     }
+}
+
+fn print_world_progress(p: &gametest::world::WorldProgress) {
+    use gametest::world::WorldPhase;
+    let text = match p.phase {
+        WorldPhase::Preparing => "Installing the test tools and making the test profile".to_owned(),
+        WorldPhase::Launching if p.launch > 1 => format!("Starting the game again (start {})", p.launch),
+        WorldPhase::Launching => "Starting through Mod Organizer 2".to_owned(),
+        WorldPhase::Loading => "Loading the game".to_owned(),
+        WorldPhase::Testing => match &p.current {
+            Some(test) => format!("Test {} of {}: {test}", (p.done + 1).min(p.total), p.total),
+            None => format!("{} of {} tests done", p.done, p.total),
+        },
+        WorldPhase::SaveLoad => format!("Save check (start {}): one start saves, the next loads the save", p.launch),
+        WorldPhase::Closing => "Closing the game".to_owned(),
+    };
+    eprintln!("  … {text}");
+}
+
+fn print_world_report(layout: &Layout, report: &gametest::world::WorldReport) {
+    use gametest::Verdict;
+    use gametest::world::{GameEnd, GameStart, Halt, SaveLoad, TestOutcome};
+    if let Some(halt) = report.halt {
+        let why = match halt {
+            Halt::NotStarted => "the game didn't start",
+            Halt::NoTests => "AutoTest never started a test: something stops the game before (a menu, a plugin)",
+            Halt::Crashing => "the game crashed twice in a row with no test running",
+            Halt::TooManyLaunches => "the game had to be started too many times",
+        };
+        println!("\nStopped      {why}");
+    }
+    if report.no_screen {
+        println!(
+            "\nNo screen    no screen was on, so the NPC screenshots were left out (without one each takes minutes \
+             and saves no picture), and Engine Fixes' save screenshot fix was off. Turn the monitor on and test \
+             again for those."
+        );
+    }
+    if report.not_in_front {
+        println!(
+            "\nNot in front the game wasn't the window in front during the NPC stops, so AutoTest's Print Screen \
+             didn't reach it and the NPCs have no pictures. Leave the game in front during the test."
+        );
+    }
+    let passed = report.tests.iter().filter(|t| t.outcome == TestOutcome::Passed).count();
+    println!("\nTests        {passed} of {} passed", report.tests.len());
+    for test in report.tests.iter().filter(|t| t.outcome != TestOutcome::Passed) {
+        let what = match test.outcome {
+            TestOutcome::Crashed => "crashed",
+            TestOutcome::Frozen => "froze",
+            _ => "not run",
+        };
+        println!("  {what:<10} {}  ({})", test.label, test.name);
+    }
+    let shots = gametest::world::shots_dir(layout, report);
+    match (&shots, report.screenshots.len()) {
+        (Some(dir), n) if n > 0 => println!("Screenshots  {n} in {}", dir.display()),
+        _ => println!("Screenshots  none"),
+    }
+    for test in report.tests.iter().filter(|t| t.screenshot.is_some()) {
+        println!("  {:<20} {}", test.label, test.screenshot.as_deref().unwrap_or_default());
+    }
+    let save = match report.save_load {
+        SaveLoad::Loaded => "loaded",
+        SaveLoad::NotSaved => "not tested: AutoTest's save didn't finish (the game stopped answering while saving)",
+        SaveLoad::NotLoaded => "didn't load: the game stayed at the main menu",
+        SaveLoad::Crashed => "the game crashed loading it",
+        SaveLoad::Frozen => "loaded, then the game stopped answering",
+        SaveLoad::NotRun => "not tested: the tour stopped early",
+    };
+    println!("Save         {save}");
+    let starts: Vec<String> = report
+        .launches
+        .iter()
+        .map(|l| {
+            let start = match l.start {
+                GameStart::NewGame => "new game",
+                GameStart::LoadedSave => "loaded save",
+                GameStart::Neither => "no game",
+            };
+            let end = match l.end {
+                GameEnd::Finished => "finished",
+                GameEnd::Crashed => "crashed",
+                GameEnd::Frozen => "froze",
+                GameEnd::NotStarted => "didn't start",
+            };
+            format!("{start}, {end} ({} s)", l.secs)
+        })
+        .collect();
+    println!("Starts       {}", starts.join("; "));
+    for name in &report.disabled_mods {
+        println!("Turned off   {name} (it starts a new game in a menu, which pauses AutoTest)");
+    }
+    for plugin in &report.failed_plugins {
+        println!("Not loaded   {}  {}", plugin.file, plugin.message.as_deref().unwrap_or("(no result in skse64.log)"));
+    }
+    print_findings(&report.crash_logs, &report.issues, &report.overwrite);
     let verdict = match report.verdict {
         Verdict::Passed => "PASSED",
         Verdict::Warnings => "PASSED, WITH THINGS TO LOOK AT",
         Verdict::Failed => "FAILED",
     };
     println!("\nResult       {verdict}  ({} min {} s)", report.total_secs / 60, report.total_secs % 60);
-    println!("Not covered  a new game, the world, saves: the test stops at the main menu.");
 }
 
 fn print_graphics_plan(plan: &graphics::Plan) {
@@ -936,8 +1049,21 @@ fn main() -> Result<()> {
                 println!("Launching Skyrim through Mod Organizer 2…");
             }
         }
-        Command::Test { candidate, json } => {
+        Command::Test { candidate, world, json } => {
             let build = if candidate { gametest::Build::Candidate } else { gametest::Build::List };
+            if world {
+                eprintln!(
+                    "In-world test: {} ({} profile, in a copy of it)",
+                    if candidate { "release candidate" } else { "installed list" },
+                    build.profile()
+                );
+                let report = gametest::world::run(&layout, build, &print_world_progress, &AtomicBool::new(false))?;
+                if json {
+                    return print_json(&report);
+                }
+                print_world_report(&layout, &report);
+                return Ok(());
+            }
             let progress = |phase: gametest::Phase| {
                 let text = match phase {
                     gametest::Phase::Launching => "Starting through Mod Organizer 2",

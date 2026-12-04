@@ -424,6 +424,74 @@ export interface GameTestReport {
   overwrite: OverwriteGroup[];
 }
 
+/** An AutoTest suite (`gametest::world::Suite`). */
+export type WorldSuite = "locations" | "npcs";
+/** How one stop of the in-world test went (`gametest::world::TestOutcome`). */
+export type WorldTestOutcome = "passed" | "crashed" | "frozen" | "notRun";
+
+/** One stop of the in-world test: a place, or an NPC (`gametest::world::WorldTest`). */
+export interface WorldTest {
+  suite: WorldSuite;
+  /** AutoTest's test name. */
+  name: string;
+  label: string;
+  outcome: WorldTestOutcome;
+  secs: number | null;
+  /** The NPC's screenshot, in the run's screenshots folder. */
+  screenshot: string | null;
+}
+
+/** Whether AutoTest's save loads (`gametest::world::SaveLoad`). */
+export type WorldSaveLoad = "loaded" | "notSaved" | "notLoaded" | "crashed" | "frozen" | "notRun";
+/** One start of the game during the in-world test (`gametest::world::Launch`). */
+export interface WorldLaunch {
+  start: "newGame" | "loadedSave" | "neither";
+  end: "finished" | "crashed" | "frozen" | "notStarted";
+  secs: number;
+}
+/** Why the tour ended before every stop ran (`gametest::world::Halt`). */
+export type WorldHalt = "notStarted" | "noTests" | "crashing" | "tooManyLaunches";
+
+/** An in-world test's report (`gametest::world::WorldReport`). */
+export interface WorldReport {
+  build: "list" | "candidate";
+  profile: string;
+  startedAt: string;
+  verdict: GameTestVerdict;
+  totalSecs: number;
+  halt: WorldHalt | null;
+  launches: WorldLaunch[];
+  tests: WorldTest[];
+  saveLoad: WorldSaveLoad;
+  /** No screen was on: the NPC stops were left out (without one a screenshot takes minutes and saves nothing). */
+  noScreen: boolean;
+  /** The game wasn't the window in front during the NPC stops, so Print Screen didn't reach it: NPCs without a picture. */
+  notInFront: boolean;
+  /** The run's screenshots folder (kept for the newest runs only). */
+  shots: string;
+  screenshots: string[];
+  failedPlugins: PluginLoad[];
+  crashLogs: string[];
+  issues: LogIssue[];
+  overwrite: OverwriteGroup[];
+  /** Mods the test profile turned off: they open a menu at a new game. */
+  disabledMods: string[];
+  disabledPlugins: string[];
+}
+
+/** Where a running in-world test is (`gametest::world::WorldPhase`). */
+export type WorldPhase = "preparing" | "launching" | "loading" | "testing" | "saveLoad" | "closing";
+/** A running in-world test's progress (`gametest::world::WorldProgress`). */
+export interface WorldProgress {
+  phase: WorldPhase;
+  done: number;
+  total: number;
+  /** The stop running now. */
+  current: string | null;
+  /** Which start of the game this is (1 for the first). */
+  launch: number;
+}
+
 export interface BridgeInfo {
   executable: string;
   claudeCommand: string;

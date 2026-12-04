@@ -103,6 +103,48 @@ pub fn primary_monitor() -> Option<Monitor> {
     None
 }
 
+/// Windows' name for the stand-in display it shows when no screen is on: the monitor is off or unplugged, or
+/// the session is remote with the console's screen dark.
+const NO_SCREEN: &str = "WinDisc";
+
+/// True when a real screen shows the desktop. Without one the game still runs, but a screenshot or a save
+/// waits for a frame that never comes, and the game freezes (seen on 2026-12-03).
+#[cfg(windows)]
+pub fn screen_attached() -> bool {
+    use windows_sys::Win32::Foundation::{LPARAM, RECT};
+    use windows_sys::Win32::Graphics::Gdi::{
+        EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW,
+    };
+
+    unsafe extern "system" fn each(monitor: HMONITOR, _: HDC, _: *mut RECT, data: LPARAM) -> windows_sys::core::BOOL {
+        let mut info = MONITORINFOEXW::default();
+        info.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
+        // SAFETY: `info` is a MONITORINFOEXW, and cbSize says so; `data` is the `&mut Vec` passed below.
+        let names = unsafe { &mut *(data as *mut Vec<String>) };
+        if unsafe { GetMonitorInfoW(monitor, (&raw mut info).cast::<MONITORINFO>()) } != 0 {
+            let len = info.szDevice.iter().position(|&c| c == 0).unwrap_or(info.szDevice.len());
+            names.push(String::from_utf16_lossy(&info.szDevice[..len]));
+        }
+        1
+    }
+
+    let mut names: Vec<String> = Vec::new();
+    // SAFETY: the callback only runs during this call, while `names` is alive.
+    let ok =
+        unsafe { EnumDisplayMonitors(std::ptr::null_mut(), std::ptr::null(), Some(each), (&raw mut names) as LPARAM) };
+    // If Windows can't say, assume a screen: the test then runs in full.
+    ok == 0 || is_real_screen(&names)
+}
+
+#[cfg(not(windows))]
+pub fn screen_attached() -> bool {
+    true
+}
+
+fn is_real_screen<S: AsRef<str>>(devices: &[S]) -> bool {
+    devices.iter().any(|d| !d.as_ref().eq_ignore_ascii_case(NO_SCREEN))
+}
+
 #[cfg(windows)]
 pub fn gpu() -> Option<Gpu> {
     use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE, IDXGIFactory1};
@@ -134,6 +176,14 @@ pub fn gpu() -> Option<Gpu> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_stand_in_display_is_no_screen() {
+        assert!(is_real_screen(&["\\\\.\\DISPLAY1"]));
+        assert!(is_real_screen(&["WinDisc", "\\\\.\\DISPLAY2"]));
+        assert!(!is_real_screen(&["WinDisc"]));
+        assert!(!is_real_screen::<&str>(&[]));
+    }
 
     #[test]
     fn dlss_needs_an_nvidia_rtx_card() {

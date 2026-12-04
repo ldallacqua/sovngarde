@@ -115,7 +115,7 @@ function ReadinessPill() {
   const goToStage = useStore((s) => s.goToStage);
   const followLive = useStore((s) => s.followLive);
   const gameRunning = useStore((s) => s.session?.gameRunning === true);
-  const testing = useStore((s) => s.gameTest.running);
+  const testing = useStore((s) => s.gameTest.running || s.worldTest.running);
   if (!status) return null;
   const done = STAGES.filter((s) => isStageComplete(s.id, status, ack, live)).length;
   // A re-run of a finished setup is still "in progress" until it ends.

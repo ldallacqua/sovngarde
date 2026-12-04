@@ -252,10 +252,26 @@ PC. It starts the list or the release candidate the way Play does (`launch::play
 
 The verdict is **failed** without a main menu, with a plugin that didn't load, or with a crash log; **warnings**
 with a log error, new files in Overwrite outside the caches, or a game that had to be ended; **passed** otherwise.
-Reports are kept in `.sovngarde/game-tests/`, the 20 newest per profile. It doesn't enter the world: a new game,
-places and saves are still a person's test.
+Reports are kept in `.sovngarde/game-tests/`, the 20 newest per profile. It doesn't enter the world: the
+in-world test below does.
 
 CLI: `sovngarde test [--candidate] [--json]`. MCP: `test_game`. The app: a "Startup test" panel on the Ready
 screen while a release candidate exists (`test_game`, `cancel_game_test`, `last_game_test`; phases on
 `sovngarde://game-test`). While it runs, the Play buttons wait and the top-bar pill says "Testing". Each finding
 opens its log (`open_game_log`, only files in SKSE's log folder) or Overwrite.
+
+### The in-world test
+
+A throwaway game in a hidden copy of the build's profile (`SovngardeTest`), with test-only tools (AutoTest,
+PapyrusUtil, ConsoleUtil, Start On Save, COC On Load). COC On Load starts a new game in Riverwood with no intro.
+AutoTest visits 12 places and 4 NPCs (with screenshots) on its own. After a crash or a freeze, Sovngarde marks that
+stop and starts a new game again; AutoTest goes on with the rest. Then one start makes a save, and one more loads
+it. Without a screen on, the NPC stops are left out: each screenshot takes minutes and saves nothing. A small
+test plugin answers first-run prompts (Survival Mode's), since a message box pauses the tour. At the
+end the game and MO2 are closed, Overwrite is cleaned, MO2 goes back to its profile and the test
+profile is removed. Full design, findings and the verdict: [WORLD_TEST.md](WORLD_TEST.md).
+
+CLI: `sovngarde test --world [--candidate] [--json]`. MCP: `test_game` with `world: true`. The app: an
+"In-world test" panel under the startup test (`test_world`, `last_world_test`, `open_world_shots`,
+`cancel_game_test`; progress on `sovngarde://world-test`). One game test runs at a time; the Play buttons wait
+while it runs.

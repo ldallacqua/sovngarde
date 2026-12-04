@@ -109,3 +109,14 @@ finding before starting new UI work.
 
 `pnpm dev` runs the whole journey against `src/lib/mock.ts`, including a fake Steam QR. Rust tests build fake
 game folders in temp directories (`SOVNGARDE_CONFIG_DIR` isolates settings).
+
+## Testing with Skyrim
+
+Both open the real game on screen, so the PC must be free:
+
+- `sovngarde test [--candidate]`: the startup test, up to the main menu (1 to 20 minutes).
+- `sovngarde test --world [--candidate]`: the in-world test, a throwaway game that visits places, photographs
+  NPCs, then saves and loads (10 to 40 minutes). See [docs/WORLD_TEST.md](docs/WORLD_TEST.md).
+
+Through MCP it is `test_game` (with `world: true` for the second). Test tools stay in their own profile, never in
+the list, the manifest or the build's profiles.

@@ -31,6 +31,9 @@ import type {
   StepId,
   StepStatus,
   TweakState,
+  WorldProgress,
+  WorldReport,
+  WorldTest,
 } from "./types";
 import { CANDIDATE_PROFILE, STEP_IDS } from "./types";
 import { formatBytes } from "./format";
@@ -99,6 +102,140 @@ export interface MockPreview {
   railHidden?: boolean;
   /** A startup test is running, in this phase, started this long ago. */
   gameTest?: { phase: GameTestPhase; elapsedSecs: number };
+  /** An in-world test is running, this far along, started this long ago. */
+  worldTest?: { progress: WorldProgress; elapsedSecs: number };
+}
+
+/** The in-world test's stops, as in gametest::world::TOUR. */
+const WORLD_TOUR: [WorldTest["suite"], string, string][] = [
+  ["locations", "Tamriel/4/-12", "Riverwood"],
+  ["locations", "Tamriel/5/-10", "Riverwood bridge"],
+  ["locations", "Tamriel/4/-3", "Whiterun outskirts"],
+  ["locations", "RiverwoodSleepingGiantInn", "Sleeping Giant Inn"],
+  ["locations", "WhiterunBanneredMare", "The Bannered Mare"],
+  ["locations", "WhiterunDragonsreach", "Dragonsreach"],
+  ["locations", "BleakFallsBarrow01", "Bleak Falls Barrow"],
+  ["locations", "HighHrothgar", "High Hrothgar"],
+  ["locations", "SolitudeBluePalace", "Blue Palace"],
+  ["locations", "WindhelmPalaceoftheKings", "Palace of the Kings"],
+  ["locations", "RiftenBeeandBarb", "The Bee and Barb"],
+  ["locations", "MarkarthUnderstoneKeep", "Understone Keep"],
+  ["npcs", "Skyrim.esm/666766", "Lydia"],
+  ["npcs", "Skyrim.esm/80801", "Belethor"],
+  ["npcs", "Skyrim.esm/82253", "Ulfric Stormcloak"],
+  ["npcs", "Skyrim.esm/108182", "Aela the Huntress"],
+];
+
+/** A sample in-world test of the release candidate: passed, a crash it got past, or one that stopped early. */
+/** A crash log's name as Crash Logger writes it: its local time. */
+function crashLogName(at: Date): string {
+  const two = (n: number) => String(n).padStart(2, "0");
+  const day = `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+  return `crash-${day}-${two(at.getHours())}-${two(at.getMinutes())}-${two(at.getSeconds())}.log`;
+}
+
+function sampleWorldTest(kind: "passed" | "crash" | "halted" | "notSaved" | "noScreen" | "notInFront", startedAt = new Date(Date.now() - 3 * 3600_000)): WorldReport {
+  const shotAt = (i: number) => `Shot${i}.png`;
+  const tests: WorldTest[] = WORLD_TOUR.map(([suite, name, label], i) => ({
+    suite,
+    name,
+    label,
+    outcome: "passed",
+    secs: suite === "npcs" ? 9 : 14 + (i % 4) * 3,
+    screenshot: suite === "npcs" ? shotAt(i - 11) : null,
+  }));
+  const base: WorldReport = {
+    build: "candidate",
+    profile: CANDIDATE_PROFILE,
+    startedAt: startedAt.toISOString(),
+    verdict: "passed",
+    totalSecs: 612,
+    halt: null,
+    launches: [
+      { start: "newGame", end: "finished", secs: 418 },
+      { start: "newGame", end: "finished", secs: 41 },
+      { start: "loadedSave", end: "finished", secs: 74 },
+    ],
+    tests,
+    saveLoad: "loaded",
+    noScreen: false,
+    notInFront: false,
+    shots: "20261203-221504",
+    screenshots: [1, 2, 3, 4].map(shotAt),
+    failedPlugins: [],
+    crashLogs: [],
+    issues: [],
+    overwrite: [{ path: "ShaderCache/", new: 212, changed: 0, bytes: 18_874_368, cache: true }],
+    disabledMods: ["Alternate Start - Live Another Life - SSE"],
+    disabledPlugins: ["Alternate Start - Live Another Life.esp"],
+  };
+  if (kind === "passed") return base;
+  if (kind === "noScreen") {
+    return {
+      ...base,
+      verdict: "warnings",
+      totalSecs: 498,
+      launches: [
+        { start: "newGame", end: "finished", secs: 371 },
+        { start: "newGame", end: "finished", secs: 22 },
+        { start: "loadedSave", end: "finished", secs: 61 },
+      ],
+      tests: tests.filter((t) => t.suite === "locations"),
+      noScreen: true,
+      screenshots: [],
+    };
+  }
+  if (kind === "notInFront") {
+    return {
+      ...base,
+      verdict: "warnings",
+      tests: tests.map((t) => ({ ...t, screenshot: null })),
+      notInFront: true,
+      screenshots: [],
+    };
+  }
+  if (kind === "notSaved") {
+    return {
+      ...base,
+      verdict: "warnings",
+      totalSecs: 742,
+      launches: [
+        { start: "newGame", end: "finished", secs: 418 },
+        { start: "newGame", end: "frozen", secs: 312 },
+      ],
+      saveLoad: "notSaved",
+    };
+  }
+  if (kind === "crash") {
+    return {
+      ...base,
+      verdict: "failed",
+      totalSecs: 801,
+      launches: [
+        { start: "newGame", end: "crashed", secs: 196 },
+        { start: "newGame", end: "finished", secs: 352 },
+        { start: "newGame", end: "finished", secs: 41 },
+        { start: "loadedSave", end: "finished", secs: 69 },
+      ],
+      tests: tests.map((t) => (t.name === "HighHrothgar" ? { ...t, outcome: "crashed", secs: 6 } : t)),
+      // Named like Crash Logger's: the local time of the crash, about 4 minutes in.
+      crashLogs: [crashLogName(new Date(startedAt.getTime() + 236_000))],
+      issues: [
+        { log: "CommunityShaders.log", level: "error", text: "Failed to retrieve refresh rate from swap chain", count: 2 },
+      ],
+    };
+  }
+  return {
+    ...base,
+    verdict: "failed",
+    totalSecs: 954,
+    halt: "noTests",
+    launches: [{ start: "neither", end: "frozen", secs: 900 }],
+    tests: tests.map((t) => ({ ...t, outcome: "notRun", secs: null, screenshot: null })),
+    saveLoad: "notRun",
+    screenshots: [],
+    overwrite: [],
+  };
 }
 
 /** A sample startup test of the release candidate: passed, with things to look at, or a crash. */
@@ -191,22 +328,32 @@ export function createMockBackend(): Backend {
   let cancelled = false;
   let running = false;
   // The release candidate's startup test: never run, running, and three reports.
-  const testScenario = scenarioId?.startsWith("ready-test-") === true;
+  const testScenario = scenarioId?.startsWith("ready-test-") === true || scenarioId?.startsWith("ready-world-") === true;
+  const worldLive = scenarioId === "ready-world-live";
   const testLive = scenarioId === "ready-test-live";
   // Scenarios with the game already running through MO2 (and one with the close prompt open).
   const playingScenario =
-    scenarioId === "ready-playing" || scenarioId === "ready-close-playing" || scenarioId === "ready-quit-pending" || scenarioId === "ready-candidate-playing" || testLive;
+    scenarioId === "ready-playing" || scenarioId === "ready-close-playing" || scenarioId === "ready-quit-pending" || scenarioId === "ready-candidate-playing" || testLive || worldLive;
   // Curator scenarios: a Curation profile with trial mods (the release candidate), and one with it running.
   const candidate = scenarioId === "ready-candidate" || scenarioId === "ready-candidate-playing" || scenarioId === "mods-candidate" || testScenario
     ? { trial: ["Static Mesh Improvement Mod - SMIM", "Immersive Citizens - AI Overhaul SSE"] }
     : null;
-  let mo2Profile = scenarioId === "ready-candidate-playing" || testLive ? CANDIDATE_PROFILE : "Default";
+  let mo2Profile = scenarioId === "ready-candidate-playing" || testLive ? CANDIDATE_PROFILE : worldLive ? "SovngardeTest" : "Default";
   let lastGameTest: GameTestReport | null =
     scenarioId === "ready-test-passed" ? sampleGameTest("passed")
       : scenarioId === "ready-test-warnings" ? sampleGameTest("warnings")
         : scenarioId === "ready-test-crash" ? sampleGameTest("crash")
           : null;
   const testPhaseHandlers = new Set<(phase: GameTestPhase) => void>();
+  let lastWorldTest: WorldReport | null =
+    scenarioId === "ready-world-passed" ? sampleWorldTest("passed")
+      : scenarioId === "ready-world-crash" ? sampleWorldTest("crash")
+        : scenarioId === "ready-world-halted" ? sampleWorldTest("halted")
+          : scenarioId === "ready-world-notsaved" ? sampleWorldTest("notSaved")
+            : scenarioId === "ready-world-noscreen" ? sampleWorldTest("noScreen")
+              : scenarioId === "ready-world-notinfront" ? sampleWorldTest("notInFront")
+                : null;
+  const worldHandlers = new Set<(progress: WorldProgress) => void>();
   let testCancelled = false;
   // The mock game: MO2 opens on Play, the game shows up a few seconds later and quits after a while.
   let mo2Open = playingScenario;
@@ -762,6 +909,12 @@ export function createMockBackend(): Backend {
       view: id.startsWith("mods-") ? "mods" : viewScenario,
       railHidden: id === "rail-hidden",
       ...(testLive && { gameTest: { phase: "shaders" as const, elapsedSecs: 74 } }),
+      ...(worldLive && {
+        worldTest: {
+          progress: { phase: "testing" as const, done: 8, total: 16, current: "Blue Palace", launch: 2 },
+          elapsedSecs: 291,
+        },
+      }),
     };
   }
 
@@ -865,6 +1018,41 @@ export function createMockBackend(): Backend {
       testCancelled = true;
     },
     lastGameTest: async () => lastGameTest,
+    // The mock in-world test walks the tour in about 25 s and passes.
+    testWorld: async (forCandidate) => {
+      if (forCandidate && !candidate) throw new Error("There's no release candidate to test: MO2 has no Curation profile.");
+      if (gameRunning()) throw new Error("Skyrim is already running.");
+      testCancelled = false;
+      const startedAt = new Date();
+      const total = WORLD_TOUR.length;
+      const show = async (progress: WorldProgress, ms: number) => {
+        if (testCancelled) throw new Error("Operation cancelled");
+        worldHandlers.forEach((h) => h(progress));
+        await sleep(ms);
+      };
+      try {
+        await show({ phase: "preparing", done: 0, total, current: null, launch: 0 }, 1500);
+        await show({ phase: "launching", done: 0, total, current: null, launch: 1 }, 1500);
+        mo2Open = true;
+        mo2Profile = "SovngardeTest";
+        gameFrom = Date.now();
+        gameUntil = Infinity;
+        await show({ phase: "loading", done: 0, total, current: null, launch: 1 }, 3000);
+        for (let i = 0; i < total; i++) {
+          await show({ phase: "testing", done: i, total, current: WORLD_TOUR[i]![2], launch: 1 }, 1000);
+        }
+        await show({ phase: "saveLoad", done: total, total, current: null, launch: 2 }, 3000);
+        await show({ phase: "closing", done: total, total, current: null, launch: 2 }, 1500);
+      } finally {
+        gameUntil = Date.now();
+        mo2Open = false;
+        mo2Profile = CANDIDATE_PROFILE;
+      }
+      lastWorldTest = { ...sampleWorldTest("passed", startedAt), totalSecs: Math.round((Date.now() - startedAt.getTime()) / 1000) };
+      return lastWorldTest;
+    },
+    lastWorldTest: async () => lastWorldTest,
+    openWorldShots: async () => {},
     openMo2: async () => {
       mo2Open = true;
     },
@@ -927,6 +1115,10 @@ export function createMockBackend(): Backend {
     onGameTestPhase: async (handler) => {
       testPhaseHandlers.add(handler);
       return () => testPhaseHandlers.delete(handler);
+    },
+    onWorldTestProgress: async (handler) => {
+      worldHandlers.add(handler);
+      return () => worldHandlers.delete(handler);
     },
     onCloseRequested: async (handler) => {
       closeHandlers.add(handler);

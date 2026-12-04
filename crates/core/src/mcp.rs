@@ -217,8 +217,21 @@ fn tool_definitions() -> Vec<Value> {
              quitBeforeMenu, quitAtMenu, noMenu), seconds to the main menu, the SKSE plugins that loaded or not, \
              errors and warnings in the plugins' logs, new crash logs, and new files in MO2's Overwrite. Verdict: \
              passed, warnings or failed. Takes 1 to 20 minutes, blocks until done, and the game opens on screen, so \
-             the PC must be free. It doesn't enter the world: a new game, places and saves are not covered.",
-            json!({ "candidate": { "type": "boolean", "description": "Test the release candidate (Curation profile). Default: false" } }),
+             the PC must be free. It doesn't enter the world: a new game, places and saves are not covered. With \
+             world, the in-world test instead: a throwaway game in a hidden copy of the profile, where AutoTest (a \
+             test-only mod) visits towns and dungeons and photographs NPCs, the game is started again after a crash \
+             or a freeze, then the game saves and starts once more to load the save. Report: each test (passed, \
+             crashed, frozen, notRun) with its seconds and screenshot, the save check (loaded, notSaved, notLoaded, \
+             crashed, frozen, notRun), each start of the game, halt (why the run stopped early), noScreen (no screen \
+             was on, so the NPC stops were left out: without one each screenshot takes minutes and saves nothing), \
+             notInFront (the game wasn't the window in front during the NPC stops, so Print Screen didn't reach it \
+             and they have no pictures), SKSE \
+             plugins that didn't load, crash logs, log errors, Overwrite, and the mods the test profile turned off. \
+             Takes 10 to 40 minutes.",
+            json!({
+                "candidate": { "type": "boolean", "description": "Test the release candidate (Curation profile). Default: false" },
+                "world": { "type": "boolean", "description": "Run the in-world test instead. Default: false" }
+            }),
             &[],
         ),
         tool(
@@ -419,7 +432,11 @@ fn run_tool(workspace: &Option<PathBuf>, name: &str, args: &Value) -> Result<Val
         "test_game" => {
             let candidate = args.get("candidate").and_then(Value::as_bool).unwrap_or(false);
             let build = if candidate { gametest::Build::Candidate } else { gametest::Build::List };
-            serde_json::to_value(gametest::run(&layout, build, &|_| {}, &AtomicBool::new(false))?)?
+            if args.get("world").and_then(Value::as_bool).unwrap_or(false) {
+                serde_json::to_value(gametest::world::run(&layout, build, &|_| {}, &AtomicBool::new(false))?)?
+            } else {
+                serde_json::to_value(gametest::run(&layout, build, &|_| {}, &AtomicBool::new(false))?)?
+            }
         }
         "curate_search" => {
             let sort = match args.get("sort").and_then(Value::as_str) {

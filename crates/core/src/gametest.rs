@@ -643,5 +643,7 @@ fn save(layout: &Layout, report: &Report) -> Result<()> {
     Ok(())
 }
 
+pub mod world;
+
 #[cfg(test)]
 mod tests;
