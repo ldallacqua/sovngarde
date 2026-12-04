@@ -3,9 +3,10 @@
 Status: built on 2026-12-03 (`crates/core/src/gametest/world.rs`). The startup test (level 1, `gametest`) stops
 at the main menu. This test goes into the world with a throwaway character, with no input, then saves and loads.
 
-Live run 8 (2026-12-04, release candidate) passed with things to look at: 16 of 16 stops in one start, the save
-loaded, 2 min 43 s. The points: the game wasn't in front (the run was started from a background process, see
-below), and one Community Shaders log error (its FullScreenBlur hook doesn't match this game version).
+Live run 9 (2026-12-04, release candidate, started by the owner in the app with the screen on) passed with
+things to look at: 16 of 16 stops in one start, a picture of each of the 4 NPCs, the save loaded, 3 min. The
+points: one Community Shaders log error (its FullScreenBlur hook doesn't match this game version), and two bugs
+in the test itself, fixed since (see "Run 9").
 
 ## Tools (test profile only, never in the list or the candidate)
 
@@ -45,8 +46,8 @@ SkyUILib is left out: AutoTest needs it only for its in-game menu (`AutoTest_InG
 - **Community Shaders 2.0.2** opens a first-time setup window when `Menu.FirstTimeSetupCompleted` is false, and
   it swallows input, Print Screen included. The run mod has a copy of the build's
   `SKSE/Plugins/CommunityShaders/SettingsUser.json` (the player's upscaler and frame generation among them) with
-  only that key set to true. A file with just that key would drop the player's settings: its top-level keys
-  replace the defaults.
+  only that key set to true, and its own screenshot key moved off Print Screen (run 9). A file with just those
+  keys would drop the player's settings: its top-level keys replace the defaults.
 
 ## Starting a game with no intro
 
@@ -112,6 +113,23 @@ While NPC stops are left, Sovngarde brings the game to the front (`launch::focus
 while Sovngarde is in front: in the app just after Test was clicked, or from a terminal the user runs. When the
 game wasn't in front during the NPC stops and an NPC has no picture, the report says "The game wasn't in front":
 a warning, not a failure.
+
+## Run 9 (the owner's, game in front)
+
+The game was in front, and all 4 NPCs were photographed in 4K (Lydia, Belethor, Ulfric and Aela, each clothed
+and whole on AutoTest's stand). AutoTest ran the NPCs first, about 2.2 seconds apart, then the places. Two bugs:
+
+- **Each picture went to the next NPC.** Lydia had none, Belethor had Lydia's, and Ulfric had Belethor's. A
+  stop's start was the moment Sovngarde saw it, up to a second late, and the match allowed 2 seconds on top. Now
+  a start is when AutoTest wrote its status file (taken no earlier than the look before), and a picture's time is
+  when the game began the file. Each picture goes to the NPC that started last before it, with no margin.
+- **Aela had no seconds.** The last NPC's end and the first place's start came in the same look, and the place,
+  read first, took over as the running test. A test's seconds now come from its own start.
+
+Community Shaders also took a picture on each Print Screen, its own (`Menu.ScreenshotKey`, 44 by default), into
+Overwrite's `Root/Screenshots`: 4 pictures, 44 MB, which made the "new files in Overwrite" point. The run mod's
+copy of its settings now moves that key to F24. The pictures from run 9 are still there: Sovngarde doesn't touch
+`Root`.
 
 ## A crash with no crash log (run 5)
 

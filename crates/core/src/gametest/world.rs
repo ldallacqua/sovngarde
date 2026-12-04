@@ -35,6 +35,10 @@ const AUTOTEST_ESP: &str = "AutoTest.esp";
 const START_ON_SAVE_INI: &str = "SKSE/Plugins/po3_StartOnSave.ini";
 const COC_ON_LOAD_INI: &str = "SKSE/Plugins/CocOnLoad.ini";
 const SHADERS_SETTINGS: &str = "SKSE/Plugins/CommunityShaders/SettingsUser.json";
+/// Community Shaders takes a picture of its own on Print Screen (`Menu.ScreenshotKey`, 44 by default) into the
+/// game folder's `Screenshots`. Under MO2 that is Overwrite's `Root`: 11 MB per NPC, kept after the run. The run
+/// moves it to F24 (a Windows key code), which no keyboard has.
+const SHADERS_SCREENSHOT_KEY: u32 = 0x87;
 const ENGINE_FIXES_TOML: &str = "SKSE/Plugins/EngineFixes.toml";
 /// Where the new game starts. `coc` from the main menu skips the intro, and saving works.
 const START_CELL: &str = "RiverwoodSleepingGiantInn";
@@ -597,8 +601,10 @@ struct Ctx<'a> {
     tests: Vec<WorldTest>,
     /// When each test started, by the wall clock, to match the screenshots.
     began: Vec<Option<SystemTime>>,
-    /// The test running now, and since when.
-    current: Option<(usize, Instant)>,
+    /// The test running now.
+    current: Option<usize>,
+    /// When the last look at AutoTest's statuses began.
+    looked: Option<SystemTime>,
     launches: Vec<Launch>,
     failed_plugins: Vec<PluginLoad>,
     /// A screen is on. Without one, the NPC stops are left out and Engine Fixes' save screenshot fix is off.
@@ -630,6 +636,7 @@ impl<'a> Ctx<'a> {
             tests,
             began,
             current: None,
+            looked: None,
             launches: Vec::new(),
             failed_plugins: Vec::new(),
             screen,
@@ -642,7 +649,7 @@ impl<'a> Ctx<'a> {
             phase,
             done: self.tests.iter().filter(|t| t.outcome != TestOutcome::NotRun).count(),
             total: self.tests.len(),
-            current: self.current.map(|(i, _)| self.tests[i].label.clone()),
+            current: self.current.map(|i| self.tests[i].label.clone()),
             launch: self.launches.len() + 1,
         };
         if self.shown.as_ref() != Some(&now) {
@@ -652,25 +659,39 @@ impl<'a> Ctx<'a> {
     }
 
     /// Read AutoTest's statuses. Returns true when a test started or passed.
+    ///
+    /// A test's times come from when AutoTest wrote its status, not from when Sovngarde saw it. An NPC stop takes
+    /// about 2 seconds, close to the time between looks, and its screenshot is matched by time
+    /// ([`match_shots`]). Seen late, each picture went to the next NPC (2026-12-04).
     fn update(&mut self) -> bool {
+        let look = SystemTime::now();
         let mut changed = false;
         for suite in Suite::ALL {
-            let Some(file) = read_json(self.layout, &suite.file("Statuses")) else { continue };
+            let path = storage_file(self.layout, &suite.file("Statuses"));
+            // Taken before the file is read, so it is never later than what the file says.
+            let written = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+            let Some(file) = parse_json(&path) else { continue };
+            // A change seen now was written after the last look began, and not after now.
+            let now = SystemTime::now();
+            let at = written.unwrap_or(now).min(now);
+            let at = self.looked.map_or(at, |looked| at.max(looked));
             let statuses = strings(&file);
             for i in self.indices(suite) {
-                let status = statuses.get(&self.tests[i].name.to_lowercase()).map(String::as_str);
-                match status {
-                    Some("started") if self.current.map(|(c, _)| c) != Some(i) => {
-                        self.current = Some((i, Instant::now()));
-                        self.began[i] = Some(SystemTime::now());
+                if self.tests[i].outcome != TestOutcome::NotRun {
+                    continue;
+                }
+                match statuses.get(&self.tests[i].name.to_lowercase()).map(String::as_str) {
+                    Some("started") if self.began[i].is_none() => {
+                        self.began[i] = Some(at);
+                        self.current = Some(i);
                         changed = true;
                     }
-                    Some("ok") if self.tests[i].outcome == TestOutcome::NotRun => {
+                    // The next test may already be `current`: the NPCs run before the places, and the first
+                    // place's start is read before the last NPC's end.
+                    Some("ok") => {
                         self.tests[i].outcome = TestOutcome::Passed;
-                        if let Some((c, since)) = self.current
-                            && c == i
-                        {
-                            self.tests[i].secs = Some(since.elapsed().as_secs());
+                        self.tests[i].secs = secs_between(self.began[i], at);
+                        if self.current == Some(i) {
                             self.current = None;
                         }
                         changed = true;
@@ -679,6 +700,7 @@ impl<'a> Ctx<'a> {
                 }
             }
         }
+        self.looked = Some(look);
         changed
     }
 
@@ -696,11 +718,7 @@ impl<'a> Ctx<'a> {
                 }
                 set_string(self.layout, &file, &self.tests[i].name, status)?;
                 self.tests[i].outcome = outcome;
-                if let Some((c, since)) = self.current
-                    && c == i
-                {
-                    self.tests[i].secs = Some(since.elapsed().as_secs());
-                }
+                self.tests[i].secs = secs_between(self.began[i], SystemTime::now());
                 found = true;
             }
         }
@@ -1289,7 +1307,7 @@ fn turn_off_save_screenshots(layout: &Layout) -> Result<()> {
 
 /// Community Shaders' first-start window covers the screen and takes the keys, Print Screen included. The run
 /// mod wins over every mod, so it holds a copy of the build's settings (the player's upscaler among them) with
-/// only that window marked as done.
+/// only that window marked as done and its own screenshot key moved (see [`SHADERS_SCREENSHOT_KEY`]).
 fn write_shaders_settings(layout: &Layout) -> Result<()> {
     let mut settings = winning_file(layout, SHADERS_SETTINGS)
         .and_then(|p| std::fs::read_to_string(p).ok())
@@ -1300,8 +1318,11 @@ fn write_shaders_settings(layout: &Layout) -> Result<()> {
     match menu {
         Some(Value::Object(menu)) => {
             menu.insert("FirstTimeSetupCompleted".into(), Value::Bool(true));
+            menu.insert("ScreenshotKey".into(), json!(SHADERS_SCREENSHOT_KEY));
         }
-        Some(other) => *other = json!({ "FirstTimeSetupCompleted": true }),
+        Some(other) => {
+            *other = json!({ "FirstTimeSetupCompleted": true, "ScreenshotKey": SHADERS_SCREENSHOT_KEY });
+        }
         None => {}
     }
     let path = layout.mo2_mods().join(RUN_MOD).join(SHADERS_SETTINGS);
@@ -1346,12 +1367,25 @@ fn write_json(path: &Path, value: &Value) -> Result<()> {
     std::fs::write(path, serde_json::to_string_pretty(value)?).at(path)
 }
 
-/// One of AutoTest's files as the game sees it: the copy in Overwrite wins over the run mod's.
-fn read_json(layout: &Layout, file: &str) -> Option<Value> {
+/// The copy of one of AutoTest's files the game sees: the one in Overwrite wins over the run mod's.
+fn storage_file(layout: &Layout, file: &str) -> PathBuf {
     let over = overwrite_storage(layout).join(file);
-    let path = if over.is_file() { over } else { run_storage(layout).join(file) };
-    // The game may be writing it: a file that doesn't parse is read again on the next look.
+    if over.is_file() { over } else { run_storage(layout).join(file) }
+}
+
+/// One of AutoTest's files as the game sees it.
+fn read_json(layout: &Layout, file: &str) -> Option<Value> {
+    parse_json(&storage_file(layout, file))
+}
+
+/// The game may be writing it: a file that doesn't parse is read again on the next look.
+fn parse_json(path: &Path) -> Option<Value> {
     serde_json::from_slice(&std::fs::read(path).ok()?).ok()
+}
+
+/// Whole seconds from `start` to `end`, when the start is known.
+fn secs_between(start: Option<SystemTime>, end: SystemTime) -> Option<u64> {
+    Some(end.duration_since(start?).unwrap_or_default().as_secs())
 }
 
 /// The `string` values of a PapyrusUtil file, keys and values in lower case. Papyrus strings ignore case,
@@ -1427,7 +1461,8 @@ fn shots_root(layout: &Layout) -> PathBuf {
     reports_dir(layout).join("shots")
 }
 
-/// Give each NPC test the screenshot taken while it ran. Returns every screenshot, oldest first.
+/// Give each NPC test the screenshot taken while it ran: after its start and before the next one's. The starts
+/// are when AutoTest wrote them (see [`Ctx::update`]). Returns every screenshot, oldest first.
 fn match_shots(tests: &mut [WorldTest], began: &[Option<SystemTime>], dir: &Path) -> Vec<String> {
     let mut shots: Vec<(SystemTime, String)> = std::fs::read_dir(dir)
         .into_iter()
@@ -1436,21 +1471,22 @@ fn match_shots(tests: &mut [WorldTest], began: &[Option<SystemTime>], dir: &Path
         .filter_map(|entry| {
             let meta = entry.metadata().ok()?;
             meta.is_file().then_some(())?;
-            Some((meta.modified().ok()?, entry.file_name().into_string().ok()?))
+            // When the game began the file: writing a 4K picture takes over half a second, and the next stop
+            // can start before it ends.
+            let modified = meta.modified().ok()?;
+            let time = meta.created().map_or(modified, |created| created.min(modified));
+            Some((time, entry.file_name().into_string().ok()?))
         })
         .collect();
     shots.sort();
-    // A test's start is seen up to a look late.
-    let margin = Duration::from_secs(2);
     let mut npcs: Vec<(usize, SystemTime)> = (0..tests.len())
         .filter(|&i| tests[i].suite == Suite::Npcs)
         .filter_map(|i| Some((i, began.get(i).copied().flatten()?)))
         .collect();
     npcs.sort_by_key(|&(_, start)| start);
     for (k, &(i, start)) in npcs.iter().enumerate() {
-        let from = start - margin;
-        let to = npcs.get(k + 1).map(|&(_, next)| next - margin).unwrap_or(start + Duration::from_secs(120));
-        tests[i].screenshot = shots.iter().find(|(time, _)| *time >= from && *time < to).map(|(_, name)| name.clone());
+        let to = npcs.get(k + 1).map(|&(_, next)| next).unwrap_or(start + Duration::from_secs(120));
+        tests[i].screenshot = shots.iter().find(|(time, _)| *time >= start && *time < to).map(|(_, name)| name.clone());
     }
     shots.into_iter().map(|(_, name)| name).collect()
 }

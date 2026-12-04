@@ -118,6 +118,8 @@ fn run_mod_holds_every_autotest_file_up_front() {
     assert!(sos.contains("bStartNewGame = false") && sos.contains("bDisableMissingContentWarning = true"));
     let shaders: Value = serde_json::from_str(&read(&layout.mo2_mods().join(RUN_MOD).join(SHADERS_SETTINGS))).unwrap();
     assert_eq!(shaders.pointer("/Menu/FirstTimeSetupCompleted"), Some(&Value::Bool(true)));
+    // Community Shaders' own Print Screen picture is off: it would land in Overwrite's Root.
+    assert_eq!(shaders.pointer("/Menu/ScreenshotKey"), Some(&json!(SHADERS_SCREENSHOT_KEY)));
 
     // COC On Load starts no game until asked. Without a save, it starts a new one in the start cell; with
     // one, Start On Save loads it.
@@ -144,7 +146,7 @@ fn run_mod_keeps_the_players_shader_settings() {
     prepare_profile(&layout, Build::Candidate, &shots).unwrap();
     write_run_mod(&layout, true).unwrap();
     let copy: Value = serde_json::from_str(&read(&layout.mo2_mods().join(RUN_MOD).join(SHADERS_SETTINGS))).unwrap();
-    assert_eq!(copy["Menu"], json!({ "FirstTimeSetupCompleted": true, "ScreenshotKey": 44 }));
+    assert_eq!(copy["Menu"], json!({ "FirstTimeSetupCompleted": true, "ScreenshotKey": SHADERS_SCREENSHOT_KEY }));
     assert_eq!(copy["Upscaling"]["Frame Generation"], true);
     // The build's own file is left alone.
     assert_eq!(read(&own), player);
@@ -274,7 +276,7 @@ fn follows_autotests_statuses() {
     ctx.show(WorldPhase::Testing);
     assert_eq!(ctx.tests[0].outcome, TestOutcome::Passed);
     assert_eq!(ctx.tests[0].secs, Some(0));
-    assert_eq!(ctx.current.map(|(i, _)| i), Some(1));
+    assert_eq!(ctx.current, Some(1));
     assert_eq!(
         *seen.borrow(),
         [
@@ -331,6 +333,62 @@ fn matches_each_npc_with_the_screenshot_taken_while_it_ran() {
     assert_eq!(shots, ["Shot0.png", "Shot1.png"]);
     let got: Vec<Option<&str>> = npcs.iter().map(|&i| ctx.tests[i].screenshot.as_deref()).collect();
     assert_eq!(got, [Some("Shot0.png"), None, Some("Shot1.png"), None]);
+}
+
+/// The owner's run on 2026-12-04: NPC stops about 2 seconds apart, looks a second apart, and each picture
+/// went to the next NPC. The times now come from AutoTest's file.
+#[test]
+fn npc_stops_are_timed_by_autotests_file() {
+    let (_dir, layout) = workspace();
+    write_run_mod(&layout, true).unwrap();
+    let progress = |_: &WorldProgress| {};
+    let mut ctx = ctx(&layout, &progress);
+    let base = SystemTime::now() - Duration::from_secs(600);
+    let at = |millis: u64| base + Duration::from_millis(millis);
+    let storage = overwrite_storage(&layout);
+    let status = |suite: Suite, json: &str, written: SystemTime| {
+        let path = storage.join(suite.file("Statuses"));
+        write(&path, json);
+        std::fs::File::options().write(true).open(&path).unwrap().set_modified(written).unwrap();
+    };
+    let npcs = ctx.indices(Suite::Npcs);
+    let (lydia, belethor) = (npcs[0], npcs[1]);
+
+    // Each look is a second after the last; the statuses were written earlier than they were seen.
+    ctx.looked = Some(at(0));
+    status(Suite::Npcs, r#"{"string":{"skyrim.esm/666766":"started"}}"#, at(100));
+    assert!(ctx.update());
+    assert_eq!(ctx.began[lydia], Some(at(100)));
+    ctx.looked = Some(at(1_000));
+    status(Suite::Npcs, r#"{"string":{"skyrim.esm/666766":"OK","skyrim.esm/80801":"started"}}"#, at(2_300));
+    assert!(ctx.update());
+    assert_eq!(ctx.tests[lydia].secs, Some(2));
+    assert_eq!(ctx.began[belethor], Some(at(2_300)));
+
+    // The last NPC ends and the first place starts in the same look: the place's start is read first.
+    ctx.looked = Some(at(3_000));
+    status(Suite::Npcs, r#"{"string":{"skyrim.esm/666766":"OK","skyrim.esm/80801":"OK"}}"#, at(4_500));
+    status(Suite::Locations, r#"{"string":{"tamriel/4/-12":"started"}}"#, at(4_600));
+    assert!(ctx.update());
+    assert_eq!(ctx.tests[belethor].outcome, TestOutcome::Passed);
+    assert_eq!(ctx.tests[belethor].secs, Some(2));
+    assert_eq!(ctx.current, Some(0));
+
+    // A status written before the last look can't be older than it.
+    ctx.looked = Some(at(9_000));
+    status(Suite::Npcs, r#"{"string":{"skyrim.esm/82253":"started"}}"#, at(5_000));
+    assert!(ctx.update());
+    assert_eq!(ctx.began[npcs[2]], Some(at(9_000)));
+
+    // Each picture goes to the NPC that stood when the game began the file.
+    let dir = tempfile::tempdir().unwrap();
+    for (name, millis) in [("Shot0.png", 1_700), ("Shot1.png", 3_900)] {
+        let file = std::fs::File::create(dir.path().join(name)).unwrap();
+        file.set_modified(at(millis)).unwrap();
+    }
+    match_shots(&mut ctx.tests, &ctx.began, dir.path());
+    assert_eq!(ctx.tests[lydia].screenshot.as_deref(), Some("Shot0.png"));
+    assert_eq!(ctx.tests[belethor].screenshot.as_deref(), Some("Shot1.png"));
 }
 
 fn report() -> WorldReport {
