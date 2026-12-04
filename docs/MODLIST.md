@@ -320,7 +320,7 @@ stops with a message that says so. The list's history is in `modlist/CHANGELOG.m
 2. ~~**Anniversary-only** changes above (without BEES until the downloader exists)~~ — done 2026-11-29; the
    "Still to do" items above remain.
 3. **Manifest in core:** ~~types, TOML loading, `sovngarde modlist build`, schema version check, tests~~ — done
-   2026-11-29. Still to do: `schemars` schema, signature verification.
+   2026-11-29. ~~Signature verification~~ — done 2026-12-04 (`listfeed`). Still to do: `schemars` schema.
 4. **Modlist skeleton:** ~~BEES plus small mods that exercise the flow~~ — done 2026-11-29 (see "Starter list",
    in this repo's `modlist/` for now). Still to do: at least one FOMOD mod.
 5. **Downloader:** ~~Nexus Premium download links, download cache, size check~~ — done 2026-11-29. Still to do:
@@ -330,12 +330,12 @@ stops with a message that says so. The list's history is in `modlist/CHANGELOG.m
    2026-12-04 (Engine Fixes, powerofthree's Tweaks and Particle Patch install byte for byte as the lab's hand
    installs). Still to do: a real end-to-end test on a game.
 7. **Updates:** ~~lockfile versus manifest → diff~~ — done in the `modlist` step. ~~Fetch the manifest from GitHub
-   and show an **Update** button in the journey~~ — done 2026-12-04 (see "List updates"). Still to do: the first
-   published list (`list-v0.3.0`, after the owner's yes).
+   and show an **Update** button in the journey~~ — done 2026-12-04 (see "List updates"). The first published
+   list is `list-v0.3.0` (2026-12-04).
 8. **Packaging:** ~~our own setup (`crates/setup`, in the app's style, no admin rights), self-update against
    GitHub Releases (`latest.json`, minisign signature bound to the version) and a release workflow~~ — done
-   2026-12-04, see [RELEASING.md](RELEASING.md). Still to do: the release signing key and the first published
-   release; Windows code signing.
+   2026-12-04, see [RELEASING.md](RELEASING.md). ~~The release signing key and the first published release~~ —
+   done 2026-12-04 (v0.1.0). Still to do: Windows code signing.
 9. **Curation:** ~~the process: research, lab install, conflict review, testing, manifest~~ — documented
    2026-11-29 in [curation/README.md](curation/README.md). Still to do: the curator commands listed under "Tools"
    there (~~Nexus lookups, single-file download, lab install with FOMOD choices~~ — done; conflict and plugin reports,
