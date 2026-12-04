@@ -90,8 +90,9 @@ the manifest entry, a check that the one-click install matches the lab, and a ch
 - Download lab files with `curate get <mod> <file>`: show the owner what it prints first, and add `--yes` (MCP:
   `confirmSize`) only after their yes on that file and size.
 - **The curator does the lab work; the owner tests.** Install the mod and its requirements with `curate install`,
-  sort with `curate sort`, review conflicts, and leave `Curation` ready to play, with what to try. Ask about FOMOD
-  options only when a choice matters. The owner launches the game, tests, and gives the go-ahead; only then change
+  sort with `curate sort`, review conflicts, and leave `Curation` ready to play, with what to try. Read a FOMOD's
+  options with `curate fomod`, choose each one on purpose, and install with `--choices`; ask the owner only when a
+  choice matters. The owner launches the game, tests, and gives the go-ahead; only then change
   the manifest. The owner tests with the app's "Play release candidate" button; the gold Play stays on the list.
 - Never curate in the `Default` profile: the `modlist` step rewrites it.
 - Downloads need the owner's yes on the exact files and sizes.

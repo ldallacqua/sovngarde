@@ -77,7 +77,7 @@ fn has_flag(flags: &[Flag], needle: &str) -> bool {
 fn install_puts_the_mod_on_top_of_curation_and_checks_its_plugins() {
     let (_dir, layout, nexus) = world();
     assert_eq!(candidate(&layout), None, "no Curation profile, no release candidate");
-    let got = install(&ctx(), &nexus, &layout, 9, 90, None).unwrap();
+    let got = install(&ctx(), &nexus, &layout, 9, 90, None, None).unwrap();
     assert!(got.profile_created);
     assert_eq!(got.folder, "Lab Mod");
     assert_eq!(got.archives, ["Lab Mod.bsa"]);
@@ -112,7 +112,7 @@ fn install_puts_the_mod_on_top_of_curation_and_checks_its_plugins() {
     assert_eq!(candidate(&layout), Some(Candidate { trial: vec!["Lab Mod".into()] }));
 
     // Installing again replaces the lab's own folder and keeps one line per mod and plugin.
-    let again = install(&ctx(), &nexus, &layout, 9, 90, None).unwrap();
+    let again = install(&ctx(), &nexus, &layout, 9, 90, None, None).unwrap();
     assert!(!again.profile_created);
     let modlist = std::fs::read_to_string(lab.join("modlist.txt")).unwrap();
     assert_eq!(modlist.matches("Lab Mod").count(), 1, "{modlist}");
@@ -124,16 +124,101 @@ fn install_puts_the_mod_on_top_of_curation_and_checks_its_plugins() {
 fn install_refuses_folders_it_didnt_make_and_files_not_downloaded() {
     let (_dir, layout, nexus) = world();
     std::fs::create_dir_all(layout.mo2_mods().join("Lab Mod")).unwrap();
-    let err = install(&ctx(), &nexus, &layout, 9, 90, None).unwrap_err().to_string();
+    let err = install(&ctx(), &nexus, &layout, 9, 90, None, None).unwrap_err().to_string();
     assert!(err.contains("didn't make"), "{err}");
     // Another name works.
-    let got = install(&ctx(), &nexus, &layout, 9, 90, Some("Lab Mod (trial)")).unwrap();
+    let got = install(&ctx(), &nexus, &layout, 9, 90, Some("Lab Mod (trial)"), None).unwrap();
     assert_eq!(got.folder, "Lab Mod (trial)");
-    assert!(install(&ctx(), &nexus, &layout, 9, 90, Some("bad:name")).unwrap_err().to_string().contains("folder name"));
+    assert!(
+        install(&ctx(), &nexus, &layout, 9, 90, Some("bad:name"), None)
+            .unwrap_err()
+            .to_string()
+            .contains("folder name")
+    );
 
     std::fs::remove_file(layout.mo2().join("downloads").join(ARCHIVE)).unwrap();
-    let err = install(&ctx(), &nexus, &layout, 9, 90, Some("Lab Mod (trial)")).unwrap_err().to_string();
+    let err = install(&ctx(), &nexus, &layout, 9, 90, Some("Lab Mod (trial)"), None).unwrap_err().to_string();
     assert!(err.contains("curate get 9 90"), "{err}");
+}
+
+/// Mod 9's archive replaced by one with a FOMOD installer: a required plugin, and one SKSE plugin per game
+/// version. Its `.meta` names the Nexus ids, as `curate get` writes it.
+fn fomod_world() -> (tempfile::TempDir, Layout, Nexus9) {
+    let (dir, layout, _) = world();
+    let downloads = layout.mo2().join("downloads");
+    let archive = downloads.join(ARCHIVE);
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(&archive).unwrap());
+    let config = r#"<config><moduleName>Lab Mod</moduleName>
+      <requiredInstallFiles><folder source="Core" destination=""/></requiredInstallFiles>
+      <installSteps order="Explicit"><installStep name="Main"><optionalFileGroups>
+        <group name="Version" type="SelectExactlyOne"><plugins order="Explicit">
+          <plugin name="SE 1.5.97"><description>Old runtime.</description>
+            <files><folder source="SE" destination=""/></files>
+            <typeDescriptor><dependencyType><defaultType name="Optional"/><patterns>
+              <pattern><dependencies><gameDependency version="1.6.1170"/></dependencies><type name="Optional"/></pattern>
+              <pattern><dependencies><gameDependency version="1.5.97"/></dependencies><type name="Recommended"/></pattern>
+            </patterns></dependencyType></typeDescriptor></plugin>
+          <plugin name="AE 1.6.1170"><description/><files><folder source="AE" destination=""/></files></plugin>
+        </plugins></group>
+      </optionalFileGroups></installStep></installSteps></config>"#;
+    let files: [(&str, Vec<u8>); 4] = [
+        ("Lab Mod/fomod/ModuleConfig.xml", config.as_bytes().to_vec()),
+        ("Lab Mod/Core/Lab Mod.esp", plugin_bytes(0x200, 1.71, &["Skyrim.esm"])),
+        ("Lab Mod/SE/SKSE/Plugins/lab.dll", b"se".to_vec()),
+        ("Lab Mod/AE/SKSE/Plugins/lab.dll", b"ae".to_vec()),
+    ];
+    for (name, bytes) in files {
+        zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+        zip.write_all(&bytes).unwrap();
+    }
+    zip.finish().unwrap();
+    std::fs::write(
+        downloads.join(format!("{ARCHIVE}.meta")),
+        "[General]\r\nmodID=9\r\nfileID=90\r\ninstalled=false\r\n",
+    )
+    .unwrap();
+    let size = std::fs::metadata(&archive).unwrap().len();
+    (dir, layout, Nexus9 { size })
+}
+
+#[test]
+fn fomod_lists_options_and_install_runs_the_recorded_choices() {
+    let (_dir, layout, nexus) = fomod_world();
+
+    // Without choices: the options, with their type for this game, and what still needs a choice.
+    let preview = fomod(&layout, 9, 90, &[]).unwrap();
+    assert_eq!(preview.archive, ARCHIVE);
+    let group = &preview.installer.steps[0].groups[0];
+    assert!(group.needs_choice && !group.answered);
+    assert_eq!(group.options[0].kind, fomod::OptionType::Recommended);
+    assert_eq!(preview.installer.problems.len(), 1);
+    assert!(preview.installed.is_empty());
+    assert!(!layout.downloads().join("_extract").join("fomod-9-90").exists(), "the extraction is cleaned up");
+
+    // A plain install refuses it and says how to go on.
+    let err = install(&ctx(), &nexus, &layout, 9, 90, None, None).unwrap_err().to_string();
+    assert!(err.contains("FOMOD installer") && err.contains("curate fomod"), "{err}");
+
+    let choices = [FomodChoice { step: "Main".into(), group: "Version".into(), select: vec!["SE 1.5.97".into()] }];
+    let preview = fomod(&layout, 9, 90, &choices).unwrap();
+    assert!(preview.installer.problems.is_empty(), "{:?}", preview.installer.problems);
+    assert_eq!(preview.installed, ["Lab Mod.esp", "SKSE/Plugins/lab.dll"]);
+
+    let got = install(&ctx(), &nexus, &layout, 9, 90, None, Some(&choices)).unwrap();
+    assert_eq!(got.choices, choices);
+    assert_eq!(got.files, 2);
+    assert_eq!(got.plugins.len(), 1);
+    let mod_dir = layout.mo2_mods().join("Lab Mod");
+    assert_eq!(std::fs::read(mod_dir.join("SKSE/Plugins/lab.dll")).unwrap(), b"se");
+    assert!(!mod_dir.join("fomod").exists() && !mod_dir.join("AE").exists());
+
+    // Choices that don't fit stop the install with every problem.
+    let wrong = [FomodChoice { step: "Main".into(), group: "Version".into(), select: vec!["SE".into()] }];
+    let err = install(&ctx(), &nexus, &layout, 9, 90, None, Some(&wrong)).unwrap_err().to_string();
+    assert!(err.contains("no option 'SE'") && err.contains("'SE 1.5.97' (recommended)"), "{err}");
+
+    std::fs::remove_file(layout.mo2().join("downloads").join(format!("{ARCHIVE}.meta"))).unwrap();
+    assert!(fomod(&layout, 9, 90, &[]).unwrap_err().to_string().contains("curate get 9 90"));
 }
 
 #[test]

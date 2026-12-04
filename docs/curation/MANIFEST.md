@@ -37,6 +37,20 @@ kind = "plain"
 # Save safety: safe for an existing save.
 ```
 
+A FOMOD mod has `kind = "fomod"` and the choices it was installed with in the lab (`curate install --choices`),
+one table per group:
+
+```toml
+[install]
+kind = "fomod"
+
+# The 1.5.97 DLL: the Stock Game is 1.5.97.
+[[install.choices]]
+step = "Main"
+group = "DLL"
+select = ['SSE v1.5.97 ("Special Edition")']
+```
+
 ## 2. Place it in `modlist.toml`
 
 - **`[[section]]`:** add the id to the `mods` of the section it had in the lab, at the position it had there. The
@@ -57,13 +71,15 @@ kind = "plain"
 ## 4. Build
 
 ```powershell
-cargo run -p sovngarde-cli -- modlist build
+cargo run -p sovngarde-cli -- modlist build --hash
 cargo run -p sovngarde-cli -- modlist build --check
 cargo test --workspace
 ```
 
 - `modlist build` asks Nexus about each pinned file and writes `manifest.json` with versions and sizes. Read its
   warnings: an ARCHIVED or removed file is flagged.
+- `--hash` pins each archive on this PC (the lab's, in MO2's downloads) with its BLAKE3, and runs each FOMOD mod's
+  installer with its choices. It fails when they no longer fit.
 - `--check` confirms `manifest.json` matches the TOML files (offline, for CI).
 - The test suite checks the bundled manifest against its sources.
 - The manifest is compiled into the app for now (`manifest::bundled()`), so the app must be rebuilt (or `pnpm tauri
@@ -138,7 +154,6 @@ will find them.
 
 | Need | Planned feature | Meanwhile |
 |---|---|---|
-| FOMOD choices | `install` kind `fomod` with `[[install.choices]]` | Curate in the lab and record the choices, but the mod can't ship. |
 | Hiding some of a mod's files | `install` kind `paths` | Priority, or don't ship the mod. |
 | Our own files: patches, INIs, MCM settings | `files[]`, from `modlist/files/` | TOML comments and the changelog. They can't ship yet. |
 | Game INI settings a mod needs | `ini` | A tweak in `crates/core/data/ini-tweaks.json`, if it suits every player. |
@@ -146,4 +161,3 @@ will find them.
 | Optional mods | `optional` | None. |
 | Files outside Nexus | `source` kinds `url` and `bundled` | Not supported. |
 | LOOT rules | `modlist/loot/userlist.yaml` (a curator file; no code needed) | Create it with the first rule. |
-| Archive checksums | `modlist build --hash` | The installer checks the size, and records the BLAKE3 it computed. |

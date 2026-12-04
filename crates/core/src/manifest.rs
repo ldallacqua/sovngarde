@@ -68,6 +68,20 @@ pub enum Install {
         #[serde(default, rename = "gameRoot", alias = "game_root", skip_serializing_if = "Option::is_none")]
         game_root: Option<String>,
     },
+    /// Run the archive's FOMOD installer (`fomod/ModuleConfig.xml`) with these choices instead of
+    /// its dialog. Every shown group that offers a real choice needs one ([`crate::fomod`]).
+    Fomod { choices: Vec<FomodChoice> },
+}
+
+/// One answer to a FOMOD installer: in step `step`, group `group`, select these options. Names are
+/// written exactly as the installer shows them, so they are part of the pin.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FomodChoice {
+    pub step: String,
+    pub group: String,
+    /// Option names. Empty: nothing in this group (for a group that allows it).
+    pub select: Vec<String>,
 }
 
 impl Default for Install {
@@ -361,14 +375,18 @@ fn validate(manifest: &Manifest) -> Result<()> {
         {
             return Err(invalid(format!("{}: blake3 must be 64 hex characters", m.id)));
         }
-        let Install::Plain { data, game_root } = &m.install;
-        for path in [data, game_root].into_iter().flatten() {
-            if !(path == "." || is_safe_relative(path)) {
-                return Err(invalid(format!(
-                    "{}: install path '{path}' must be a relative path inside the archive",
-                    m.id
-                )));
+        match &m.install {
+            Install::Plain { data, game_root } => {
+                for path in [data, game_root].into_iter().flatten() {
+                    if !(path == "." || is_safe_relative(path)) {
+                        return Err(invalid(format!(
+                            "{}: install path '{path}' must be a relative path inside the archive",
+                            m.id
+                        )));
+                    }
+                }
             }
+            Install::Fomod { choices } => validate_choices(&m.id, choices)?,
         }
     }
     if !manifest.sections.is_empty() {
@@ -398,6 +416,27 @@ fn validate(manifest: &Manifest) -> Result<()> {
         }
         if !plugins.insert(p.to_lowercase()) {
             return Err(invalid(format!("plugin '{p}' appears twice")));
+        }
+    }
+    Ok(())
+}
+
+/// The shape of a mod's FOMOD choices. Whether they fit the installer is checked against the archive
+/// ([`crate::fomod::run`]).
+pub fn validate_choices(id: &str, choices: &[FomodChoice]) -> Result<()> {
+    let mut seen = HashSet::new();
+    for c in choices {
+        if c.step.trim().is_empty() || c.group.trim().is_empty() {
+            return Err(invalid(format!("{id}: each FOMOD choice needs a step and a group")));
+        }
+        if !seen.insert((c.step.trim(), c.group.trim())) {
+            return Err(invalid(format!("{id}: two FOMOD choices for {} / {}", c.step, c.group)));
+        }
+        let mut options = HashSet::new();
+        for name in &c.select {
+            if name.trim().is_empty() || !options.insert(name.trim()) {
+                return Err(invalid(format!("{id}: {} / {} selects an empty or repeated option", c.step, c.group)));
+            }
         }
     }
     Ok(())
@@ -507,6 +546,31 @@ mod tests {
 
         std::fs::write(dir.path().join("mods/stray.toml"), "").unwrap();
         assert!(load_sources(dir.path()).unwrap_err().to_string().contains("stray"));
+    }
+
+    #[test]
+    fn fomod_choices_go_from_toml_to_json() {
+        let toml = "name = \"Particle Patch\"\nwhy = \"Test\"\n[source]\nnexus = { mod = 65720, file = 790711 }\n\
+                    [install]\nkind = \"fomod\"\n\
+                    [[install.choices]]\nstep = \"Installation\"\ngroup = \"Installation Format\"\nselect = [\"BSA\"]\n\
+                    [[install.choices]]\nstep = \"Installation\"\ngroup = \"Remove Fake Glow\"\nselect = []\n";
+        let source: ModSource = toml::from_str(toml).unwrap();
+        let Install::Fomod { choices } = &source.install else { panic!("not a FOMOD install") };
+        assert_eq!(choices.len(), 2);
+        assert!(choices[1].select.is_empty());
+
+        let mut manifest = bundled().unwrap();
+        manifest.mods[0].install = source.install.clone();
+        let json = to_json(&manifest).unwrap();
+        assert!(json.contains("\"kind\": \"fomod\"") && json.contains("\"group\": \"Remove Fake Glow\""), "{json}");
+        assert_eq!(parse(&json).unwrap().mods[0].install, source.install);
+
+        // A choice needs a step and a group, once each, and `select` is written out, even when empty.
+        let repeated = Install::Fomod { choices: vec![choices[0].clone(), choices[0].clone()] };
+        manifest.mods[0].install = repeated;
+        assert!(parse(&to_json(&manifest).unwrap()).unwrap_err().to_string().contains("two FOMOD choices"));
+        let no_select = toml.replace("select = []\n", "");
+        assert!(toml::from_str::<ModSource>(&no_select).is_err());
     }
 
     #[test]

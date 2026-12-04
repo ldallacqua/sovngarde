@@ -29,8 +29,9 @@ Marks: [R] read in the source, [L] the old list's experience, [S] secondhand.
   the "Default Physical Sky" pack the first time it starts. That pack turns those features on [R].
 - The menu key is END [R]. The first launch compiles shaders, with "Compiling Shaders" shown top left. The cache
   lands in `Data/ShaderCache`, which is MO2's Overwrite [R].
-- Engine Fixes, powerofthree's Tweaks and Particle Patch are FOMOD installers, which Sovngarde can't run yet. They
-  were installed by hand in the lab, with the choices below. The manifest can't express them yet: a release blocker.
+- Engine Fixes, powerofthree's Tweaks and Particle Patch are FOMOD installers. They were installed by hand in the
+  lab first. Since 2026-12-04 Sovngarde runs FOMOD installers: `curate install --choices` with the choices below
+  gave the same files, byte for byte, and the manifest can record them (`kind = "fomod"`). No longer a blocker.
 - Crash Logger 1.28.0 is quarantined on Nexus ("This file has been quarantined and is not available for
   download"). It is not installed.
 
@@ -120,7 +121,8 @@ Total: 380,142,418 bytes (about 363 MB). Every MD5 is the one Nexus lists for it
 **Plain archives** (`curate install`): Community Shaders, the 15 feature files, Terrain Helper, NGIO, Assorted
 Mesh Fixes and Display Tweaks.
 
-**FOMODs, by hand** (what the installer would copy; choices as step / group / option):
+**FOMODs** (choices as step / group / option; reinstalled with `curate install --choices` on 2026-12-04, identical to
+the hand installs):
 
 - **Engine Fixes:** Main / DLL / `SSE v1.5.97 ("Special Edition")`. That copies `Required/` (`EngineFixes.toml`,
   `EngineFixes_preload.txt`, `EngineFixes_SNCT.ini`) and `SE/SKSE/Plugins` (DLL and PDB). The preloader file's

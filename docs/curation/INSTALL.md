@@ -69,13 +69,27 @@ index (which may be missing or lowercase for some files). After the download, ch
   (`--name` to change it) with MO2's `meta.ini`, enables it on top of `Curation` with its plugins, and selects
   `Curation`. It finds the data folder like the one-click installer does, so a plain archive that installs here
   installs the same way from the manifest. Install requirements first, so a mod lands above them.
-- **FOMOD installers:** `curate install` stops on them for now; install them from MO2's Downloads tab, or by hand:
-  copy exactly the folders the chosen options install (the FOMOD's `ModuleConfig.xml` says which), give the mod
-  a `meta.ini` like `curate install` writes (its notes start with `Curation trial`), and enable it. Read every
-  step and the description's advice, then choose each option on purpose. Never accept a default because it's there.
-  Ask the owner only about options that matter to the list. Write every choice down as **step / group / option
-  names** exactly as the installer shows them. Those names become the mod's `[[install.choices]]` (see
-  [MANIFEST.md](MANIFEST.md)). Explain any choice that isn't obvious.
+- **FOMOD installers, with Sovngarde:** `curate install` stops on them without choices.
+  1. `curate fomod <mod> <file>` (MCP: `curate_fomod`) lists every step, group and option, with each option's
+     type for this game ("recommended", "not usable"), and marks the groups that need a choice. Nothing is
+     installed.
+  2. Read every step and the mod page's advice, then choose each option on purpose. Never accept a default because
+     it's there: Sovngarde doesn't either. Ask the owner only about options that matter to the list.
+  3. Write the choices in a TOML file, exactly as the installer names them:
+
+     ```toml
+     [[choices]]
+     step = "Main"
+     group = "DLL"
+     select = ['SSE v1.5.97 ("Special Edition")']
+     ```
+
+     `select = []` picks nothing, in a group that allows it.
+  4. `curate fomod <mod> <file> --choices <file.toml>` shows the problems, or the files the choices install.
+  5. `curate install <mod> <file> --choices <file.toml>` installs it the way the list's installer will.
+
+  The same tables go in the mod's TOML as `[[install.choices]]` (see [MANIFEST.md](MANIFEST.md)). Explain any
+  choice that isn't obvious in a comment.
 - **Plain archives by hand:** the folder that maps onto `Data` becomes the mod folder. Note when you had to pick a
   subfolder (that becomes `data = "…"` in the TOML).
 - **Root files:** put them in the mod's `Root/` folder. Never put a `Data` folder inside `Root/`: Root Builder

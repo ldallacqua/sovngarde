@@ -310,7 +310,7 @@ fn requirements_handle_cycles_outside_links_other_games_and_missing_mods() {
     assert!(has_flag(&info.flags, Level::Warn, "Requirement Gone (500) wasn't found"));
 
     let main = &info.main_files[0];
-    assert!(has_flag(&main.flags, Level::Warn, "FOMOD installer"));
+    assert!(has_flag(&main.flags, Level::Info, "FOMOD installer"));
     assert!(has_flag(&main.flags, Level::Warn, "SKSE plugin (RootMod.dll) in a file uploaded after Skyrim 1.6"));
     assert!(info.newest_pre_ae_file.is_none(), "there is no file from before 1.6");
 }
@@ -362,7 +362,7 @@ fn files_come_newest_first_with_flags() {
     let rar = &files[0];
     assert_eq!(rar.archive_type.as_deref(), Some("rar"));
     assert_eq!(rar.description, "Supports 1.5.97 and 1.6.1170\nNeeds this (https://example.com).");
-    assert!(has_flag(&rar.flags, Level::Warn, "RAR archive"));
+    assert!(has_flag(&rar.flags, Level::Info, "RAR archive"));
     assert!(has_flag(&rar.flags, Level::Info, "mentions both 1.5.97 and a newer game"));
     assert!(has_flag(&files[1].flags, Level::Warn, "newer game (\"anniversary edition\") and not 1.5.97"));
     assert!(has_flag(&files[2].flags, Level::Info, "Archived"));
@@ -409,7 +409,7 @@ fn contents_flags_spot_installers_plugins_and_game_folder_files() {
         "Mod Name/fomod/ModuleConfig.xml",
     ]);
     let after = contents_flags(&archive, 7, false);
-    assert!(has_flag(&after, Level::Warn, "FOMOD installer"));
+    assert!(has_flag(&after, Level::Info, "FOMOD installer"));
     assert!(has_flag(&after, Level::Warn, "SKSE plugin (MyMod.dll) in a file uploaded after"));
     assert!(has_flag(&after, Level::Info, "outside SKSE/Plugins (d3dx9_42.dll)"));
     assert!(has_flag(&after, Level::Info, "Plugins: MyMod.esp, MyMod - Patch.esp."));

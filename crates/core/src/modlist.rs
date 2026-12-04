@@ -17,10 +17,11 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::archive;
-use crate::constants::SKSE_MOD;
+use crate::constants::{SKSE_MOD, SKSE_VERSION};
 use crate::download;
 use crate::error::IoContext;
 use crate::events::StepContext;
+use crate::fomod;
 use crate::game;
 use crate::manifest::{self, GameTarget, Install, Manifest, ManifestMod, Source};
 use crate::mo2;
@@ -322,7 +323,8 @@ fn install_mod(
 
     ctx.progress(None, format!("Extracting {}", m.name));
     let target = layout.mo2_mods().join(&m.name);
-    let files = unpack(layout, &archive_path, &m.install, &target, &m.name, &m.id)?;
+    let facts = list_facts(layout, manifest, &m.id);
+    let files = unpack(layout, &archive_path, &m.install, &facts, &target, &m.name, &m.id)?;
     write_meta(&target, manifest, m, &archive_path)?;
     ctx.success(format!("Installed {} {} ({files} files)", m.name, m.version));
     Ok(LockedMod {
@@ -335,13 +337,15 @@ fn install_mod(
     })
 }
 
-/// Extract `archive_path` and copy its mod files into `target`, replacing what was there:
-/// the data folder, and the `game_root` folder into `Root/`. `label` names the mod in
-/// errors; `staging` names its extraction folder. Returns how many files were copied.
+/// Extract `archive_path` and build the MO2 mod folder `target` from it, replacing what was there.
+/// A plain install copies the data folder, and the `game_root` folder into `Root/`. A FOMOD install
+/// runs the archive's installer with the recorded choices, checked against `facts`. `label` names the
+/// mod in errors; `staging` names its extraction folder. Returns how many files the mod has.
 pub(crate) fn unpack(
     layout: &Layout,
     archive_path: &Path,
     install: &Install,
+    facts: &fomod::Facts,
     target: &Path,
     label: &str,
     staging: &str,
@@ -350,10 +354,124 @@ pub(crate) fn unpack(
     let _ = std::fs::remove_dir_all(&staging);
     archive::extract(archive_path, &staging)?;
     let fail = |e: String| Error::Archive(format!("{label}: {e}"));
-    let Install::Plain { data, game_root } = install;
+    let files = match install {
+        Install::Plain { data, game_root } => {
+            copy_plain(&staging, data.as_deref(), game_root.as_deref(), target, fail)?
+        }
+        Install::Fomod { choices } => {
+            let (root, run) = fomod_run(&staging, choices, facts).map_err(fail)?;
+            if !run.problems.is_empty() {
+                return Err(fail(format!("its FOMOD choices don't fit the installer: {}", run.problems.join("; "))));
+            }
+            reset_dir(target)?;
+            fomod::install(&root, &run, target)?
+        }
+    };
+    rootbuilder::check_mod(target).map_err(fail)?;
+    let _ = std::fs::remove_dir_all(&staging);
+    Ok(files)
+}
+
+/// Find, read and run the FOMOD installer in an extracted archive.
+pub(crate) fn fomod_run(
+    staging: &Path,
+    choices: &[manifest::FomodChoice],
+    facts: &fomod::Facts,
+) -> std::result::Result<(PathBuf, fomod::Run), String> {
+    let root = fomod::find_root(staging)
+        .ok_or("the archive has no FOMOD installer (fomod/ModuleConfig.xml): install it as a plain archive")?;
+    let installer = fomod::load(&root).map_err(|e| match e {
+        Error::Archive(message) => message,
+        other => other.to_string(),
+    })?;
+    let run = fomod::run(&installer, choices, facts);
+    Ok((root, run))
+}
+
+/// `modlist build --hash`: pin each archive found on this PC (the installer's cache, or MO2's downloads
+/// through `curate get`) with the size the list has. It records the archive's BLAKE3, and runs a FOMOD
+/// mod's installer with its choices, so choices that no longer fit fail the build. An archive that
+/// doesn't match a BLAKE3 the list already has fails it too. Returns one line per mod.
+pub fn pin_archives(layout: &Layout, manifest: &mut Manifest) -> Result<Vec<String>> {
+    let (mut lines, mut problems) = (Vec::new(), Vec::new());
+    for i in 0..manifest.mods.len() {
+        let m = manifest.mods[i].clone();
+        let file = m.nexus();
+        let cached = layout.downloads().join("Nexus").join(format!("{}-{}.archive", m.id, file.file_id));
+        let found = [Some(cached), crate::curate::local_archive(layout, file.mod_id, file.file_id)]
+            .into_iter()
+            .flatten()
+            .find(|p| std::fs::metadata(p).is_ok_and(|meta| meta.len() == m.size));
+        let Some(archive) = found else {
+            lines.push(format!(
+                "{}: not on this PC, not pinned (`sovngarde curate get {} {}` downloads it)",
+                m.id, file.mod_id, file.file_id
+            ));
+            continue;
+        };
+        let hash = hash_file(&archive)?;
+        if m.blake3.as_ref().is_some_and(|old| !old.eq_ignore_ascii_case(&hash)) {
+            problems.push(format!("{}: {} doesn't match the list's BLAKE3", m.id, archive.display()));
+            continue;
+        }
+        manifest.mods[i].blake3 = Some(hash);
+        let Install::Fomod { choices } = &m.install else {
+            lines.push(format!("{}: pinned", m.id));
+            continue;
+        };
+        let staging = layout.downloads().join("_extract").join(format!("pin-{}", m.id));
+        let _ = std::fs::remove_dir_all(&staging);
+        archive::extract(&archive, &staging)?;
+        let checked = fomod_run(&staging, choices, &list_facts(layout, manifest, &m.id)).and_then(|(root, run)| {
+            if !run.problems.is_empty() {
+                return Err(format!("its FOMOD choices don't fit the installer: {}", run.problems.join("; ")));
+            }
+            fomod::file_list(&root, &run).map_err(|e| e.to_string())
+        });
+        let _ = std::fs::remove_dir_all(&staging);
+        match checked {
+            Ok(files) => lines.push(format!("{}: pinned; its FOMOD choices install {} files", m.id, files.len())),
+            Err(e) => problems.push(format!("{}: {e}", m.id)),
+        }
+    }
+    if problems.is_empty() { Ok(lines) } else { Err(Error::Precondition(problems.join("\n"))) }
+}
+
+/// What a FOMOD installer's conditions see for the list's mod `id`: the list's game version, SKSE, the
+/// list's whole load order (every plugin enabled), and the Stock Game's Data plus the mods below it. The
+/// same on every PC, so every player gets the same files.
+pub fn list_facts(layout: &Layout, manifest: &Manifest, id: &str) -> fomod::Facts {
+    let mut active_plugins = primary_plugins(layout);
+    active_plugins.extend(creation_club_extras(layout));
+    active_plugins.extend(manifest.plugins.iter().cloned());
+    let mut data_dirs = vec![layout.stock_game().join("Data"), layout.mo2_mods().join(SKSE_MOD)];
+    data_dirs.extend(manifest.mods.iter().take_while(|m| m.id != id).map(|m| layout.mo2_mods().join(&m.name)));
+    fomod::Facts {
+        game_version: manifest.game.version.clone(),
+        script_extender: Some(SKSE_VERSION.into()),
+        active_plugins,
+        data_dirs,
+    }
+}
+
+/// An empty folder at `dir`.
+fn reset_dir(dir: &Path) -> Result<()> {
+    if dir.exists() {
+        std::fs::remove_dir_all(dir).at(dir)?;
+    }
+    std::fs::create_dir_all(dir).at(dir)
+}
+
+fn copy_plain(
+    staging: &Path,
+    data: Option<&str>,
+    game_root: Option<&str>,
+    target: &Path,
+    fail: impl Fn(String) -> Error,
+) -> Result<u64> {
     // A mod with only `gameRoot` has no data files.
     let data_dir =
-        if data.is_none() && game_root.is_some() { None } else { Some(data_root(&staging, install).map_err(fail)?) };
+        if data.is_none() && game_root.is_some() { None } else { Some(data_root(staging, data).map_err(&fail)?) };
     let game_root_dir = match game_root {
         Some(path) => {
             let dir = staging.join(path);
@@ -365,10 +483,7 @@ pub(crate) fn unpack(
         None => None,
     };
 
-    if target.exists() {
-        std::fs::remove_dir_all(target).at(target)?;
-    }
-    std::fs::create_dir_all(target).at(target)?;
+    reset_dir(target)?;
     let mut files = 0;
     if let Some(dir) = &data_dir {
         files += archive::copy_dir_filtered(dir, target, |rel| {
@@ -378,15 +493,12 @@ pub(crate) fn unpack(
     if let Some(dir) = &game_root_dir {
         files += archive::copy_dir(dir, &target.join(rootbuilder::ROOT_DIR))?;
     }
-    rootbuilder::check_mod(target).map_err(fail)?;
-    let _ = std::fs::remove_dir_all(&staging);
     Ok(files)
 }
 
 /// The folder inside an extracted archive that becomes the MO2 mod folder: it maps onto
 /// the game's `Data` folder, and a `Root/` folder in it goes to Root Builder.
-fn data_root(staging: &Path, install: &Install) -> std::result::Result<PathBuf, String> {
-    let Install::Plain { data, .. } = install;
+fn data_root(staging: &Path, data: Option<&str>) -> std::result::Result<PathBuf, String> {
     if let Some(path) = data {
         let dir = staging.join(path);
         return if dir.is_dir() { Ok(dir) } else { Err(format!("the archive has no folder '{path}'")) };
@@ -394,7 +506,9 @@ fn data_root(staging: &Path, install: &Install) -> std::result::Result<PathBuf, 
     let mut dir = staging.to_path_buf();
     for _ in 0..4 {
         if dir.join("fomod").join("ModuleConfig.xml").is_file() {
-            return Err("this archive has a FOMOD installer, which Sovngarde cannot run yet".into());
+            return Err("this archive has a FOMOD installer: install it with its choices (kind = \"fomod\"; \
+                        `sovngarde curate fomod <mod> <file>` lists them)"
+                .into());
         }
         let (dirs, files) = list_dir(&dir);
         // Already arranged for Root Builder: data files at this level, root files in Root/.
@@ -566,48 +680,44 @@ mod tests {
     #[test]
     fn finds_the_data_root() {
         let dir = tempfile::tempdir().unwrap();
-        let plain = Install::default();
 
         let a = dir.path().join("a");
         touch(&a.join("SkyUI_SE.esp"));
         touch(&a.join("readme.txt"));
-        assert_eq!(data_root(&a, &plain).unwrap(), a);
+        assert_eq!(data_root(&a, None).unwrap(), a);
 
         let b = dir.path().join("b");
         touch(&b.join("Mod 1.0/SKSE/Plugins/x.dll"));
         touch(&b.join("Mod 1.0/fomod/info.xml"));
         touch(&b.join("readme.md"));
-        assert_eq!(data_root(&b, &plain).unwrap(), b.join("Mod 1.0"));
+        assert_eq!(data_root(&b, None).unwrap(), b.join("Mod 1.0"));
 
         let c = dir.path().join("c");
         touch(&c.join("Data/Scripts/x.pex"));
         touch(&c.join("SkyrimSE.exe-patch.txt"));
-        assert_eq!(data_root(&c, &plain).unwrap(), c.join("Data"));
+        assert_eq!(data_root(&c, None).unwrap(), c.join("Data"));
 
         let d = dir.path().join("d");
         touch(&d.join("fomod/ModuleConfig.xml"));
         touch(&d.join("Option A/x.esp"));
-        assert!(data_root(&d, &plain).unwrap_err().contains("FOMOD"));
+        assert!(data_root(&d, None).unwrap_err().contains("FOMOD"));
 
         let e = dir.path().join("e");
         touch(&e.join("Main/x.esp"));
         touch(&e.join("Optional/y.esp"));
-        assert!(data_root(&e, &plain).is_err());
-        assert_eq!(
-            data_root(&e, &Install::Plain { data: Some("Main".into()), game_root: None }).unwrap(),
-            e.join("Main")
-        );
+        assert!(data_root(&e, None).is_err());
+        assert_eq!(data_root(&e, Some("Main")).unwrap(), e.join("Main"));
 
         // Arranged for Root Builder: the folder holding Root/ is the mod folder.
         let f = dir.path().join("f");
         touch(&f.join("ENB Helper/Root/d3d11.dll"));
         touch(&f.join("readme.txt"));
-        assert_eq!(data_root(&f, &plain).unwrap(), f.join("ENB Helper"));
+        assert_eq!(data_root(&f, None).unwrap(), f.join("ENB Helper"));
 
         // A Community Shaders feature has only shader files.
         let g = dir.path().join("g");
         touch(&g.join("Shaders/Features/Skin.ini"));
-        assert_eq!(data_root(&g, &plain).unwrap(), g);
+        assert_eq!(data_root(&g, None).unwrap(), g);
     }
 
     #[test]
@@ -688,6 +798,100 @@ mod tests {
     }
 
     /// The whole install from a cached archive: no network involved.
+    #[test]
+    fn runs_fomod_installers_against_the_lists_load_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let layout = Layout::new(dir.path());
+        std::fs::create_dir_all(layout.profile()).unwrap();
+        // The Stock Game has a Creation Club plugin that 1.5.97's Skyrim.ccc doesn't list.
+        let data = layout.stock_game().join("Data");
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::write(data.join("ccQDRSSE002-Firewood.esl"), b"cc").unwrap();
+
+        let archive = layout.downloads().join("Nexus/particles-5.archive");
+        std::fs::create_dir_all(archive.parent().unwrap()).unwrap();
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&archive).unwrap());
+        let config = r#"<config><installSteps order="Explicit"><installStep name="Installation">
+            <optionalFileGroups order="Explicit"><group name="Format" type="SelectExactlyOne"><plugins order="Explicit">
+              <plugin name="BSA"><description/><conditionFlags><flag name="bsa">on</flag></conditionFlags></plugin>
+              <plugin name="Loose"><description/><conditionFlags><flag name="bsa">off</flag></conditionFlags></plugin>
+            </plugins></group></optionalFileGroups></installStep></installSteps>
+            <conditionalFileInstalls><patterns>
+              <pattern><dependencies><flagDependency flag="bsa" value="on"/></dependencies>
+                <files><folder source="bsa" destination=""/></files></pattern>
+              <pattern><dependencies><fileDependency file="ccQDRSSE002-Firewood.esl" state="Active"/></dependencies>
+                <files><folder source="campfire" destination=""/></files></pattern>
+              <pattern><dependencies><fileDependency file="ccbgssse069-contest.esl" state="Active"/></dependencies>
+                <files><folder source="contest" destination=""/></files></pattern>
+            </patterns></conditionalFileInstalls></config>"#;
+        let files: [(&str, &[u8]); 5] = [
+            ("fomod/ModuleConfig.xml", config.as_bytes()),
+            ("bsa/Particles.esp", b"esp"),
+            ("bsa/Particles.bsa", b"bsa"),
+            ("campfire/meshes/campfire.nif", b"nif"),
+            ("contest/meshes/web.nif", b"nif"),
+        ];
+        for (name, bytes) in files {
+            zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            zip.write_all(bytes).unwrap();
+        }
+        zip.finish().unwrap();
+
+        let mut manifest = manifest::bundled().unwrap();
+        manifest.plugins = vec!["Particles.esp".into()];
+        manifest.sections.clear();
+        let choices = vec![manifest::FomodChoice {
+            step: "Installation".into(),
+            group: "Format".into(),
+            select: vec!["BSA".into()],
+        }];
+        manifest.mods = vec![ManifestMod {
+            id: "particles".into(),
+            name: "Particles".into(),
+            why: "Test".into(),
+            source: Source::Nexus(NexusFile { mod_id: 1, file_id: 5 }),
+            install: Install::Fomod { choices },
+            version: "1".into(),
+            size: std::fs::metadata(&archive).unwrap().len(),
+            blake3: None,
+        }];
+        let facts = list_facts(&layout, &manifest, "particles");
+        assert!(facts.active_plugins.iter().any(|p| p == "ccQDRSSE002-Firewood.esl"));
+
+        let ctx = StepContext::detached(StepId::Modlist);
+        let report = install(&ctx, &layout, &manifest, "unused").unwrap();
+        assert_eq!(report.installed, 1);
+        let mod_dir = layout.mo2_mods().join("Particles");
+        assert!(mod_dir.join("Particles.esp").is_file() && mod_dir.join("Particles.bsa").is_file());
+        assert!(mod_dir.join("meshes/campfire.nif").is_file(), "the Creation Club plugin is in the load order");
+        assert!(!mod_dir.join("meshes/web.nif").exists() && !mod_dir.join("fomod").exists());
+        assert_eq!(load_lock(&layout).unwrap().mods[0].files, 3);
+
+        // `modlist build --hash` pins the archive it finds and checks the choices against it.
+        let mut pinned = manifest.clone();
+        let lines = pin_archives(&layout, &mut pinned).unwrap();
+        assert_eq!(lines, ["particles: pinned; its FOMOD choices install 3 files"]);
+        assert_eq!(pinned.mods[0].blake3.as_deref(), Some(hash_file(&archive).unwrap().as_str()));
+        let mut stale = manifest.clone();
+        stale.mods[0].install = Install::Fomod { choices: vec![] };
+        let err = pin_archives(&layout, &mut stale).unwrap_err().to_string();
+        assert!(err.contains("particles: its FOMOD choices don't fit"), "{err}");
+        let mut wrong = pinned.clone();
+        wrong.mods[0].blake3 = Some("0".repeat(64));
+        assert!(pin_archives(&layout, &mut wrong).unwrap_err().to_string().contains("doesn't match the list's BLAKE3"));
+        let mut elsewhere = manifest.clone();
+        elsewhere.mods[0].source = Source::Nexus(NexusFile { mod_id: 1, file_id: 99 });
+        let lines = pin_archives(&layout, &mut elsewhere).unwrap();
+        assert!(lines[0].contains("not on this PC") && elsewhere.mods[0].blake3.is_none(), "{lines:?}");
+
+        // Choices that no longer fit stop the install, with the installer's options.
+        manifest.mods[0].install = Install::Fomod { choices: vec![] };
+        manifest.mods[0].source = Source::Nexus(NexusFile { mod_id: 1, file_id: 6 });
+        std::fs::copy(&archive, layout.downloads().join("Nexus/particles-6.archive")).unwrap();
+        let err = install(&ctx, &layout, &manifest, "unused").unwrap_err().to_string();
+        assert!(err.contains("Installation / Format: needs a choice") && err.contains("'Loose'"), "{err}");
+    }
+
     #[test]
     fn installs_from_the_cache_and_tracks_changes() {
         let dir = tempfile::tempdir().unwrap();

@@ -32,10 +32,9 @@ takeaway or research note.
    Files in MAIN, UPDATE, OPTIONAL or MISCELLANEOUS are fine. An ARCHIVED file still downloads, but its author can
    remove it at any time, and `modlist build` warns about it: say so in the takeaway. A file hosted elsewhere waits
    for the planned `source` kinds.
-5. **Sovngarde can install it.** Today the installer handles plain `.7z` and `.zip` archives, with `data` or
-   `gameRoot` paths when needed (see "Manifest format" in [../MODLIST.md](../MODLIST.md)). FOMOD installers and RAR
-   archives are not supported yet. A FOMOD mod can be curated in the lab, but it can't ship until FOMOD support
-   exists.
+5. **Sovngarde can install it.** The installer handles `.7z`, `.zip` and `.rar` archives: plain ones, with `data`
+   or `gameRoot` paths when needed, and FOMOD installers run with recorded choices (see "Manifest format" in
+   [../MODLIST.md](../MODLIST.md)). Not yet: hiding some of a mod's files, and files hosted outside Nexus.
 6. **It doesn't fight the list's foundations.** Foundations are the choices that many mods depend on: the game
    version, the renderer, the body, the animation framework, the base bug-fix patch. The decision records name
    them. A mod that needs a different foundation is a decision for the owner, not an install.

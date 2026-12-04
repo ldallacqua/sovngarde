@@ -45,12 +45,13 @@ command and JSON for the installed executable.
 | `curate_describe` | A mod's description as plain text (`raw`: the author's BBCode). |
 | `curate_preview` | What one file contains, from Nexus's index; nothing is downloaded. |
 | `curate_get` | Without `confirmSize`: the file, its size and where it would go. With `confirmSize` (the size in bytes the owner said yes to): downloads it into MO2's downloads folder and checks its size and MD5 against Nexus. When Nexus lists no exact size (`sizeExact: false`), only a matching MD5 keeps the archive. `bytes` is its exact size. Needs Nexus Premium. |
-| `curate_install` | Installs a downloaded file as an MO2 mod on top of the `Curation` profile, with its plugins; reports plugin headers, missing masters, BSAs and INIs. The owner tests it with "Play release candidate". MO2 must be closed. Plain archives only. |
+| `curate_fomod` | A downloaded file's FOMOD installer: its steps, groups and options (with their type for this game), which groups need a choice, and problems. With `choices` (`[{ step, group, select }]`), also the files they install. Installs nothing; no network. |
+| `curate_install` | Installs a downloaded file as an MO2 mod on top of the `Curation` profile, with its plugins; reports plugin headers, missing masters, BSAs and INIs. With `choices`, runs its FOMOD installer with them, as the list's installer will. The owner tests it with "Play release candidate". MO2 must be closed. |
 | `curate_sort` | Sorts `Curation`'s plugins with LOOT and writes its load order; returns the order and LOOT's notes. MO2 must be closed. Needs the curator-only `sovngarde-loot` program next to the server. |
 
 The research tools (`curate_search` to `curate_preview`) read Nexus's public API without a key. All of them serve
 the curation process in [curation/README.md](curation/README.md) ("Tools"), which also lists the planned ones
-(FOMOD choices, conflict reports).
+(conflict reports).
 
 ## Rules the server states to the model
 

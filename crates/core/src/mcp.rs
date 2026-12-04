@@ -299,11 +299,27 @@ fn tool_definitions() -> Vec<Value> {
             "Install a file curate_get downloaded as an MO2 mod in the Curation profile (created from Default when \
              missing), on top of its mods, with its plugins enabled. Reports each plugin's masters, ESL flag and \
              form version, missing masters, BSAs and INIs. The owner tests it with the app's \"Play release \
-             candidate\" button. MO2 must be closed. FOMOD installers aren't supported yet.",
+             candidate\" button. MO2 must be closed. For a FOMOD installer, pass the choices (see curate_fomod): \
+             it runs the installer with them, as the list's installer will.",
             json!({
                 "mod": mod_schema(),
                 "file": { "type": ["integer", "string"], "description": "File id, or a link with file_id=" },
-                "name": { "type": "string", "description": "MO2 folder name (default: the Nexus mod name)" }
+                "name": { "type": "string", "description": "MO2 folder name (default: the Nexus mod name)" },
+                "choices": choices_schema()
+            }),
+            &["mod", "file"],
+        ),
+        tool(
+            "curate_fomod",
+            "Read the FOMOD installer of a file curate_get downloaded: its steps, groups and options (with their \
+             type for this game, such as Recommended), which groups need a choice, and problems. With choices, \
+             also the files they install. Installs nothing; no network. Every shown group that offers a real \
+             choice needs one: nothing is taken from the installer's defaults. Choose each option on purpose, \
+             then record the choices in the mod's TOML as [[install.choices]].",
+            json!({
+                "mod": mod_schema(),
+                "file": { "type": ["integer", "string"], "description": "File id, or a link with file_id=" },
+                "choices": choices_schema()
             }),
             &["mod", "file"],
         ),
@@ -316,6 +332,35 @@ fn tool_definitions() -> Vec<Value> {
             &[],
         ),
     ]
+}
+
+fn choices_schema() -> Value {
+    json!({
+        "type": "array",
+        "description": "FOMOD choices: in each step and group, the options to select (names exactly as the installer shows them; [] for none)",
+        "items": {
+            "type": "object",
+            "properties": {
+                "step": { "type": "string" },
+                "group": { "type": "string" },
+                "select": { "type": "array", "items": { "type": "string" } }
+            },
+            "required": ["step", "group", "select"]
+        }
+    })
+}
+
+/// The `choices` argument, when given.
+fn choices_arg(args: &Value) -> Result<Option<Vec<manifest::FomodChoice>>> {
+    match args.get("choices") {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => {
+            let choices: Vec<manifest::FomodChoice> =
+                serde_json::from_value(value.clone()).map_err(|e| Error::Precondition(format!("choices: {e}")))?;
+            manifest::validate_choices("choices", &choices)?;
+            Ok(Some(choices))
+        }
+    }
 }
 
 fn mod_schema() -> Value {
@@ -516,8 +561,15 @@ fn run_tool(workspace: &Option<PathBuf>, name: &str, args: &Value) -> Result<Val
                 id_arg(args, "mod", curate::parse_mod_ref)?,
                 id_arg(args, "file", curate::parse_file_ref)?,
                 args.get("name").and_then(Value::as_str),
+                choices_arg(args)?.as_deref(),
             )?)?
         }
+        "curate_fomod" => serde_json::to_value(lab::fomod(
+            &layout,
+            id_arg(args, "mod", curate::parse_mod_ref)?,
+            id_arg(args, "file", curate::parse_file_ref)?,
+            &choices_arg(args)?.unwrap_or_default(),
+        )?)?,
         "curate_sort" => serde_json::to_value(lab::sort(&StepContext::detached(StepId::Modlist), &layout)?)?,
         other => return Err(Error::Other(format!("unknown tool '{other}'"))),
     })

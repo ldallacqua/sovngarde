@@ -3,7 +3,7 @@
 //! Every command that prints data supports `--json` so scripts and AI agents can
 //! consume it. `sovngarde mcp` starts a Model Context Protocol server on stdio.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
@@ -153,6 +153,10 @@ enum ModlistAction {
         /// Only check that manifest.json matches the TOML files (offline; for CI).
         #[arg(long)]
         check: bool,
+        /// Also pin each archive found on this PC (the installer's cache or MO2's downloads): record its
+        /// BLAKE3, and check a FOMOD mod's choices against its installer.
+        #[arg(long, conflicts_with = "check")]
+        hash: bool,
     },
 }
 
@@ -239,6 +243,25 @@ enum CurateAction {
         /// MO2 folder name (default: the Nexus mod name).
         #[arg(long)]
         name: Option<String>,
+        /// Run the archive's FOMOD installer with these choices: a TOML file with [[choices]] tables
+        /// (or a mod file with [[install.choices]]). See `curate fomod`.
+        #[arg(long, value_name = "TOML")]
+        choices: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// A downloaded file's FOMOD installer: its steps, groups and options, and which groups need a
+    /// choice. With --choices, also what they install. Installs nothing.
+    Fomod {
+        /// Mod id or Nexus link.
+        #[arg(value_name = "MOD")]
+        mod_ref: String,
+        /// File id, or a link with file_id=.
+        #[arg(value_name = "FILE")]
+        file_ref: String,
+        /// A TOML file with [[choices]] tables (or a mod file with [[install.choices]]).
+        #[arg(long, value_name = "TOML")]
+        choices: Option<PathBuf>,
         #[arg(long)]
         json: bool,
     },
@@ -775,10 +798,11 @@ fn run_curate(action: CurateAction, layout: &Layout) -> Result<()> {
                 "Install it in the lab with `sovngarde curate install {mod_id} {file_id}` (docs/curation/INSTALL.md)."
             );
         }
-        CurateAction::Install { mod_ref, file_ref, name, json } => {
+        CurateAction::Install { mod_ref, file_ref, name, choices, json } => {
             let (mod_id, file_id) = (curate::parse_mod_ref(&mod_ref)?, curate::parse_file_ref(&file_ref)?);
+            let choices = choices.as_deref().map(read_choices).transpose()?;
             let ctx = StepContext::new(StepId::Modlist, Arc::new(TerminalReporter), Arc::new(AtomicBool::new(false)));
-            let got = lab::install(&ctx, &nexus, layout, mod_id, file_id, name.as_deref())?;
+            let got = lab::install(&ctx, &nexus, layout, mod_id, file_id, name.as_deref(), choices.as_deref())?;
             if json {
                 return print_json(&got);
             }
@@ -806,12 +830,24 @@ fn run_curate(action: CurateAction, layout: &Layout) -> Result<()> {
             for i in &got.inis {
                 println!("  {i}");
             }
+            if !got.choices.is_empty() {
+                println!("  FOMOD: {} choice(s), as recorded", got.choices.len());
+            }
             print_flags(&got.flags, "  ");
             println!();
             println!(
                 "Test it in the app with \"Play release candidate\" (or `sovngarde play --candidate`). Play still starts \
                  the list."
             );
+        }
+        CurateAction::Fomod { mod_ref, file_ref, choices, json } => {
+            let (mod_id, file_id) = (curate::parse_mod_ref(&mod_ref)?, curate::parse_file_ref(&file_ref)?);
+            let choices = choices.as_deref().map(read_choices).transpose()?.unwrap_or_default();
+            let preview = lab::fomod(layout, mod_id, file_id, &choices)?;
+            if json {
+                return print_json(&preview);
+            }
+            print_fomod(&preview, !choices.is_empty());
         }
         CurateAction::Sort { json } => {
             let ctx = StepContext::new(StepId::Modlist, Arc::new(TerminalReporter), Arc::new(AtomicBool::new(false)));
@@ -978,7 +1014,7 @@ fn main() -> Result<()> {
                 println!("Load order: {}", report.plugins.join(", "));
                 println!("Up to date: {}", if report.up_to_date { "yes" } else { "no" });
             }
-            ModlistAction::Build { dir, check } => {
+            ModlistAction::Build { dir, check, hash } => {
                 let sources = manifest::load_sources(&dir)?;
                 let out = dir.join("manifest.json");
                 let previous = std::fs::read_to_string(&out).ok().and_then(|raw| manifest::parse(&raw).ok());
@@ -1000,9 +1036,14 @@ fn main() -> Result<()> {
                     );
                     Ok(ResolvedFile { version: info.version, size: info.size, category: info.category })
                 };
-                let (built, warnings) = manifest::build(&sources, previous.as_ref(), &mut resolve)?;
+                let (mut built, warnings) = manifest::build(&sources, previous.as_ref(), &mut resolve)?;
                 for warning in &warnings {
                     eprintln!("warning: {warning}");
+                }
+                if hash {
+                    for line in modlist::pin_archives(&layout, &mut built)? {
+                        eprintln!("  {line}");
+                    }
                 }
                 std::fs::write(&out, manifest::to_json(&built)?)?;
                 println!("Wrote {} ({} mods, {})", out.display(), built.mods.len(), human_bytes(built.total_size()));
@@ -1159,4 +1200,65 @@ fn main() -> Result<()> {
         Command::Mcp => sovngarde_core::mcp::serve(cli.workspace)?,
     }
     Ok(())
+}
+
+fn read_choices(path: &Path) -> Result<Vec<sovngarde_core::manifest::FomodChoice>> {
+    let text = std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+    Ok(sovngarde_core::fomod::read_choices(&text)?)
+}
+
+fn print_fomod(preview: &lab::FomodPreview, with_choices: bool) {
+    use sovngarde_core::fomod::OptionType;
+    let run = &preview.installer;
+    println!("{}  ({})", if run.module.is_empty() { "FOMOD installer" } else { &run.module }, preview.archive);
+    for step in &run.steps {
+        match (&step.shown_when, step.shown) {
+            (Some(when), true) => println!("\nStep \"{}\"  (shown: {when})", step.name),
+            (Some(when), false) => println!("\nStep \"{}\"  (hidden with these choices; shown when {when})", step.name),
+            (None, _) => println!("\nStep \"{}\"", step.name),
+        }
+        for group in &step.groups {
+            let need = match (group.needs_choice, group.answered) {
+                (true, false) if step.shown => "  ← needs a choice",
+                (false, false) => "  (no choice needed)",
+                _ => "",
+            };
+            println!("  Group \"{}\": {}{need}", group.name, group.kind.rule());
+            for option in &group.options {
+                let kind = match option.kind {
+                    OptionType::Recommended => " (recommended)",
+                    OptionType::Required => " (required)",
+                    OptionType::NotUsable => " (not usable)",
+                    OptionType::CouldBeUsable => " (could be usable)",
+                    OptionType::Optional => "",
+                };
+                let mark = if option.selected { "[x]" } else { "[ ]" };
+                println!("    {mark} {}{kind}", option.name);
+                if let Some(line) = option.description.lines().find(|l| !l.trim().is_empty()) {
+                    let line: String = line.chars().take(110).collect();
+                    println!("        {line}");
+                }
+            }
+        }
+    }
+    if !run.problems.is_empty() {
+        println!();
+        for problem in &run.problems {
+            println!("! {problem}");
+        }
+    }
+    if run.problems.is_empty() {
+        println!("\nInstalls {} file(s):", preview.installed.len());
+        for file in preview.installed.iter().take(40) {
+            println!("  {file}");
+        }
+        if preview.installed.len() > 40 {
+            println!("  … and {} more (--json for all)", preview.installed.len() - 40);
+        }
+    } else if !with_choices {
+        println!(
+            "\nWrite a choice for each group that needs one in a TOML file ([[choices]] with step, group and select),\n\
+             then run this again with --choices. The same tables go in the mod's file as [[install.choices]]."
+        );
+    }
 }

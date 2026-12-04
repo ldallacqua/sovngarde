@@ -101,8 +101,9 @@ changes. It needs five guard rails:
   when it closes, so the Stock Game is vanilla between play sessions and nothing is ever written into it by
   hand. Copy mode, not link mode: it works for every file type. To verify on a real install: the build and the
   clear around a play session, and a crash or a killed MO2 (Root Builder clears on the next start).
-- **Archive formats:** mods ship as `.zip`, `.7z` and `.rar`. `archive.rs` extracts `.7z` and `.zip` and refuses
-  RAR with a clear error; RAR still needs a decision (a crate, checking its licence, or bundling `7z.exe`).
+- **Archive formats:** mods ship as `.zip`, `.7z` and `.rar`. `archive.rs` extracts `.7z` and `.zip` itself, and
+  RAR with Windows' own `tar.exe` (libarchive, in Windows since 10 1803; decided 2026-12-04). No RAR crate has a
+  license that fits this MIT project: `unrar`'s forbids making RAR tools, and bundling `7z.exe` adds a binary.
 - **Windows code signing:** the Tauri updater's signing key is free, but an unsigned installer triggers
   SmartScreen warnings. An Authenticode certificate is a separate, paid decision.
 - **Engine choice:** our own installer (full control, Nolvus-like UX, all in Rust) versus driving
@@ -131,7 +132,7 @@ why = "One line on why it is in the list."
 nexus = { mod = 12345, file = 67890 }
 
 [install]
-kind = "fomod"   # "plain" | "fomod" | "paths"
+kind = "fomod"   # "plain" | "fomod" (planned: "paths")
 
 [[install.choices]]
 step = "Main"
@@ -168,8 +169,8 @@ command from the TOML files. The command checks every mod against Nexus, fills i
 into one canonical form and signs the result (`manifest.json.minisig`). Our `files/` ship as a release asset
 (`files.zip`), and the manifest lists each file's hash.
 
-**Built so far:** `modlist build` (and `--check`, which fails when `manifest.json` is stale) and the schema
-version check. The manifest is compiled into the app for now (`manifest::bundled()`), so it is as trusted as the
+**Built so far:** `modlist build` (and `--check`, which fails when `manifest.json` is stale), `--hash` (below)
+and the schema version check. The manifest is compiled into the app for now (`manifest::bundled()`), so it is as trusted as the
 binary; signing and fetching it from GitHub come together. `blake3` is optional: when it is missing, the
 installer checks the size and records the hash it computed in the lockfile.
 
@@ -190,9 +191,9 @@ Fields of the published JSON:
 
 - `schema`, `version`, `channel`, `game` (`skyrimse`, `1.5.97`, `edition: anniversary`), `minAppVersion`
 - `mods[]`, in priority order: `id`, `name`, `why`, `source` (`nexus { modId, fileId }`), `install`
-  (`plain { data?, gameRoot? }`), `version`, `size`, `blake3?`
+  (`plain { data?, gameRoot? }` or `fomod { choices }`), `version`, `size`, `blake3?`
 - `plugins[]`: load order of the list's own plugins, all enabled
-- Planned: `source` `url` / `bundled`, `install` `fomod { choices }` / `paths`, `optional` mods, mods that
+- Planned: `source` `url` / `bundled`, `install` `paths`, `optional` mods, mods that
   apply only for a player choice (for example `when = { nsfw = true }` for CBBE, `false` for NeverNude), `ini` (tweak
   ids plus raw overrides), `files[]` (our own config files, with target path and hash)
 
@@ -207,8 +208,33 @@ An archive already arranged for Root Builder (a `Root/` folder beside the data f
 `Root/` holds `Data` (or another of Root Builder's exclusions) fails to install, because Root Builder would
 ignore it silently.
 
-FOMOD choices are recorded by the step, group and option names of `ModuleConfig.xml`. If an author renames
-them in a new file version, the build command fails and the list has to be re-pinned.
+A `fomod` install runs the archive's FOMOD installer (`fomod/ModuleConfig.xml`, schema 5.0) with recorded
+choices, instead of its dialog (`crates/core/src/fomod.rs`, built 2026-12-04):
+
+- Each `[[install.choices]]` names a `step`, a `group` and the options to `select`, exactly as the installer shows
+  them. `select = []` picks nothing, in a group that allows it.
+- Every shown group that offers a real choice needs one. Nothing comes from the installer's defaults, not even a
+  "Recommended" option, so a group added in a new file stops the install instead of choosing for us. A group with
+  no real choice needs none: "select all", only required options, or one usable option where one is needed.
+  Required options are always selected.
+- Selected options set flags. As in MO2, a step sees the flags of the steps before it: they decide whether it
+  shows and its options' types. A choice for a step that doesn't show is an error. The conditional files see every
+  flag.
+- Files go in by priority, lowest first, so a higher priority wins; within a priority, in the installer's order
+  (required files, the steps' options, then the conditional files).
+- Conditions on plugins (`fileDependency`) are checked against the list's load order: the base game, every
+  Creation Club plugin, and the list's own plugins, all active. Other files are looked up in the Stock Game's Data
+  and the mods below this one. So every player gets the same files. The game version is the list's (1.5.97) and
+  SKSE's is 2.0.20.
+- Paths with `..` or a drive letter are refused, and the installer's own `fomod` folder never goes into the mod.
+- Steps, groups and options are sorted by name unless the installer says `order="Explicit"`, as the schema says.
+
+FOMOD names are part of the pin. A new file version is a new pin: `modlist build --hash` runs each FOMOD mod's
+installer with its choices and fails when they no longer fit, and the installer stops with every problem listed.
+
+`modlist build --hash` also pins archive checksums: for each mod whose archive is on this PC (the installer's
+cache, or MO2's downloads through `curate get`) with the size the list has, it records the BLAKE3. An archive that
+doesn't match a BLAKE3 the list already has fails the build.
 
 Install state is recorded locally in `<workspace>/.sovngarde/modlist.lock.json`, so an update is a diff between
 the lockfile and the new manifest: added, removed and changed mods. The `modlist` step already works this way:
@@ -257,8 +283,8 @@ process. SKSE itself comes from the `skse` step, which the app runs first in the
 | Alternate Start - Live Another Life 4.1.4 | A new game starts as one of many lives instead of the Helgen cart ride. |
 
 The six archives install on a real workspace (the installer finds the Data root by itself; a mod file can set
-`install.data` when that fails). A FOMOD archive stops the step with a clear error until the FOMOD installer
-exists. The list's history is in `modlist/CHANGELOG.md`.
+`install.data` when that fails). A FOMOD archive needs `kind = "fomod"` and its choices; as a plain install it
+stops with a message that says so. The list's history is in `modlist/CHANGELOG.md`.
 
 ## Suggested order for 2026-11-30
 
@@ -273,17 +299,18 @@ exists. The list's history is in `modlist/CHANGELOG.md`.
 4. **Modlist skeleton:** ~~BEES plus small mods that exercise the flow~~ — done 2026-11-29 (see "Starter list",
    in this repo's `modlist/` for now). Still to do: at least one FOMOD mod.
 5. **Downloader:** ~~Nexus Premium download links, download cache, size check~~ — done 2026-11-29. Still to do:
-   resumable downloads, `modlist build --hash` to pin BLAKE3 hashes.
+   resumable downloads. (`modlist build --hash` pins BLAKE3 hashes since 2026-12-04.)
 6. **Installer:** ~~extract `.7z` / `.zip`, find the Data root, MO2 mod folder with `meta.ini`, `modlist.txt` /
-   `plugins.txt` / `loadorder.txt`~~ — done 2026-11-29. Still to do: FOMOD (`ModuleConfig.xml`) with the
-   recorded choices, RAR, a real end-to-end test on a game.
+   `plugins.txt` / `loadorder.txt`~~ — done 2026-11-29. ~~FOMOD with the recorded choices, RAR~~ — done
+   2026-12-04 (Engine Fixes, powerofthree's Tweaks and Particle Patch install byte for byte as the lab's hand
+   installs). Still to do: a real end-to-end test on a game.
 7. **Updates:** ~~lockfile versus manifest → diff~~ — done in the `modlist` step. Still to do: fetch the manifest
    from GitHub and show an **Update** button in the journey.
 8. **Packaging:** Tauri bundle (NSIS) + `tauri-plugin-updater` against GitHub Releases (`latest.json`) and a
    release workflow.
 9. **Curation:** ~~the process: research, lab install, conflict review, testing, manifest~~ — documented
    2026-11-29 in [curation/README.md](curation/README.md). Still to do: the curator commands listed under "Tools"
-   there (Nexus lookups, single-file download, lab install with FOMOD choices, conflict and plugin reports,
+   there (~~Nexus lookups, single-file download, lab install with FOMOD choices~~ — done; conflict and plugin reports,
    lab-versus-install diff, `modlist lint`).
 
 This supersedes the "Snapshots & one-button restore" and "Signed releases" items in [ROADMAP.md](ROADMAP.md):

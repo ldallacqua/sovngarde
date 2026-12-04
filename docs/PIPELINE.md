@@ -152,13 +152,15 @@ Needs SKSE and a connected Nexus Mods **Premium** account: Nexus only gives apps
 
 1. Mods that left the list are removed (folder + `modlist.txt` line).
 2. Each mod, in list order: download into `Downloads/Nexus/<id>-<fileId>.archive` (reused when the size
-   matches), check size and optional BLAKE3, extract (`.7z` / `.zip`), find the Data root, copy it to
-   `MO2/mods/<name>` with a `meta.ini`, and save the lockfile (`.sovngarde/modlist.lock.json`).
+   matches), check size and optional BLAKE3, extract (`.7z` / `.zip`, and `.rar` with Windows' `tar.exe`), build
+   `MO2/mods/<name>` (a plain install copies the Data root; a FOMOD install runs the archive's installer with the
+   list's recorded choices) with a `meta.ini`, and save the lockfile (`.sovngarde/modlist.lock.json`).
 3. Mods are enabled in list order, so the last one has the highest priority.
 4. `plugins.txt` / `loadorder.txt`: base masters, Creation Club (`Skyrim.ccc`), then the list's pinned
    plugin order; plugins the user added are kept after them. LOOT is never run (see "Load order" in MODLIST.md).
 
-Skipped when the lockfile matches the list. FOMOD and RAR archives fail with a clear message for now.
+Skipped when the lockfile matches the list. FOMOD choices that don't fit the installer stop the step, with every
+problem listed ("Manifest format" in [MODLIST.md](MODLIST.md)).
 
 ## finalize
 

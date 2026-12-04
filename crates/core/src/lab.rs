@@ -3,7 +3,8 @@
 //!
 //! | Function | What it does |
 //! |---|---|
-//! | [`install`] | Installs a file `curate get` downloaded as an MO2 mod, enabled in `Curation`. |
+//! | [`install`] | Installs a file `curate get` downloaded as an MO2 mod, enabled in `Curation`, running its FOMOD installer with recorded choices. |
+//! | [`fomod`] | Shows a downloaded file's FOMOD installer, and what a set of choices would install. |
 //! | [`sort`] | Sorts `Curation`'s plugins with LOOT, through the separate `sovngarde-loot` program. |
 //! | [`candidate`] | The release candidate: `Curation` and its trial mods, for the app's second Play button. |
 //! | [`select_profile`] | Picks the profile MO2 opens when started by hand. |
@@ -17,13 +18,15 @@ use std::process::{Command, Stdio};
 
 use serde::{Deserialize, Serialize};
 
-use crate::constants::{LAB_PROFILE, LOOT_EXE, LOOT_MASTERLIST_URL, LOOT_PRELUDE_URL, USER_AGENT};
+use crate::constants::{
+    LAB_PROFILE, LOOT_EXE, LOOT_MASTERLIST_URL, LOOT_PRELUDE_URL, SKSE_VERSION, TARGET_GAME_VERSION, USER_AGENT,
+};
 use crate::curate::{self, Flag, GetPlan, Transport, info_flag, warn_flag};
 use crate::error::IoContext;
 use crate::events::StepContext;
-use crate::manifest::{self, Install};
+use crate::manifest::{self, FomodChoice, Install};
 use crate::workspace::Layout;
-use crate::{Error, Result, launch, mo2, modlist, plugin, rootbuilder};
+use crate::{Error, Result, archive, fomod, launch, mo2, modlist, plugin, rootbuilder};
 
 /// Marks the mod folders [`install`] made, so a re-install may replace them.
 const LAB_NOTE: &str = "Curation trial";
@@ -114,6 +117,9 @@ pub struct LabInstall {
     pub root_files: bool,
     /// `Curation` didn't exist and was copied from `Default`.
     pub profile_created: bool,
+    /// The FOMOD choices it was installed with: the mod's `[[install.choices]]`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<FomodChoice>,
     pub flags: Vec<Flag>,
 }
 
@@ -129,8 +135,8 @@ pub struct PluginCheck {
 
 /// Install file `file_id` of mod `mod_id`, already in MO2's downloads (`curate get`), as the MO2
 /// mod `folder` (default: the Nexus mod name). Enables it on top of `Curation` (created from
-/// `Default` when missing), adds its plugins, checks their headers and selects `Curation`.
-/// FOMOD installers aren't supported yet.
+/// `Default` when missing), adds its plugins, checks their headers and selects `Curation`. With
+/// `choices`, it runs the archive's FOMOD installer with them, as the list's installer will.
 pub fn install(
     ctx: &StepContext,
     t: &dyn Transport,
@@ -138,6 +144,7 @@ pub fn install(
     mod_id: u64,
     file_id: u64,
     folder: Option<&str>,
+    choices: Option<&[FomodChoice]>,
 ) -> Result<LabInstall> {
     ensure_mo2_closed(layout)?;
     let plan = curate::plan_get(t, layout, mod_id, file_id)?;
@@ -171,7 +178,11 @@ pub fn install(
 
     ctx.progress(None, format!("Extracting {}", plan.file.file_name));
     let staging = format!("lab-{mod_id}-{file_id}");
-    let files = modlist::unpack(layout, &plan.destination, &Install::default(), &target, &folder, &staging)?;
+    let install = match choices {
+        Some(choices) => Install::Fomod { choices: choices.to_vec() },
+        None => Install::default(),
+    };
+    let files = modlist::unpack(layout, &plan.destination, &install, &facts(layout), &target, &folder, &staging)?;
     write_meta(&target, &plan)?;
     mark_download_installed(&plan.destination);
     mo2::enable_mod_in(&lab, &folder)?;
@@ -252,8 +263,63 @@ pub fn install(
         inis,
         root_files,
         profile_created,
+        choices: choices.map(<[FomodChoice]>::to_vec).unwrap_or_default(),
         flags,
     })
+}
+
+/// A downloaded file's FOMOD installer, gone through with a set of choices.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FomodPreview {
+    pub mod_id: u64,
+    pub file_id: u64,
+    /// The archive's name in MO2's downloads.
+    pub archive: String,
+    pub installer: fomod::Run,
+    /// The files the choices install, as paths in the mod folder. Empty while there are problems.
+    pub installed: Vec<String>,
+}
+
+/// Read the FOMOD installer of a file `curate get` downloaded, and go through it with `choices`
+/// (none: it lists every step, group and option, and which groups need a choice). Installs nothing and
+/// needs no network: the archive is found through MO2's `.meta` file.
+pub fn fomod(layout: &Layout, mod_id: u64, file_id: u64, choices: &[FomodChoice]) -> Result<FomodPreview> {
+    let archive = curate::local_archive(layout, mod_id, file_id).ok_or_else(|| {
+        Error::Precondition(format!(
+            "File {file_id} of mod {mod_id} isn't in MO2's downloads. Download it first with \
+             `curate get {mod_id} {file_id}`, after the owner's yes."
+        ))
+    })?;
+    let staging = layout.downloads().join("_extract").join(format!("fomod-{mod_id}-{file_id}"));
+    let _ = std::fs::remove_dir_all(&staging);
+    archive::extract(&archive, &staging)?;
+    let preview =
+        modlist::fomod_run(&staging, choices, &facts(layout)).map_err(Error::Archive).and_then(|(root, run)| {
+            let installed = if run.problems.is_empty() { fomod::file_list(&root, &run)? } else { Vec::new() };
+            let name = archive.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            Ok(FomodPreview { mod_id, file_id, archive: name, installer: run, installed })
+        });
+    let _ = std::fs::remove_dir_all(&staging);
+    preview
+}
+
+/// What FOMOD conditions see in the lab: the game, SKSE, `Curation`'s enabled plugins, and its Data
+/// folder (the Stock Game's and the enabled mods).
+fn facts(layout: &Layout) -> fomod::Facts {
+    let lab = profile(layout);
+    let mut active_plugins = modlist::primary_plugins(layout);
+    active_plugins.extend(
+        read_lines(&lab.join("plugins.txt")).iter().filter_map(|l| l.trim().strip_prefix('*')).map(String::from),
+    );
+    let mut data_dirs = vec![layout.stock_game().join("Data")];
+    data_dirs.extend(data_paths(layout, &lab));
+    fomod::Facts {
+        game_version: TARGET_GAME_VERSION.to_string(),
+        script_extender: Some(SKSE_VERSION.into()),
+        active_plugins,
+        data_dirs,
+    }
 }
 
 pub(crate) fn is_lab_mod(dir: &Path) -> bool {

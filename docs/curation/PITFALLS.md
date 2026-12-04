@@ -16,7 +16,11 @@ the [curation process](README.md).
 - **The manifest is compiled into the app.** After `modlist build`, rebuild or restart the app before testing the
   install.
 - **FOMOD option names are part of the pin.** If an author renames a step, group or option in a new file, the
-  build fails and the mod must be re-pinned.
+  choices no longer fit: `modlist build --hash` and the installer both stop, with every problem listed. Re-read the
+  installer with `curate fomod` and record the choices again.
+- **FOMOD conditions see the list, not the lab.** A `fileDependency` on a plugin counts the list's load order (the
+  base game, every Creation Club plugin, the list's plugins). In the lab it counts `Curation`'s. A patch option that
+  shows in the lab only because a trial mod is enabled won't show for players until that mod is in the list.
 - **ARCHIVED files can disappear.** The build warns. Re-pin before the author removes the file.
 - **Root files go in `Root/`, and never `Root/Data`.** Root Builder skips `Data` inside `Root/` without a word.
 - **The Stock Game is not the Steam game.** It lives at `<workspace>\Stock Game`, and it's 1.5.97, with the 1.5.97

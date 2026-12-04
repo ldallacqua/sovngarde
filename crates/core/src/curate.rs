@@ -362,7 +362,7 @@ fn file_flags(file: &ModFile) -> Vec<Flag> {
         flags.extend(version_flags(&file.description, "The file description"));
     }
     if file.archive_type.as_deref() == Some("rar") {
-        flags.push(warn_flag("RAR archive: Sovngarde installs .7z and .zip only."));
+        flags.push(info_flag("RAR archive: Sovngarde extracts it with Windows' own tar.exe."));
     }
     if file.size == 0 {
         flags.push(info_flag("Nexus lists no size for this file: only the MD5 check can prove a download."));
@@ -765,7 +765,9 @@ pub fn contents_flags(entries: &[Entry], total: u64, before_ae: bool) -> Vec<Fla
     };
 
     if lower.iter().any(|p| p == "fomod/moduleconfig.xml" || p.ends_with("/fomod/moduleconfig.xml")) {
-        flags.push(warn_flag("FOMOD installer: Sovngarde can't run it yet (CRITERIA.md, point 5)."));
+        flags.push(info_flag(
+            "FOMOD installer: list its options with `curate fomod`, then install and pin it with recorded choices.",
+        ));
     }
     let skse_dlls = matching(&|p: &str| p.ends_with(".dll") && p.contains("skse/plugins/"));
     if !skse_dlls.is_empty() {
@@ -986,7 +988,7 @@ pub fn get(
     if dest.extension().is_some_and(|e| e.eq_ignore_ascii_case("rar"))
         && plan.file.archive_type.as_deref() != Some("rar")
     {
-        flags.push(warn_flag("RAR archive: Sovngarde installs .7z and .zip only."));
+        flags.push(info_flag("RAR archive: Sovngarde extracts it with Windows' own tar.exe."));
     }
     write_download_meta(&plan)?;
     ctx.success(format!("{} is in MO2's downloads ({})", name(&plan.destination), download::human_bytes(bytes)));
@@ -995,6 +997,23 @@ pub fn get(
 
 /// The archive types Sovngarde tells apart, by extension.
 const ARCHIVE_TYPES: [&str; 3] = ["7z", "zip", "rar"];
+
+/// A file already in MO2's downloads, found through the `.meta` file next to it (written by [`get`] or
+/// MO2), so no network is needed.
+pub fn local_archive(layout: &Layout, mod_id: u64, file_id: u64) -> Option<PathBuf> {
+    let downloads = layout.mo2().join("downloads");
+    std::fs::read_dir(&downloads).ok()?.flatten().find_map(|entry| {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let archive = downloads.join(name.strip_suffix(".meta")?);
+        let meta = std::fs::read_to_string(entry.path()).ok()?;
+        let value = |key: &str| {
+            meta.lines()
+                .find_map(|l| l.trim().strip_prefix(key).and_then(|v| v.strip_prefix('=')).map(str::trim))
+                .and_then(|v| v.parse::<u64>().ok())
+        };
+        (archive.is_file() && value("modID") == Some(mod_id) && value("fileID") == Some(file_id)).then_some(archive)
+    })
+}
 
 /// A safe Windows file name for the archive: Nexus's name without folders or reserved
 /// characters. Files uploaded since mid-2026 have only a storage id there, so they get

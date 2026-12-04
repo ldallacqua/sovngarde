@@ -1,4 +1,7 @@
-//! Archive extraction (`.7z` and `.zip`), detected by content rather than file name.
+//! Archive extraction (`.7z`, `.zip` and `.rar`), detected by content rather than file name.
+//!
+//! RAR goes through Windows' own `tar.exe` (libarchive, in Windows since 10 1803), which reads RAR and
+//! RAR5. No RAR library has a license that fits this MIT project.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -53,10 +56,32 @@ pub fn extract(archive: &Path, dest: &Path) -> Result<()> {
             // `extract` skips entries whose names would escape `dest`.
             zip.extract(dest).map_err(|e| fail(&e))
         }
-        Some(ArchiveKind::Rar) => {
-            Err(Error::Archive(format!("{name} is a RAR archive, which Sovngarde cannot extract yet")))
-        }
-        None => Err(Error::Archive(format!("{name} is not a .7z or .zip archive"))),
+        Some(ArchiveKind::Rar) => extract_with_tar(archive, dest).map_err(|e| fail(&e)),
+        None => Err(Error::Archive(format!("{name} is not a .7z, .zip or .rar archive"))),
+    }
+}
+
+/// Extract with Windows' `tar.exe`. Like every bsdtar, it refuses entries with `..` or an absolute
+/// path unless told otherwise (`-P`), so nothing lands outside `dest`.
+fn extract_with_tar(archive: &Path, dest: &Path) -> std::result::Result<(), String> {
+    let windows = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
+    let tar = windows.join("System32").join("tar.exe");
+    if !tar.is_file() {
+        return Err("a RAR archive needs Windows' tar.exe (Windows 10 version 1803 or later)".into());
+    }
+    let mut command = std::process::Command::new(&tar);
+    command.arg("-xf").arg(archive).arg("-C").arg(dest);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    let output = command.output().map_err(|e| format!("tar.exe didn't start: {e}"))?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(format!("tar.exe couldn't extract it: {}", String::from_utf8_lossy(&output.stderr).trim()))
     }
 }
 
@@ -121,9 +146,71 @@ mod tests {
         extract(&archive, &out).unwrap();
         assert_eq!(std::fs::read(out.join("Wrapper/SKSE/Plugins/test.dll")).unwrap(), b"dll");
 
-        let rar = dir.path().join("x.bin");
-        std::fs::write(&rar, b"Rar!\x1A\x07\x01\x00").unwrap();
-        assert!(extract(&rar, &out).unwrap_err().to_string().contains("RAR"));
+        let other = dir.path().join("x.bin");
+        std::fs::write(&other, b"not an archive").unwrap();
+        assert!(extract(&other, &out).unwrap_err().to_string().contains(".rar archive"));
+    }
+
+    /// CRC-32 (IEEE), as RAR's headers use it.
+    fn crc32(bytes: &[u8]) -> u32 {
+        let mut crc = !0u32;
+        for &b in bytes {
+            crc ^= u32::from(b);
+            for _ in 0..8 {
+                crc = if crc & 1 == 1 { (crc >> 1) ^ 0xEDB8_8320 } else { crc >> 1 };
+            }
+        }
+        !crc
+    }
+
+    /// A RAR 4 archive with stored (uncompressed) files, made by hand: there is no free RAR writer.
+    fn stored_rar(files: &[(&str, &[u8])]) -> Vec<u8> {
+        let block = |kind: u8, flags: u16, rest: &[u8]| -> Vec<u8> {
+            let mut head = vec![kind];
+            head.extend(flags.to_le_bytes());
+            head.extend(u16::try_from(7 + rest.len()).unwrap().to_le_bytes());
+            head.extend(rest);
+            let mut out = (crc32(&head) as u16).to_le_bytes().to_vec();
+            out.extend(head);
+            out
+        };
+        let mut rar = b"Rar!\x1A\x07\x00".to_vec();
+        rar.extend(block(0x73, 0, &[0; 6]));
+        for (name, data) in files {
+            let size = u32::try_from(data.len()).unwrap().to_le_bytes();
+            let mut rest = Vec::new();
+            rest.extend(size); // packed size
+            rest.extend(size); // unpacked size
+            rest.push(2); // Windows
+            rest.extend(crc32(data).to_le_bytes());
+            rest.extend(0x5B21_0000u32.to_le_bytes()); // a DOS date and time
+            rest.push(20); // version needed: 2.0
+            rest.push(0x30); // stored
+            rest.extend(u16::try_from(name.len()).unwrap().to_le_bytes());
+            rest.extend(0x20u32.to_le_bytes()); // archive attribute
+            rest.extend(name.as_bytes());
+            rar.extend(block(0x74, 0x8000, &rest));
+            rar.extend(*data);
+        }
+        rar.extend(block(0x7B, 0x4000, &[]));
+        rar
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn extracts_rar_with_windows_tar() {
+        let dir = tempfile::tempdir().unwrap();
+        let archive = dir.path().join("mod.archive");
+        std::fs::write(&archive, stored_rar(&[("Wrapper\\Mod.esp", b"plugin"), ("readme.txt", b"hi")])).unwrap();
+        assert_eq!(detect(&archive).unwrap(), Some(ArchiveKind::Rar));
+        let out = dir.path().join("out");
+        extract(&archive, &out).unwrap();
+        assert_eq!(std::fs::read(out.join("Wrapper/Mod.esp")).unwrap(), b"plugin");
+        assert_eq!(std::fs::read(out.join("readme.txt")).unwrap(), b"hi");
+
+        let broken = dir.path().join("broken.rar");
+        std::fs::write(&broken, b"Rar!\x1A\x07\x00garbage").unwrap();
+        assert!(extract(&broken, &out).unwrap_err().to_string().contains("tar.exe"));
     }
 
     #[test]
