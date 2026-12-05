@@ -105,26 +105,45 @@ it was there.
 the lab, checks the result, and the order is pinned in the manifest (see "Load order" in
 [../MODLIST.md](../MODLIST.md)).
 
-1. **Sort with `curate sort`,** with MO2 closed. It runs LOOT's library on the files MO2's virtual Data folder
-   would show (the game's Data, then `Curation`'s enabled mods in priority order, then Overwrite), with a fresh
-   masterlist, and writes `Curation`'s load order. It lists LOOT's notes, the installed plugins left off, and how
-   many of Bethesda's own plugins LOOT finds dirty (a decision for the whole list, not for one mod).
+1. **Sort with `curate sort`,** with MO2 closed, from the repository (`--list` names another list folder). It runs
+   LOOT's library on the files MO2's virtual Data folder would show (the game's Data, then `Curation`'s enabled mods
+   in priority order, then Overwrite), with a fresh masterlist and the list's own rules, and writes `Curation`'s load
+   order. The Anniversary plugins the game doesn't load by itself go first, by name, as the `modlist` step writes them
+   for players. It lists LOOT's notes, the list's rules that apply, the installed plugins left off, and how many of
+   Bethesda's own plugins LOOT finds dirty (a decision for the whole list, not for one mod).
 2. **Read what moved.** If LOOT moved plugins you didn't touch, find out why (often a masterlist update) before
    accepting it.
 3. **Record every exception as LOOT metadata,** never as a drag:
-   - a `Load After` rule for one pair, with the reason written in the rule's detail;
+   - a `Load After` rule for one pair, with the reason in the rule's `detail`;
    - a group, for a set of plugins that must sit before or after many others.
 
-   Keep the rules in `modlist/loot/userlist.yaml`, so every curator sorts the same way. Create the file with the
-   first rule, and teach `curate sort` to load it then (it reads only LOOT's masterlist today).
+   Keep the rules in `modlist/loot/userlist.yaml` (LOOT's userlist format), so every curator sorts the same way.
+   Create the file with the first rule. `curate sort` reads it and prints each rule with its reason:
+
+   ```yaml
+   plugins:
+     - name: 'Patch.esp'
+       after:
+         - name: 'Mod.esp'
+           detail: 'Patch.esp carries Mod.esp''s cell edits; checked with curate records on 2026-12-05.'
+   ```
+
+   A rule that names a plugin no longer installed gets a warning: drop it when its mod leaves the list.
 4. **Check before writing a rule an author asks for.** Look at the actual record overlaps (`curate records`)
    first. An installer's order instructions can fight the list.
 5. **Recheck overlaps after the sort** (`curate conflicts`, `curate records`). LOOT may satisfy a rule by moving a
    different plugin than the one you meant.
-6. **Sort twice.** The second sort must change nothing.
+6. **The second sort must change nothing.** `curate sort` sorts twice by itself and says when the second sort moves
+   a plugin: two rules then pull it both ways.
 7. **Read the end of the list by eye:** patches after their targets, generated outputs last.
-8. **Copy the result** into `plugins = [...]` in `modlist.toml`: the list's plugins only, in the sorted order. The
-   base game masters and Creation Club plugins are written by the `modlist` step itself.
+8. **Write the result** into `plugins = [...]` in `modlist.toml` with `curate order --write`: the list's plugins
+   only, in the lab's order, comments kept. Without `--write` it only compares. A plugin whose mod has no
+   `mods/<id>.toml` yet is left out and named. The base game masters and Creation Club plugins are written by the
+   `modlist` step itself.
+
+**Unsure LOOT messages.** LOOT checks some files in the game folder (`../skse64_loader.exe`, `../d3dx9_42.dll`).
+In the lab, Root Builder copies mods' `Root/` files there only while the game runs, so LOOT doesn't see them.
+`curate sort` marks a message that depends on such a file "Unsure" and names the mod that has it.
 
 ## 4. Cleaning
 

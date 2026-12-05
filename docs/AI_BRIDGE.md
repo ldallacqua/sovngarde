@@ -50,10 +50,13 @@ command and JSON for the installed executable.
 | `curate_get` | Without `confirmSize`: the file, its size and where it would go. With `confirmSize` (the size in bytes the owner said yes to): downloads it into MO2's downloads folder and checks its size and MD5 against Nexus. When Nexus lists no exact size (`sizeExact: false`), only a matching MD5 keeps the archive. `bytes` is its exact size. Needs Nexus Premium. |
 | `curate_fomod` | A downloaded file's FOMOD installer: its steps, groups and options (with their type for this game), which groups need a choice, and problems. With `choices` (`[{ step, group, select }]`), also the files they install. Installs nothing; no network. |
 | `curate_install` | Installs a downloaded file as an MO2 mod on top of the `Curation` profile, with its plugins; reports plugin headers, missing masters, BSAs and INIs. With `choices`, runs its FOMOD installer with them, as the list's installer will. The owner tests it with "Play release candidate". MO2 must be closed. |
-| `curate_sort` | Sorts `Curation`'s plugins with LOOT and writes its load order; returns the order and LOOT's notes. MO2 must be closed. Needs the curator-only `sovngarde-loot` program next to the server. |
+| `curate_place` | Moves a mod in `Curation`'s priority order: `after` or `before` another mod, or at the end of a `section`. Returns its section and neighbors. MO2 must be closed. |
+| `curate_sort` | Sorts `Curation`'s plugins with LOOT and the list's rules (`modlist/loot/userlist.yaml`; `list` names another list folder) and writes its load order; returns the order, LOOT's notes (`rootFiles` marks a note LOOT may get wrong because of Root Builder), the list's rules, and whether a second sort changes nothing (`stable`). MO2 must be closed. Needs the curator-only `sovngarde-loot` program next to the server. |
 | `curate_conflicts` | The files and records the trial mods (or `mods`, or `all`) share with other mods in `Curation`, as winner/loser pairs with counts, kinds and examples (`paths`: every path), what their plugins change, and flags. Reads files only; seconds. |
 | `curate_sseedit` | SSEEdit for the lab. Without arguments: the pinned release, its size and folder, and whether it's installed. `confirmSize` downloads and installs it (already approved by the owner). `open: true` starts its window on `Curation` for a look by hand. |
 | `curate_records` | Runs SSEEdit on `Curation` without a click and returns each record where a plugin's change loses to a later plugin: every version's verdict and the fields lost, a summary per losing plugin, and flags. Same `mods` and `all`. About 15 seconds; a window opens and closes on the owner's screen. |
+| `curate_order` | Compares `Curation`'s load order with `plugins = [...]` in `modlist.toml` (`list`): new, gone and moved plugins, and plugins left out because their mod isn't in the list yet. `write: true` writes the lab's order there. |
+| `curate_diff` | Compares `Curation` with the one-click install (`Default`): mods, plugins, trial mods left, and files against a record. `record: true` takes the record; do that before the Mod list stage. |
 
 The research tools (`curate_search` to `curate_preview`) read Nexus's public API without a key. All of them serve
 the curation process in [curation/README.md](curation/README.md) ("Tools"), which also lists the planned ones.
@@ -73,6 +76,8 @@ the curation process in [curation/README.md](curation/README.md) ("Tools"), whic
   leads, not verdicts. `curate_get` downloads only after the owner's yes on the exact file and size.
   `curate_install` and `curate_sort` prepare `Curation` for the owner's in-game test; MO2 must be closed, and the
   owner launches the game. `curate_conflicts` and `curate_records` review what the trial mods share and lose.
+  `curate_order` writes the lab's load order into `modlist.toml`, and `curate_diff` checks the one-click install
+  against the lab.
 
 ## Context file
 

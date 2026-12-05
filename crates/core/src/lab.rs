@@ -5,7 +5,8 @@
 //! |---|---|
 //! | [`install`] | Installs a file `curate get` downloaded as an MO2 mod, enabled in `Curation`, running its FOMOD installer with recorded choices. |
 //! | [`fomod`] | Shows a downloaded file's FOMOD installer, and what a set of choices would install. |
-//! | [`sort`] | Sorts `Curation`'s plugins with LOOT, through the separate `sovngarde-loot` program. |
+//! | [`place`] | Moves a mod in `Curation`'s priority order, where the list will put it. |
+//! | [`sort`] | Sorts `Curation`'s plugins with LOOT and the list's rules, through the separate `sovngarde-loot` program. |
 //! | [`candidate`] | The release candidate: `Curation` and its trial mods, for the app's second Play button. |
 //! | [`select_profile`] | Picks the profile MO2 opens when started by hand. |
 //!
@@ -401,7 +402,48 @@ fn data_paths(layout: &Layout, lab: &Path) -> Vec<PathBuf> {
     paths
 }
 
+// --- Place -------------------------------------------------------------------------------
+
+/// Where a mod sits in `Curation` after [`place`].
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Placed {
+    pub name: String,
+    /// Its section (MO2 separator). `None`: under every separator.
+    pub section: Option<String>,
+    /// The next mod with a lower priority: this one wins its file conflicts.
+    pub after: Option<String>,
+    /// The next mod with a higher priority: it wins this one's file conflicts.
+    pub before: Option<String>,
+}
+
+/// Move the mod `name` in `Curation`'s priority order, as the list will place it. MO2 must be
+/// closed.
+pub fn place(layout: &Layout, name: &str, to: &mo2::Place) -> Result<Placed> {
+    ensure_mo2_closed(layout)?;
+    let lab = profile(layout);
+    if !lab.join("modlist.txt").is_file() {
+        return Err(Error::Precondition(format!(
+            "There's no {LAB_PROFILE} profile yet. Install a trial mod with `curate install` first."
+        )));
+    }
+    mo2::move_mod_in(&lab, name, to)?;
+    let mods = mo2::read_modlist_in(&lab);
+    let sections = mo2::section_of_each(&mods);
+    let i = mods.iter().position(|m| m.name.eq_ignore_ascii_case(name)).unwrap_or_default();
+    let is_mod = |m: &&mo2::ModEntry| m.managed && !m.separator;
+    Ok(Placed {
+        name: mods[i].name.clone(),
+        section: sections[i].clone(),
+        after: mods[i + 1..].iter().find(is_mod).map(|m| m.name.clone()),
+        before: mods[..i].iter().rev().find(is_mod).map(|m| m.name.clone()),
+    })
+}
+
 // --- Sort --------------------------------------------------------------------------------
+
+/// The list's own LOOT rules, in the list's source folder (next to `modlist.toml`).
+pub const USERLIST: &str = "loot/userlist.yaml";
 
 /// LOOT's masterlist groups for Bethesda's own plugins.
 const OFFICIAL_GROUPS: [&str; 2] = ["Main Plugins", "Creation Club"];
@@ -415,6 +457,11 @@ pub struct LootNote {
     #[serde(default)]
     pub kind: String,
     pub text: String,
+    /// Game-folder files (`../`) the message checks that a mod's `Root/` folder has, as `<file> (<mod>)`.
+    /// Root Builder copies them there only while the game runs, so LOOT doesn't see them and the message
+    /// may be wrong.
+    #[serde(default, rename = "rootFiles", skip_serializing_if = "Vec::is_empty")]
+    pub root_files: Vec<String>,
 }
 
 /// LOOT's notes on one active plugin, and its masterlist group when not `default`.
@@ -426,6 +473,21 @@ pub struct LootPlugin {
     pub notes: Vec<LootNote>,
 }
 
+/// One of the list's LOOT rules (`modlist/loot/userlist.yaml`) on an installed plugin.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UserRule {
+    pub plugin: String,
+    /// `after`, `requirement`, `incompatibility` or `group`.
+    pub kind: String,
+    /// The other plugin, or the group.
+    pub target: String,
+    /// Why the rule exists (its `detail`).
+    pub reason: String,
+    /// The other plugin is installed (always true for a group).
+    pub installed: bool,
+}
+
 /// What `sovngarde-loot` prints.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -434,6 +496,16 @@ struct LootReport {
     active: Vec<String>,
     general: Vec<LootNote>,
     plugins: Vec<LootPlugin>,
+    #[serde(default = "yes")]
+    stable: bool,
+    #[serde(default)]
+    moved_again: Vec<String>,
+    #[serde(default)]
+    user_rules: Vec<UserRule>,
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -453,11 +525,21 @@ pub struct LabSort {
     pub official_dirty: Vec<String>,
     /// Where LOOT's masterlist came from.
     pub masterlist: String,
+    /// The list's LOOT rules file, when there is one.
+    pub userlist: Option<String>,
+    /// Its rules on the installed plugins.
+    pub user_rules: Vec<UserRule>,
+    /// A second sort, from the new order, changes nothing.
+    pub stable: bool,
+    /// The plugins a second sort moves.
+    pub moved_again: Vec<String>,
 }
 
 /// Sort `Curation`'s plugins with LOOT and write its load order. Downloads LOOT's
-/// masterlist first (an older copy is used, with a warning, when that fails).
-pub fn sort(ctx: &StepContext, layout: &Layout) -> Result<LabSort> {
+/// masterlist first (an older copy is used, with a warning, when that fails). `list` is the
+/// list's source folder (`modlist/`): its [`USERLIST`] holds the list's own rules. LOOT sorts
+/// twice, and the second sort must change nothing.
+pub fn sort(ctx: &StepContext, layout: &Layout, list: &Path) -> Result<LabSort> {
     ensure_mo2_closed(layout)?;
     let lab = profile(layout);
     if !lab.join("modlist.txt").is_file() {
@@ -467,33 +549,82 @@ pub fn sort(ctx: &StepContext, layout: &Layout) -> Result<LabSort> {
     }
     let exe = loot_exe()?;
     let (masterlist, prelude, source) = loot_metadata(ctx, layout)?;
+    let userlist = list.join("loot").join("userlist.yaml");
+    let userlist = if userlist.is_file() {
+        Some(userlist)
+    } else {
+        if !list.join("modlist.toml").is_file() {
+            ctx.warn(format!(
+                "No list at {} (no modlist.toml): sorted without the list's LOOT rules. Run from the repository, or \n                 pass the list's folder.",
+                list.display()
+            ));
+        }
+        None
+    };
     let request = serde_json::json!({
         "gamePath": layout.stock_game(),
         "localPath": lab,
         "dataPaths": data_paths(layout, &lab),
         "masterlist": masterlist,
         "prelude": prelude,
+        "userlist": userlist,
     });
     ctx.progress(None, "Sorting with LOOT");
     let report = run_loot(&exe, &request)?;
 
     let primary = modlist::primary_plugins(layout);
+    let extras = modlist::creation_club_extras(layout);
     // The list keeps all Anniversary content, so its plugins stay on whatever the profile said.
     let mut active = report.active.clone();
-    active.extend(modlist::creation_club_extras(layout).into_iter().filter(|p| !contains(&report.active, p)));
+    active.extend(extras.iter().filter(|p| !contains(&report.active, p)).cloned());
+    let sorted = players_order(&report.order, &primary, &extras);
     let before: Vec<String> = mo2::read_plugins_in(&lab).into_iter().filter(|p| p.enabled).map(|p| p.name).collect();
-    write_load_order(&lab, &primary, &report.order, &active)?;
+    write_load_order(&lab, &primary, &sorted, &active)?;
     let order: Vec<String> =
-        report.order.iter().filter(|p| contains(&active, p) && !contains(&primary, p)).cloned().collect();
+        sorted.iter().filter(|p| contains(&active, p) && !contains(&primary, p)).cloned().collect();
     let changed = before != order;
-    let inactive = report.order.iter().filter(|p| !contains(&active, p)).cloned().collect();
+    let inactive = sorted.iter().filter(|p| !contains(&active, p)).cloned().collect();
     let (official_dirty, plugins) = split_official_dirty(report.plugins);
+    if !report.stable {
+        ctx.warn(format!(
+            "A second sort moves {}: LOOT's rules don't settle on one order. Find the rule that pulls them both ways.",
+            report.moved_again.join(", ")
+        ));
+    }
+    for rule in report.user_rules.iter().filter(|r| !r.installed) {
+        ctx.warn(format!(
+            "The list's LOOT rule on {} names {}, which isn't installed. Drop it if that mod left the list.",
+            rule.plugin, rule.target
+        ));
+    }
     ctx.success(format!(
         "Sorted {} plugins with LOOT{}",
         report.order.len(),
         if changed { "" } else { " (no change)" }
     ));
-    Ok(LabSort { order, changed, inactive, general: report.general, plugins, official_dirty, masterlist: source })
+    Ok(LabSort {
+        order,
+        changed,
+        inactive,
+        general: report.general,
+        plugins,
+        official_dirty,
+        masterlist: source,
+        userlist: userlist.map(|p| p.display().to_string()),
+        user_rules: report.user_rules,
+        stable: report.stable,
+        moved_again: report.moved_again,
+    })
+}
+
+/// LOOT's order as players get it: the plugins the game loads by itself, then the other Anniversary
+/// plugins by name, then the rest in LOOT's order. The `modlist` step writes the Anniversary plugins
+/// that way (`modlist::write_load_order`), so the lab tests the same order.
+fn players_order(loot: &[String], primary: &[String], extras: &[String]) -> Vec<String> {
+    let mut order: Vec<String> = loot.iter().filter(|p| contains(primary, p)).cloned().collect();
+    order.extend(extras.iter().filter(|p| contains(loot, p)).cloned());
+    order.extend(loot.iter().filter(|p| !contains(primary, p) && !contains(extras, p)).cloned());
+    order
 }
 
 /// Bethesda's own plugins that LOOT finds dirty, and the plugins' other notes.

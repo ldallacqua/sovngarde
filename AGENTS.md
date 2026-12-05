@@ -50,6 +50,8 @@ cargo run -p sovngarde-cli -- curate info 272   # research a mod on Nexus (no ke
 cargo build -p sovngarde-loot                   # once, for `curate sort` (curator-only, GPL)
 cargo run -p sovngarde-cli -- curate conflicts  # what the lab's trial mods share with other mods
 cargo run -p sovngarde-cli -- curate records    # what their records lose, through SSEEdit (`curate sseedit` installs it)
+cargo run -p sovngarde-cli -- curate order      # the lab's load order against modlist.toml (`--write` copies it)
+cargo run -p sovngarde-cli -- curate diff       # the lab against the one-click install (`--record` first)
 ```
 
 On deep Windows paths set `CARGO_TARGET_DIR` to a short folder if linking fails.
@@ -111,11 +113,11 @@ the manifest entry, a check that the one-click install matches the lab, and a ch
 - Download lab files with `curate get <mod> <file>`: show the owner what it prints first, and add `--yes` (MCP:
   `confirmSize`) only after their yes on that file and size.
 - **The curator does the lab work; the owner tests.** Install the mod and its requirements with `curate install`,
-  sort with `curate sort`, review conflicts with `curate conflicts` (files) and `curate records` (records, through
+  place each with `curate place`, sort with `curate sort` (it reads the list's LOOT rules), review conflicts with `curate conflicts` (files) and `curate records` (records, through
   SSEEdit without a click), and leave `Curation` ready to play, with what to try. Read a FOMOD's
   options with `curate fomod`, choose each one on purpose, and install with `--choices`; ask the owner only when a
   choice matters. The owner launches the game, tests, and gives the go-ahead; only then change
-  the manifest. The owner tests with the app's "Play release candidate" button; the gold Play stays on the list.
+  the manifest (`curate order --write` for the plugins, `curate diff` to check the one-click install). The owner tests with the app's "Play release candidate" button; the gold Play stays on the list.
 - **The old list is a reference.** When the owner names mods "we chose before", read
   [skyrim-modlist-decisions](https://github.com/ldallacqua/skyrim-modlist-decisions) for the mods and their
   dependencies, then research each one as it is today and install current versions that work on 1.5.97

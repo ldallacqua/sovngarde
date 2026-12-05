@@ -410,6 +410,52 @@ pub fn enable_at_top(profile: &Path, mod_name: &str) -> Result<()> {
     std::fs::write(&path, lines.join("\r\n") + "\r\n").at(&path)
 }
 
+/// Where [`move_mod_in`] puts a mod. "After" means a higher priority, as in the list's `mods`: the mod
+/// loads after the other one and wins its file conflicts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Place {
+    /// Just above this mod's priority.
+    After(String),
+    /// Just below this mod's priority.
+    Before(String),
+    /// The highest priority in this section (separator label): the end of its `mods` in the list.
+    EndOf(String),
+}
+
+/// Move `mod_name`'s line in `profile`'s modlist.txt, keeping it enabled or disabled.
+pub fn move_mod_in(profile: &Path, mod_name: &str, place: &Place) -> Result<()> {
+    let path = profile.join("modlist.txt");
+    let raw = std::fs::read_to_string(&path).at(&path)?;
+    let mut lines: Vec<String> = raw.lines().map(str::to_string).collect();
+    let name_of = |line: &str| {
+        let t = line.trim();
+        (t.len() > 1 && (t.starts_with('+') || t.starts_with('-'))).then(|| t[1..].to_string())
+    };
+    let find = |lines: &[String], name: &str| {
+        lines.iter().position(|l| name_of(l).is_some_and(|n| n.eq_ignore_ascii_case(name)))
+    };
+    let from = find(&lines, mod_name)
+        .ok_or_else(|| Error::Precondition(format!("{mod_name} isn't in {}.", path.display())))?;
+    let line = lines.remove(from);
+    let missing = |what: &str| Error::Precondition(format!("{what} isn't in {}.", path.display()));
+    // modlist.txt lists the highest priority first.
+    let at = match place {
+        Place::After(other) => find(&lines, other).ok_or_else(|| missing(other))?,
+        Place::Before(other) => find(&lines, other).ok_or_else(|| missing(other))? + 1,
+        Place::EndOf(section) => {
+            let sep = find(&lines, &separator_folder(section))
+                .ok_or_else(|| missing(&format!("The section {section} ({})", separator_folder(section))))?;
+            // The section's mods sit above its separator, up to the separator above them.
+            match lines[..sep].iter().rposition(|l| name_of(l).is_some_and(|n| is_separator(&n))) {
+                Some(above) => above + 1,
+                None => lines.iter().take_while(|l| l.trim_start().starts_with('#')).count(),
+            }
+        }
+    };
+    lines.insert(at, line);
+    std::fs::write(&path, lines.join("\r\n") + "\r\n").at(&path)
+}
+
 /// Remove a mod's line from the profile's modlist.txt (the folder is left alone).
 pub fn remove_mod(layout: &Layout, mod_name: &str) -> Result<()> {
     remove_mod_in(&layout.profile(), mod_name)
@@ -530,5 +576,37 @@ mod tests {
         assert!(!layout.mo2_mods().join("Top_separator").exists());
         assert!(layout.mo2_mods().join("Mine_separator").exists() && layout.mo2_mods().join("Base_separator").exists());
         assert!(!read_modlist(&layout).iter().any(|m| m.name == "Top_separator"));
+    }
+
+    #[test]
+    fn moving_a_mod_keeps_its_state_and_the_rest() {
+        let dir = tempfile::tempdir().unwrap();
+        let profile = dir.path();
+        let write = |text: &str| std::fs::write(profile.join("modlist.txt"), text).unwrap();
+        let order = || -> Vec<String> {
+            read_modlist_in(profile)
+                .into_iter()
+                .map(|m| format!("{}{}", if m.enabled { '+' } else { '-' }, m.name))
+                .collect()
+        };
+        // Highest priority first: Trial on top, C under "Top", A and B under "Base".
+        let start = "# h\r\n+Trial\r\n+C\r\n-Top_separator\r\n-B\r\n+A\r\n-Base_separator\r\n*DLC: Dawnguard\r\n";
+        write(start);
+        move_mod_in(profile, "trial", &Place::EndOf("Base".into())).unwrap();
+        assert_eq!(order(), ["+C", "-Top_separator", "+Trial", "-B", "+A", "-Base_separator", "+DLC: Dawnguard"]);
+        assert!(std::fs::read_to_string(profile.join("modlist.txt")).unwrap().starts_with("# h\r\n"));
+
+        write(start);
+        move_mod_in(profile, "Trial", &Place::Before("A".into())).unwrap();
+        assert_eq!(order()[..6], ["+C", "-Top_separator", "-B", "+A", "+Trial", "-Base_separator"]);
+        move_mod_in(profile, "B", &Place::After("C".into())).unwrap();
+        assert_eq!(order()[..3], ["-B", "+C", "-Top_separator"], "B stays disabled");
+        // The topmost section starts under the header.
+        move_mod_in(profile, "Trial", &Place::EndOf("Top".into())).unwrap();
+        assert_eq!(order()[0], "+Trial");
+
+        assert!(move_mod_in(profile, "Nope", &Place::After("C".into())).unwrap_err().to_string().contains("Nope"));
+        assert!(move_mod_in(profile, "C", &Place::EndOf("Gone".into())).unwrap_err().to_string().contains("Gone"));
+        assert!(order().contains(&"+C".to_string()), "a failed move changes nothing");
     }
 }

@@ -22,7 +22,8 @@ use crate::settings;
 use crate::workspace::Layout;
 use crate::{Error, Result};
 use crate::{
-    conflicts, context, curate, gametest, graphics, lab, launch, manifest, mo2, snapshot, sseedit, status, tweaks,
+    conflicts, context, curate, gametest, graphics, lab, launch, manifest, mo2, promote, snapshot, sseedit, status,
+    tweaks,
 };
 
 const SUPPORTED_PROTOCOLS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -43,8 +44,9 @@ To research a mod for the curated list, follow docs/curation in the Sovngarde re
 lab, only after the owner's yes on its exact size). The research tools read Nexus without an API key and \
 download nothing. Their flags are leads, not verdicts. curate_install and curate_sort set up the Curation profile for \
 the owner's in-game test; ask them to close MO2 first. curate_conflicts and curate_records (SSEEdit, no click) review \
-conflicts; curate_sseedit installs SSEEdit after the owner's yes on its size. The owner launches the game, with the app's \"Play release candidate\" \
-button.";
+conflicts; curate_sseedit installs SSEEdit after the owner's yes on its size. curate_order puts the lab's load \
+order into modlist.toml and curate_diff checks the one-click install against the lab. The owner launches the game, \
+with the app's \"Play release candidate\" button.";
 
 pub fn serve(workspace: Option<PathBuf>) -> Result<()> {
     let stdin = std::io::stdin();
@@ -328,10 +330,12 @@ fn tool_definitions() -> Vec<Value> {
         ),
         tool(
             "curate_sort",
-            "Sort the Curation profile's plugins with LOOT and write its load order. Returns the new order and \
-             LOOT's messages (missing masters, dirty plugins, incompatibilities). Downloads LOOT's masterlist. \
-             MO2 must be closed. Needs the curator-only sovngarde-loot program next to this one.",
-            json!({}),
+            "Sort the Curation profile's plugins with LOOT and write its load order, with the list's own rules \
+             (modlist/loot/userlist.yaml). Returns the new order, LOOT's messages (missing masters, dirty plugins, \
+             incompatibilities), the list's rules that apply, and whether a second sort changes nothing (stable). \
+             Downloads LOOT's masterlist. MO2 must be closed. Needs the curator-only sovngarde-loot program next to \
+             this one.",
+            json!({ "list": list_schema() }),
             &[],
         ),
         tool(
@@ -375,7 +379,54 @@ fn tool_definitions() -> Vec<Value> {
             }),
             &[],
         ),
+        tool(
+            "curate_place",
+            "Move a mod in the Curation profile's priority order, where the list will put it: after (a higher \
+             priority, it wins the other mod's file conflicts) or before another mod, or at the end of a section \
+             (its highest priority). curate_install puts a trial on top; place it before the owner's test. MO2 must \
+             be closed.",
+            json!({
+                "mod": { "type": "string", "description": "The mod's MO2 folder name" },
+                "after": { "type": "string", "description": "Just after this mod (a higher priority)" },
+                "before": { "type": "string", "description": "Just before this mod (a lower priority)" },
+                "section": { "type": "string", "description": "At the end of this section (MO2 separator)" }
+            }),
+            &["mod"],
+        ),
+        tool(
+            "curate_order",
+            "Compare the Curation profile's load order with plugins = [...] in modlist.toml: plugins new, gone and \
+             moved, and active plugins left out because their mod isn't in the list yet (add its mods/<id>.toml \
+             first). With write: true, puts the lab's order into modlist.toml (comments stay). Use it after \
+             curate_sort and the owner's test, when promoting to the manifest.",
+            json!({
+                "list": list_schema(),
+                "write": { "type": "boolean", "description": "Write the lab's order into modlist.toml" }
+            }),
+            &[],
+        ),
+        tool(
+            "curate_diff",
+            "Compare the Curation profile with the one-click install (Default): enabled mods in MO2 order, active \
+             plugins in load order, trial mods left, and each mod's files against a record. With record: true, \
+             records the files of the mods Curation enables instead: do that before the Mod list stage, which \
+             replaces mod folders of the same name, then call it again without record.",
+            json!({ "record": { "type": "boolean", "description": "Record the lab's files for a later comparison" } }),
+            &[],
+        ),
     ]
+}
+
+fn list_schema() -> Value {
+    json!({
+        "type": "string",
+        "description": "The list's folder, with modlist.toml. Default: modlist, in the folder the server started in (the repository)."
+    })
+}
+
+/// The `list` argument: the list's source folder.
+fn list_dir_arg(args: &Value) -> PathBuf {
+    PathBuf::from(args.get("list").and_then(Value::as_str).unwrap_or("modlist"))
 }
 
 fn focus_schema() -> Value {
@@ -637,7 +688,9 @@ fn run_tool(workspace: &Option<PathBuf>, name: &str, args: &Value) -> Result<Val
             id_arg(args, "file", curate::parse_file_ref)?,
             &choices_arg(args)?.unwrap_or_default(),
         )?)?,
-        "curate_sort" => serde_json::to_value(lab::sort(&StepContext::detached(StepId::Modlist), &layout)?)?,
+        "curate_sort" => {
+            serde_json::to_value(lab::sort(&StepContext::detached(StepId::Modlist), &layout, &list_dir_arg(args))?)?
+        }
         "curate_conflicts" => serde_json::to_value(conflicts::lab(
             &layout,
             &focus_arg(args),
@@ -670,6 +723,30 @@ fn run_tool(workspace: &Option<PathBuf>, name: &str, args: &Value) -> Result<Val
         }
         "curate_records" => {
             serde_json::to_value(sseedit::records(&StepContext::detached(StepId::Modlist), &layout, &focus_arg(args))?)?
+        }
+        "curate_place" => {
+            let to = if let Some(m) = args.get("after").and_then(Value::as_str) {
+                mo2::Place::After(m.into())
+            } else if let Some(m) = args.get("before").and_then(Value::as_str) {
+                mo2::Place::Before(m.into())
+            } else if let Some(s) = args.get("section").and_then(Value::as_str) {
+                mo2::Place::EndOf(s.into())
+            } else {
+                return Err(Error::Precondition("Say where: after, before or section.".into()));
+            };
+            serde_json::to_value(lab::place(&layout, str_arg(args, "mod")?, &to)?)?
+        }
+        "curate_order" => serde_json::to_value(promote::order(
+            &layout,
+            &list_dir_arg(args),
+            args.get("write").and_then(Value::as_bool).unwrap_or(false),
+        )?)?,
+        "curate_diff" => {
+            if args.get("record").and_then(Value::as_bool).unwrap_or(false) {
+                serde_json::to_value(promote::record(&layout)?)?
+            } else {
+                serde_json::to_value(promote::diff(&layout)?)?
+            }
         }
         other => return Err(Error::Other(format!("unknown tool '{other}'"))),
     })

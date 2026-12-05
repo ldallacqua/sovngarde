@@ -102,7 +102,16 @@ index (which may be missing or lowercase for some files). After the download, ch
 ## 5. Place it
 
 A mod's MO2 priority is its position in `modlist.toml`'s `mods = [...]`. The first mod is lowest; a later mod wins
-file conflicts. Place the trial mod in the lab where it will sit in that list.
+file conflicts. Place the trial mod in the lab where it will sit in that list, with MO2 closed:
+
+```powershell
+sovngarde curate place "Lux" --section Lighting        # the end of the section: its highest priority
+sovngarde curate place "Lux Patch" --after "Lux"       # wins Lux's file conflicts
+sovngarde curate place "Old Fix" --before "USSEP"      # loses to it
+```
+
+It prints the section and the mods next to it. MCP: `curate_place`. `curate install` puts every trial on top, so
+place each one before the owner's test; `curate diff` later shows a mod the lab and the list place differently.
 
 - **Fixed ends.** Foundations go first: SKSE plugins everything depends on (Address Library, BEES), engine fixes,
   the base bug-fix patch. Patches for several mods, and generated outputs, go last.
@@ -126,7 +135,7 @@ file conflicts. Place the trial mod in the lab where it will sit in that list.
   - the form version: 44 is current. 43 is a reason to look closer, not an error;
   - a 1.71 header needs BEES, which the list has.
 - Count plugins against the budget ([CONFLICTS.md](CONFLICTS.md), "Plugin budget").
-- Sort in the review stage, with `curate sort`.
+- Sort in the review stage, with `curate sort` (it reads the list's LOOT rules too).
 
 ## 7. Settings
 

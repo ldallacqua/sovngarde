@@ -73,7 +73,8 @@ Before every release, and at least once a month:
 - **Decision records.** Has any "revisit when" come true?
 - **The lab.** No leftover folders of rejected mods, Overwrite empty, old lab saves deleted, `Default` selected in
   MO2.
-- **The manifest and the lab agree** ([MANIFEST.md](MANIFEST.md), "Verify the one-click install").
+- **The manifest and the lab agree:** `curate order` says `modlist.toml` has the lab's order, and `curate diff`
+  says the lab and the installed list match ([MANIFEST.md](MANIFEST.md), "Verify the one-click install").
 - **Back up what can't be downloaded again.** Keep the archives of ARCHIVED files the list pins (they're in the
   workspace's `Downloads/Nexus/`) somewhere safe, for the curators' own use. Files we author are in git.
 

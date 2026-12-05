@@ -239,7 +239,7 @@ fn sorted_order_keeps_the_base_game_out_of_plugins_txt() {
 
 #[test]
 fn bethesdas_dirty_plugins_are_set_apart() {
-    let note = |kind: &str| LootNote { level: "warn".into(), kind: kind.into(), text: kind.into() };
+    let note = |kind: &str| LootNote { level: "warn".into(), kind: kind.into(), text: kind.into(), root_files: vec![] };
     let plugin = |name: &str, group: &str, notes: Vec<LootNote>| LootPlugin {
         name: name.into(),
         group: Some(group.into()),
@@ -271,4 +271,65 @@ fn data_paths_follow_mo2_priority() {
     let paths = data_paths(&layout, &lab);
     let names: Vec<_> = paths.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
     assert_eq!(names, ["overwrite", "High", "Low"]);
+}
+
+#[test]
+fn the_lab_loads_the_anniversary_plugins_as_players_do() {
+    let names = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let primary = names(&["Skyrim.esm", "Update.esm"]);
+    let extras = names(&["ccbgssse001-fish.esm", "cckrtsse001_altar.esl", "ccvsvsse004-beafarmer.esl"]);
+    // LOOT puts the masters first; the modlist step writes them by name, before the list's plugins.
+    let loot = names(&[
+        "Skyrim.esm",
+        "Update.esm",
+        "ccvsvsse004-beafarmer.esl",
+        "USSEP.esp",
+        "ccbgssse001-fish.esm",
+        "cckrtsse001_altar.esl",
+        "SkyUI_SE.esp",
+    ]);
+    assert_eq!(
+        players_order(&loot, &primary, &extras),
+        [
+            "Skyrim.esm",
+            "Update.esm",
+            "ccbgssse001-fish.esm",
+            "cckrtsse001_altar.esl",
+            "ccvsvsse004-beafarmer.esl",
+            "USSEP.esp",
+            "SkyUI_SE.esp"
+        ]
+    );
+}
+
+#[test]
+fn reads_the_list_rules_and_the_second_sort_from_sovngarde_loot() {
+    let report: LootReport = serde_json::from_value(json!({
+        "order": ["A.esp"], "active": ["A.esp"], "general": [], "plugins": [],
+        "stable": false, "movedAgain": ["A.esp"],
+        "userRules": [{ "plugin": "A.esp", "kind": "after", "target": "B.esp", "reason": "why", "installed": false }]
+    }))
+    .unwrap();
+    assert!(!report.stable && report.moved_again == ["A.esp"]);
+    assert_eq!((report.user_rules[0].target.as_str(), report.user_rules[0].installed), ("B.esp", false));
+    // An older sovngarde-loot says nothing about them.
+    let old: LootReport =
+        serde_json::from_value(json!({ "order": [], "active": [], "general": [], "plugins": [] })).unwrap();
+    assert!(old.stable && old.user_rules.is_empty());
+}
+
+#[test]
+fn loot_metadata_branch_follows_libloot() {
+    // LOOT's masterlist and prelude have a branch per libloot minor version (v0.29 for libloot 0.29.x).
+    let cargo = include_str!("../../../loot/Cargo.toml");
+    let version = cargo
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("libloot = \""))
+        .and_then(|v| v.split('"').next())
+        .expect("crates/loot/Cargo.toml names libloot");
+    let minor: Vec<&str> = version.split('.').take(2).collect();
+    let branch = format!("/v{}/", minor.join("."));
+    for url in [LOOT_MASTERLIST_URL, LOOT_PRELUDE_URL] {
+        assert!(url.contains(&branch), "{url} doesn't follow libloot {version}: use the {branch} branch");
+    }
 }

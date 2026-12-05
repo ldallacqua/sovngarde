@@ -18,7 +18,7 @@ use sovngarde_core::settings::{self, Settings};
 use sovngarde_core::workspace::Layout;
 use sovngarde_core::{
     conflicts, context, curate, gametest, graphics, hardware, lab, launch, listfeed, listoptions, mo2, modlist, nexus,
-    snapshot, sseedit, status, tweaks,
+    promote, snapshot, sseedit, status, tweaks,
 };
 
 #[derive(Parser)]
@@ -288,9 +288,13 @@ enum CurateAction {
         #[arg(long)]
         json: bool,
     },
-    /// Sort the Curation profile's plugins with LOOT (needs `cargo build -p sovngarde-loot`).
+    /// Sort the Curation profile's plugins with LOOT (needs `cargo build -p sovngarde-loot`), with the
+    /// list's own rules (`modlist/loot/userlist.yaml`). Sorts twice: the second sort must change nothing.
     /// MO2 must be closed.
     Sort {
+        /// The list's folder (with modlist.toml).
+        #[arg(long, default_value = "modlist")]
+        list: PathBuf,
         #[arg(long)]
         json: bool,
     },
@@ -331,6 +335,46 @@ enum CurateAction {
         /// Check the plugins of every mod.
         #[arg(long, conflicts_with = "mods")]
         all: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Move a mod in the Curation profile's priority order, where the list will put it. "After" is a higher
+    /// priority, as in the list's `mods`: the mod wins the other one's file conflicts. MO2 must be closed.
+    Place {
+        /// The mod's MO2 folder name.
+        #[arg(value_name = "MOD")]
+        name: String,
+        /// Just after this mod (a higher priority).
+        #[arg(long, value_name = "MOD", group = "to")]
+        after: Option<String>,
+        /// Just before this mod (a lower priority).
+        #[arg(long, value_name = "MOD", group = "to")]
+        before: Option<String>,
+        /// At the end of this section (MO2 separator): its highest priority.
+        #[arg(long, value_name = "SECTION", group = "to")]
+        section: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Compare the Curation profile's load order with `plugins = [...]` in modlist.toml. Only plugins
+    /// from mods the list has count. `--write` puts the lab's order there.
+    Order {
+        /// The list's folder (with modlist.toml).
+        #[arg(long, default_value = "modlist")]
+        list: PathBuf,
+        /// Write the lab's order into modlist.toml.
+        #[arg(long)]
+        write: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Compare the Curation profile with the one-click install (Default): enabled mods, active
+    /// plugins, trial mods left, and the files of each mod against a record. `--record` takes the
+    /// record: run it before the Mod list stage, which replaces mod folders of the same name.
+    Diff {
+        /// Record the files of the mods Curation enables, for the comparison after the install.
+        #[arg(long)]
+        record: bool,
         #[arg(long)]
         json: bool,
     },
@@ -794,6 +838,86 @@ fn print_conflicts(got: &conflicts::LabConflicts) {
     }
 }
 
+fn print_loot_note(n: &lab::LootNote) {
+    println!("  {:<5}  {}", n.level, n.text);
+    if !n.root_files.is_empty() {
+        println!(
+            "         Unsure: LOOT looks in the game folder, where Root Builder puts {} only while the game runs.",
+            n.root_files.join(", ")
+        );
+    }
+}
+
+fn print_order(got: &promote::ListOrder, list: &Path) {
+    let path = list.join("modlist.toml");
+    println!("The {LAB_PROFILE} profile's order for the list's plugins ({}):", got.lab.len());
+    for (i, p) in got.lab.iter().enumerate() {
+        let mark = if got.added.contains(p) {
+            "  [new]"
+        } else if got.moved.contains(p) {
+            "  [moved]"
+        } else {
+            ""
+        };
+        println!("  {:>3}  {p}{mark}", i + 1);
+    }
+    if !got.removed.is_empty() {
+        println!("In {} but not active in the lab: {}", path.display(), got.removed.join(", "));
+    }
+    for l in &got.left_out {
+        let from = l.provider.as_deref().map(|m| format!("the mod {m}")).unwrap_or_else(|| "the game's Data".into());
+        println!("Left out: {} (from {from}, which the list doesn't have; add its mods/<id>.toml first)", l.plugin);
+    }
+    if got.written {
+        println!("Wrote this order into {}.", path.display());
+    } else if got.same {
+        println!("{} has this order already.", path.display());
+    } else {
+        println!("{} has another order. `--write` puts this one there.", path.display());
+    }
+}
+
+fn print_diff(got: &promote::LabDiff) {
+    let line = |what: &str, names: &[String]| {
+        if !names.is_empty() {
+            println!("{what} ({}): {}", names.len(), names.join(", "));
+        }
+    };
+    println!(
+        "Mods: {} in the lab, {} in the installed list. Plugins: {} and {}.",
+        got.lab_mods, got.list_mods, got.lab_plugins, got.list_plugins
+    );
+    line("Mods only the lab enables", &got.mods_only_lab);
+    line("Mods only the installed list enables", &got.mods_only_list);
+    line("Mods in another place", &got.mods_moved);
+    line("Plugins only the lab has active", &got.plugins_only_lab);
+    line("Plugins only the installed list has active", &got.plugins_only_list);
+    line("Plugins in another place", &got.plugins_moved);
+    line("Trial mods the lab still enables (the list doesn't install them)", &got.trial);
+    match got.recorded {
+        None => println!("Files: not compared. `curate diff --record` before the Mod list stage records them."),
+        Some(when) => {
+            println!("Files: compared with the record from {}.", when.format("%Y-%m-%d %H:%M UTC"));
+            for f in &got.files {
+                println!("  {}: {} missing, {} extra, {} with another size", f.name, f.missing, f.extra, f.resized);
+                for p in &f.missing_paths {
+                    println!("    - {p}");
+                }
+                for p in &f.extra_paths {
+                    println!("    + {p}");
+                }
+                for p in &f.resized_paths {
+                    println!("    ~ {p}");
+                }
+            }
+        }
+    }
+    println!(
+        "{}",
+        if got.same { "The lab and the installed list match." } else { "The lab and the installed list differ." }
+    );
+}
+
 fn print_records(got: &sseedit::RecordReport) {
     println!(
         "SSEEdit compared {} records that {} take part in, with others, in {} s.",
@@ -1065,9 +1189,9 @@ fn run_curate(action: CurateAction, layout: &Layout) -> Result<()> {
             }
             print_fomod(&preview, !choices.is_empty());
         }
-        CurateAction::Sort { json } => {
+        CurateAction::Sort { list, json } => {
             let ctx = StepContext::new(StepId::Modlist, Arc::new(TerminalReporter), Arc::new(AtomicBool::new(false)));
-            let got = lab::sort(&ctx, layout)?;
+            let got = lab::sort(&ctx, layout, &list)?;
             if json {
                 return print_json(&got);
             }
@@ -1076,15 +1200,29 @@ fn run_curate(action: CurateAction, layout: &Layout) -> Result<()> {
                 println!("  {:>3}  {p}", i + 1);
             }
             println!("{}", if got.changed { "The order changed." } else { "The order didn't change." });
+            if got.stable {
+                println!("A second sort changes nothing.");
+            } else {
+                println!("A second sort moves {}: LOOT's rules don't settle.", got.moved_again.join(", "));
+            }
             println!("Masterlist: {}", got.masterlist);
+            match &got.userlist {
+                Some(path) => println!("The list's LOOT rules: {path} ({} on installed plugins)", got.user_rules.len()),
+                None => println!("The list's LOOT rules: none yet ({}/{})", list.display(), lab::USERLIST),
+            }
+            for r in &got.user_rules {
+                let missing = if r.installed { "" } else { "  [not installed]" };
+                let reason = if r.reason.is_empty() { String::new() } else { format!(": {}", r.reason) };
+                println!("  {} {} {}{missing}{reason}", r.plugin, r.kind, r.target);
+            }
             for n in &got.general {
-                println!("  {:<5}  {}", n.level, n.text);
+                print_loot_note(n);
             }
             for p in &got.plugins {
                 let group = p.group.as_deref().map(|g| format!("  (group: {g})")).unwrap_or_default();
                 println!("{}{group}", p.name);
                 for n in &p.notes {
-                    println!("  {:<5}  {}", n.level, n.text);
+                    print_loot_note(n);
                 }
             }
             if !got.inactive.is_empty() {
@@ -1144,6 +1282,52 @@ fn run_curate(action: CurateAction, layout: &Layout) -> Result<()> {
                 return print_json(&got);
             }
             print_records(&got);
+        }
+        CurateAction::Place { name, after, before, section, json } => {
+            let to = match (after, before, section) {
+                (Some(m), _, _) => mo2::Place::After(m),
+                (_, Some(m), _) => mo2::Place::Before(m),
+                (_, _, Some(s)) => mo2::Place::EndOf(s),
+                _ => bail!("Say where: --after <mod>, --before <mod> or --section <name>."),
+            };
+            let got = lab::place(layout, &name, &to)?;
+            if json {
+                return print_json(&got);
+            }
+            let section = got.section.as_deref().map(|s| format!(" in {s}")).unwrap_or_default();
+            println!("{} now sits{section} in {LAB_PROFILE}.", got.name);
+            if let Some(m) = &got.after {
+                println!("  It wins file conflicts over {m} (just below it).");
+            }
+            if let Some(m) = &got.before {
+                println!("  {m} (just above it) wins over it.");
+            }
+        }
+        CurateAction::Order { list, write, json } => {
+            let got = promote::order(layout, &list, write)?;
+            if json {
+                return print_json(&got);
+            }
+            print_order(&got, &list);
+        }
+        CurateAction::Diff { record, json } => {
+            if record {
+                let got = promote::record(layout)?;
+                if json {
+                    return print_json(&got);
+                }
+                println!(
+                    "Recorded {} files in {} mods of the {LAB_PROFILE} profile: {}",
+                    got.files, got.mods, got.path
+                );
+                println!("Run the Mod list stage now, then `curate diff` to compare.");
+                return Ok(());
+            }
+            let got = promote::diff(layout)?;
+            if json {
+                return print_json(&got);
+            }
+            print_diff(&got);
         }
         CurateAction::Select { profile } => {
             lab::select_profile(layout, &profile)?;

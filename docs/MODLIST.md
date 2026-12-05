@@ -305,8 +305,9 @@ ini = [
 
 **The list pins its load order; Sovngarde writes it exactly and never runs LOOT on the user's PC.**
 
-- The curators sort the list's plugins with LOOT when the list changes, test that order in game, and commit it
-  as `plugins = [...]` in `modlist.toml`. How they sort and record exceptions: "Load order" in
+- The curators sort the list's plugins with LOOT when the list changes (with the list's own rules in
+  `modlist/loot/userlist.yaml`), test that order in game, and commit it as `plugins = [...]` in `modlist.toml`
+  (`curate order --write`). How they sort and record exceptions: "Load order" in
   [curation/CONFLICTS.md](curation/CONFLICTS.md).
 - The `modlist` step writes the profile's `plugins.txt` and `loadorder.txt`: the base masters, then every
   Creation Club plugin in `Skyrim.ccc` that exists in the game, then the list's plugins in order. Plugins the

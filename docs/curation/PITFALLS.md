@@ -27,10 +27,15 @@ the [curation process](README.md).
   master files.
 - **1.5.97's `Skyrim.ccc` lists 58 Creation Club files,** not the 17 added later (Fishing, Goldbrand,
   `_ResourcePack.esl`, …), so the game doesn't load those by itself. The `modlist` step and `curate sort` enable
-  them in every profile, right after the ones the game loads (`modlist::creation_club_extras`). Never disable them:
-  the list keeps all Anniversary content.
-- **`curate install` and `curate sort` refuse while MO2 runs.** MO2 would overwrite their profile changes when it
-  exits.
+  them in every profile, by name, right after the ones the game loads (`modlist::creation_club_extras`). The lab
+  doesn't take LOOT's order for them, so it loads what players get. Never disable them: the list keeps all
+  Anniversary content.
+- **`curate install`, `curate place` and `curate sort` refuse while MO2 runs.** MO2 would overwrite their profile
+  changes when it exits.
+- **LOOT can't see Root Builder's files in the lab.** A LOOT message about SKSE or a preloader missing may be
+  wrong: `curate sort` marks it "Unsure" and names the mod whose `Root/` folder has the file.
+- **Record the lab's files before the Mod list stage** (`curate diff --record`). The installer replaces the mod
+  folders of the same name, and the lab's files are gone after that.
 - **SSEEdit's Data folder is made of hard links** to the mods' own files (`<workspace>\.sovngarde\sseedit\Data`).
   Saving a plugin in `curate sseedit --open` changes the mod's file. Look, don't save.
 - **`curate records` and `--open` refuse while SSEEdit runs:** it holds the view's files open. Close it first.

@@ -36,6 +36,7 @@
 //! | [`lab`]       | Curation lab: trial installs in the `Curation` profile, LOOT sorting |
 //! | [`conflicts`] | Curation lab: files and records two mods both change, without a program |
 //! | [`sseedit`]   | Curation lab: SSEEdit installed and run without a click, record by record |
+//! | [`promote`]   | Curation lab to list: the load order into modlist.toml, the lab against the install |
 //! | [`bsa`]       | The files inside a Skyrim SE archive (`.bsa`)                     |
 //! | [`builds`]    | The installed list and the release candidate, side by side        |
 //! | [`plugin`]    | Plugin headers: flags, form version, masters                      |
@@ -72,6 +73,7 @@ pub mod modlist;
 pub mod nexus;
 pub mod pipeline;
 pub mod plugin;
+pub mod promote;
 pub mod rootbuilder;
 pub mod settings;
 pub mod skse;

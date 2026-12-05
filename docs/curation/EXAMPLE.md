@@ -183,8 +183,9 @@ kind = "plain"
 ```
 
 Then add `unofficial-patch` (and the USCCCP mod) to the foundation block of `mods = [...]`, `alternate-start-lal`
-where it sat in the lab, and the plugins at their LOOT positions. Bump the list to 0.2.0, build, verify the
-one-click install, write the changelog ("0.2.0: new game required"), commit, tidy up.
+where it sat in the lab, and the plugins at their LOOT positions (`curate order --write`). Bump the list to 0.2.0,
+build, verify the one-click install (`curate diff --record`, the Mod list stage, `curate diff`), write the changelog
+("0.2.0: new game required"), commit, tidy up.
 
 ## What this example teaches
 

@@ -29,11 +29,12 @@
 
 - **`sovngarde-core`** — everything that touches disk, network or processes. No UI code. Public entry
   points: `pipeline::run`, `status::collect`, `tweaks::*`, `mo2::*`, `nexus::*`, `curate::*`, `lab::*`,
-  `conflicts::lab`, `sseedit::*`, `builds::overview`, `mcp::serve`.
+  `conflicts::lab`, `sseedit::*`, `promote::*`, `builds::overview`, `mcp::serve`.
 - **`sovngarde-cli`** — `sovngarde` binary. Human commands (`status`, `setup`, `verify`, `tweaks`, `ini`,
   `modlist`, `curate`, `mods`, `plugins`, `context`, `config`, `play`) and `sovngarde mcp`.
 - **`sovngarde-loot`** (`crates/loot`) — curator-only program for `curate sort`: LOOT's library (libloot) reads a
-  JSON request on stdin and prints the sorted order and LOOT's notes. GPL-3.0-or-later like libloot, so it is a
+  JSON request on stdin (with the list's userlist) and prints the sorted order, a second sort's verdict, the list's
+  rules and LOOT's notes. GPL-3.0-or-later like libloot, so it is a
   separate process that the MIT crates never link, and it is not bundled with the app.
 - **`sovngarde-setup`** (`crates/setup`) — the installer, kept apart from the app so it stays small: tao + wry for a
   frameless WebView window that renders `src/setup/`, the payload format, shortcuts, the Installed apps entry and

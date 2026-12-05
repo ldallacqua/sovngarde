@@ -59,7 +59,8 @@ select = ['SSE v1.5.97 ("Special Edition")']
   separator, so keep it short and folder-safe) and a one-line `blurb`. Add the blurb's Portuguese to
   `sectionBlurbsPt` in `src/lib/i18n.ts`.
 - A list without sections may use a flat `mods = [...]` instead, but not both.
-- **`plugins = [...]`:** add its plugins at their LOOT-sorted position from the lab.
+- **`plugins = [...]`:** once the mod's TOML and its place in a section exist, `sovngarde curate order --write`
+  writes the lab's sorted order there (MCP `curate_order`). Read what it reports as new, moved or left out.
 - **Requirements:** each one is in the list too, before it in the order when that matters.
 
 ## 3. Bump the version
@@ -96,25 +97,23 @@ cargo test --workspace
 
 This is the step that proves the manifest reproduces the lab.
 
-1. **Record the lab's state** before the installer touches it. The installer replaces a mod folder of the same
-   name, so take a file list of each new mod's folder first:
-
-   ```powershell
-   $mod = "C:\Games\Sovngarde\MO2\mods\Example Mod"
-   Get-ChildItem $mod -Recurse -File | ForEach-Object { "{0}`t{1}" -f $_.FullName.Substring($mod.Length + 1), $_.Length } | Sort-Object | Set-Content "$env:TEMP\lab-Example-Mod.txt"
-   ```
-
+1. **Record the lab's files** before the installer touches them: `sovngarde curate diff --record` (MCP
+   `curate_diff` with `record: true`). The installer replaces a mod folder of the same name, so this keeps the file
+   list and sizes of every mod `Curation` enables, in `<workspace>\.sovngarde\lab-files.json`.
 2. **Run the Mod list stage** in Sovngarde (the `modlist` step). It installs the new entries into `Default`.
-3. **Compare:**
-   - the same file list in each new mod folder (run the command again into a second file and use
-     `Compare-Object`). A difference usually means an installer choice or a `data` path doesn't match the lab;
-   - the same mods enabled, in the same order, in both profiles' `modlist.txt` (MO2 writes it highest priority
-     first);
-   - the same plugins, in the same order, in both profiles' `plugins.txt` and `loadorder.txt`.
+3. **Compare: `sovngarde curate diff`.** It reads both profiles (MO2 may stay open) and reports:
+   - mods only one profile enables, and mods in another place (MO2 priority, separators included);
+   - plugins only one profile has active, and plugins in another place;
+   - trial mods `Curation` still enables (the list doesn't install them);
+   - each recorded mod's missing, extra and resized files (`meta.ini` aside: the installer writes its own). A
+     difference usually means an installer choice or a `data` path doesn't match the lab.
+
+   Sovngarde's own mods (the settings mods and the in-world test's) don't count. Fix every difference, then compare
+   again until it says the lab and the installed list match.
 4. **Start the game once from Sovngarde's Play button** (on `Default`) and reach the main menu. The owner does
    this, unless they ask the curator to.
 
-The planned `curate diff` will do steps 1 and 3 in one command.
+`curate diff` also helps before a release: with nothing new, the lab must match the installed list.
 
 ## 6. Write the changelog
 
@@ -174,4 +173,3 @@ preset. A tweak in `crates/core/data/ini-tweaks.json` still suits a setting ever
 | SFW and NSFW variants | `when = { nsfw = … }` | No adult-only mods. Record both file ids. |
 | Optional mods | `optional` | None. |
 | Files outside Nexus | `source` kinds `url` and `bundled` | Not supported. |
-| LOOT rules | `modlist/loot/userlist.yaml` (a curator file; no code needed) | Create it with the first rule. |

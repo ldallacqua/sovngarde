@@ -45,14 +45,14 @@ When the owner says "install Alternate Start - Live Another Life", this is the w
    an extra requirement, a list decision), stop there and ask. Otherwise list the files to download, with sizes,
    and get a yes.
 4. **Install it in the lab,** with its requirements: `curate get`, then `curate install`. Explicit file ids,
-   explicit installer choices, placed where it belongs. ([INSTALL.md](INSTALL.md))
+   explicit installer choices, placed where it belongs with `curate place`. ([INSTALL.md](INSTALL.md))
 5. **Review conflicts and load order.** Sort with `curate sort`. Then `curate conflicts` for the files it shares and
-   `curate records` for the records it changes. Fix what drops something wanted, with a patch or LOOT metadata.
-   Never with a silent drag. ([CONFLICTS.md](CONFLICTS.md))
+   `curate records` for the records it changes. Fix what drops something wanted, with a patch or a LOOT rule in
+   `modlist/loot/userlist.yaml`. Never with a silent drag. ([CONFLICTS.md](CONFLICTS.md))
 6. **Hand it to the owner to test** on a new character, with what to try. Afterwards read the logs; Overwrite stays
    empty. ([TESTING.md](TESTING.md))
-7. **Promote it, after the owner's go-ahead.** Write the mod's TOML, place it, update the plugins, build, verify on
-   `Default`, write the changelog, commit. ([MANIFEST.md](MANIFEST.md))
+7. **Promote it, after the owner's go-ahead.** Write the mod's TOML, place it, write the plugins (`curate order
+   --write`), build, verify on `Default` (`curate diff`), write the changelog, commit. ([MANIFEST.md](MANIFEST.md))
 8. **Report to the owner.** What was installed, which conflicts were resolved and how, what was tested, and whether
    an existing save survives it.
 
@@ -122,7 +122,7 @@ patches. Treat them as one batch:
 | `modlist/decisions/` | Decision records: choices that shape the list. |
 | `modlist/research/` | Research notes: the evidence behind the choices. |
 | `modlist/rejected.md` | Mods that were turned down, and when to look again. |
-| `modlist/loot/userlist.yaml` | The curators' LOOT rules, each with a reason. Created with the first rule. |
+| `modlist/loot/userlist.yaml` | The curators' LOOT rules, each with its reason in `detail`. Created with the first rule; `curate sort` reads it. |
 
 These records move with the list when it gets its own repository (see "Assessment" in
 [../MODLIST.md](../MODLIST.md)).
@@ -190,16 +190,20 @@ only read the lab. From a checkout, run them with `cargo run -q -p sovngarde-cli
 | `curate get <mod> <file>` | Without `--yes`: the file, its size in bytes and where it would go. Nothing is downloaded. With `--yes`: downloads it into MO2's downloads folder, checks the size and the MD5 against Nexus, and prints the MD5 and BLAKE3. Needs the owner's yes and their Nexus Premium account. |
 | `curate fomod <mod> <file>` | A downloaded file's FOMOD installer: every step, group and option, with each option's type for this game, and the groups that need a choice. With `--choices <file.toml>`, the problems or the files those choices install. Installs nothing; no network. |
 | `curate install <mod> <file>` | Installs a downloaded file as an MO2 mod named after the Nexus mod (`--name` to change it), on top of `Curation`, with its plugins enabled. Prints each plugin's masters, ESL flag and form version, missing masters, BSAs and INIs. A FOMOD installer needs `--choices <file.toml>`: it runs with them, as the list's installer will. |
-| `curate sort` | Sorts `Curation`'s plugins with LOOT (masterlist downloaded fresh) and writes its `plugins.txt` and `loadorder.txt`. Prints the order and LOOT's notes, the installed plugins left off, and how many of Bethesda's own plugins LOOT finds dirty. |
+| `curate place <mod>` | Moves a mod in `Curation`'s priority order: `--after <mod>` (a higher priority: it wins that mod's file conflicts), `--before <mod>`, or `--section <name>` (the section's highest priority, the end of its `mods`). MO2 must be closed. |
+| `curate sort` | Sorts `Curation`'s plugins with LOOT (masterlist downloaded fresh) and the list's rules (`modlist/loot/userlist.yaml`; `--list` names another list folder), and writes its `plugins.txt` and `loadorder.txt`. Sorts twice and says when the second sort moves a plugin. Prints the order, LOOT's notes ("Unsure" when a note depends on a mod's `Root/` file), the list's rules, the installed plugins left off, and how many of Bethesda's own plugins LOOT finds dirty. |
 | `curate select <profile>` | Picks the profile MO2 opens when started by hand. The app's Play buttons pick their own. |
 | `curate conflicts` | The files and records the trial mods share with other mods in `Curation`, pair by pair: who wins, how many, what kind, examples, and flags (scripts, SKSE plugins, menus, BSAs that don't load, a full Overwrite). `--mod <name>` (repeat it) checks those mods; `--all` checks every mod; `--paths` lists every path. Seconds, no SSEEdit. |
 | `curate sseedit` | Without `--yes`: SSEEdit's pinned release, its size and its folder. With `--yes`: downloads it from xEdit's GitHub release, checks size and BLAKE3, and unpacks it into `Tools\SSEEdit`. `--open` starts it with its window on `Curation`, every plugin loaded, for a look by hand. |
 | `curate records` | Runs SSEEdit without a click on `Curation` and lists each record where a plugin's change loses to a later plugin, with the fields it loses, per record and per plugin. Flags lost scripts, keywords, leveled list entries, navmeshes and other changes that matter, critical conflicts, and winners that undo every change. Same `--mod` and `--all`. About 15 seconds. |
+| `curate order` | Compares `Curation`'s load order with `plugins = [...]` in `modlist.toml`: new, gone and moved plugins, and active plugins left out because their mod has no `mods/<id>.toml` yet. `--write` puts the lab's order there, comments kept. |
+| `curate diff` | Compares `Curation` with the one-click install (`Default`): enabled mods in MO2 order, active plugins in load order, trial mods left, and each mod's files against the record `--record` takes before the Mod list stage. Reads files only. |
 
 Over MCP the same tools are `curate_search`, `curate_info`, `curate_files`, `curate_describe`,
 `curate_preview`, `curate_get` (its `confirmSize` takes the place of `--yes`: the size in bytes the owner said yes
-to), `curate_fomod`, `curate_install` (both take `choices`), `curate_sort`, `curate_conflicts`, `curate_sseedit`
-(`confirmSize` installs, `open` opens) and `curate_records`.
+to), `curate_fomod`, `curate_install` (both take `choices`), `curate_place`, `curate_sort` (takes `list`),
+`curate_conflicts`, `curate_sseedit` (`confirmSize` installs, `open` opens), `curate_records`, `curate_order` (takes
+`list` and `write`) and `curate_diff` (takes `record`).
 
 **Flags are leads, not verdicts.** A `warn` flag is something to check before the mod can go in. An `info` flag is a
 fact worth knowing. The flags look for:
@@ -226,13 +230,14 @@ What the commands print from Nexus (versions, requirements, file lists, descript
 | Download one pinned file | `curate get <mod> <file>` (Premium), or MO2's "Mod Manager Download" on the file's page | Exists |
 | Install a plain archive in the lab | `curate install <mod> <file>` | Exists |
 | Run a FOMOD installer with recorded choices | `curate fomod` to read it, `curate install … --choices` | Exists. The manifest's `kind = "fomod"` runs the same code |
-| Place a mod in the lab profile | `curate install` puts it on top; MO2's left pane moves it lower | `curate place` |
+| Place a mod in the lab profile | `curate install` puts it on top; `curate place` moves it | Exists |
 | Asset conflicts | `curate conflicts`: loose files and BSAs, by the game's rules | Exists |
 | Plugin headers: masters, ESL flag, form version | `curate install` | Exists. Record counts: `curate conflicts` |
 | Which records two plugins both change | `curate conflicts` | Exists |
 | Record conflicts: what a plugin's change loses | `curate records` (SSEEdit, no click); `curate sseedit --open` to look by hand | Exists |
-| Load order suggestion | `curate sort` (LOOT's library, through `sovngarde-loot`) | Exists. Players' machines never run LOOT ("Load order" in [../MODLIST.md](../MODLIST.md)) |
-| Compare the lab with the one-click install | Compare the two profiles' `modlist.txt`, `plugins.txt` and file lists ([MANIFEST.md](MANIFEST.md)) | `curate diff` |
+| Load order suggestion | `curate sort` (LOOT's library, through `sovngarde-loot`, with the list's rules) | Exists. Players' machines never run LOOT ("Load order" in [../MODLIST.md](../MODLIST.md)) |
+| The lab's load order into the manifest | `curate order --write` | Exists |
+| Compare the lab with the one-click install | `curate diff --record`, the Mod list stage, then `curate diff` ([MANIFEST.md](MANIFEST.md)) | Exists |
 | The manifest matches its TOML files | `sovngarde modlist build --check`, and `cargo test --workspace` | Exists |
 | List health | The checklists in [TESTING.md](TESTING.md) | `modlist lint` |
 
