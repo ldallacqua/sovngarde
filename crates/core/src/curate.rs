@@ -1444,7 +1444,120 @@ fn array<'a>(v: &'a Value, pointer: &str) -> &'a [Value] {
 }
 
 fn list_mod_ids(list: Option<&Manifest>) -> HashSet<u64> {
-    list.map(|m| m.mods.iter().map(|m| m.nexus().mod_id).collect()).unwrap_or_default()
+    list.map(|m| m.mods.iter().filter_map(|m| m.nexus().map(|f| f.mod_id)).collect()).unwrap_or_default()
+}
+
+/// A mod's name on Nexus.
+pub fn mod_name(t: &dyn Transport, mod_id: u64) -> Result<String> {
+    fetch_mods(t, &[mod_id], "modId name")?
+        .first()
+        .map(|m| text_of(&m["name"]))
+        .filter(|name| !name.is_empty())
+        .ok_or_else(|| Error::Precondition(format!("Nexus has no Skyrim Special Edition mod {mod_id}.")))
+}
+
+// --- Files from a link -------------------------------------------------------------------
+
+/// A file from a link outside Nexus (a manifest `url` source), and where `get_url` puts it.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UrlPlan {
+    pub link: String,
+    pub file_name: String,
+    /// The size the server gives.
+    pub size: u64,
+    /// In MO2's downloads folder, by the link's file name.
+    pub destination: PathBuf,
+    /// The archive is already there with that size.
+    pub downloaded: bool,
+}
+
+/// A file from a link, downloaded and hashed.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UrlDownload {
+    #[serde(flatten)]
+    pub plan: UrlPlan,
+    pub bytes: u64,
+    /// For the manifest's `blake3`: nothing else vouches for the file.
+    pub blake3: String,
+}
+
+/// Where a file from `link` would go, and its size, from the server. Downloads nothing.
+pub fn plan_get_url(layout: &Layout, link: &str) -> Result<UrlPlan> {
+    let url = crate::manifest::UrlFile { link: link.trim().to_string(), version: String::new() };
+    let file_name = url.file_name();
+    if !url.link.starts_with("https://") || !crate::manifest::is_safe_name(&file_name) {
+        return Err(Error::Precondition(format!("'{link}' must be an https:// link to a file.")));
+    }
+    if !layout.mo2_exe().is_file() {
+        return Err(Error::Precondition(format!(
+            "Mod Organizer 2 isn't set up in {} yet. Run Sovngarde's setup first: the lab is its Curation profile.",
+            layout.root.display()
+        )));
+    }
+    let response = ureq::head(&url.link).header("User-Agent", crate::constants::USER_AGENT).call()?;
+    let size = response
+        .headers()
+        .get("content-length")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .filter(|size| *size > 0)
+        .ok_or_else(|| {
+            Error::Precondition(format!(
+                "{} doesn't say how large {file_name} is, so the owner can't say yes to a size. Put it in MO2's \
+                 downloads by hand.",
+                url.link
+            ))
+        })?;
+    let destination = layout.mo2().join("downloads").join(&file_name);
+    let downloaded = std::fs::metadata(&destination).is_ok_and(|m| m.len() == size);
+    Ok(UrlPlan { link: url.link, file_name, size, destination, downloaded })
+}
+
+/// Download a file from a link into MO2's downloads, for the lab and for the manifest's BLAKE3. `confirmed_size`
+/// is the size the owner said yes to.
+pub fn get_url(ctx: &StepContext, layout: &Layout, link: &str, confirmed_size: u64) -> Result<UrlDownload> {
+    let plan = plan_get_url(layout, link)?;
+    if plan.size != confirmed_size {
+        return Err(Error::Precondition(format!(
+            "{} is {} bytes now, not the {confirmed_size} bytes the owner said yes to. Show them the file again.",
+            plan.file_name, plan.size
+        )));
+    }
+    let dest = &plan.destination;
+    if !plan.downloaded {
+        download::download_file(ctx, &plan.link, dest, Some(plan.size))?;
+    }
+    let bytes = std::fs::metadata(dest).at(dest)?.len();
+    if bytes != plan.size {
+        let _ = std::fs::remove_file(dest);
+        return Err(Error::Other(format!(
+            "{}: downloaded {bytes} bytes, expected {}. Try again.",
+            plan.file_name, plan.size
+        )));
+    }
+    let (_, blake3) = hash_archive(dest)?;
+    let mut meta_path = dest.as_os_str().to_owned();
+    meta_path.push(".meta");
+    let meta_path = PathBuf::from(meta_path);
+    if !meta_path.exists() {
+        let meta = format!(
+            "[General]\r\ngameName=SkyrimSE\r\nmodID=0\r\nfileID=0\r\nname={}\r\nurl={}\r\ninstalled=false\r\n",
+            plan.file_name.replace(',', "."),
+            plan.link.replace(',', "%2C"),
+        );
+        std::fs::write(&meta_path, meta).at(&meta_path)?;
+    }
+    ctx.success(format!("{} is in MO2's downloads ({})", plan.file_name, download::human_bytes(bytes)));
+    Ok(UrlDownload { plan, bytes, blake3 })
+}
+
+/// A URL source's archive in MO2's downloads (`get_url` names it after the link).
+pub fn local_url_archive(layout: &Layout, url: &crate::manifest::UrlFile) -> Option<PathBuf> {
+    let name = url.file_name();
+    let path = layout.mo2().join("downloads").join(&name);
+    (crate::manifest::is_safe_name(&name) && path.is_file()).then_some(path)
 }
 
 #[cfg(test)]

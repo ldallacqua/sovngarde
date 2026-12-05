@@ -22,8 +22,8 @@ use crate::settings;
 use crate::workspace::Layout;
 use crate::{Error, Result};
 use crate::{
-    conflicts, context, curate, gametest, graphics, lab, launch, manifest, mo2, promote, snapshot, sseedit, status,
-    tweaks,
+    conflicts, context, coverage, curate, gametest, graphics, lab, launch, lint, manifest, mo2, promote, snapshot,
+    sseedit, status, tweaks, usage,
 };
 
 const SUPPORTED_PROTOCOLS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -40,12 +40,14 @@ default they paste three download_depot commands into the Steam console (no sign
 log), or they sign in to Steam for DepotDownloader. Prefer asking them to run it from the Sovngarde desktop app, \
 which shows the commands or the QR code. The 'modlist' step downloads the curated mod list from Nexus Mods and needs the user's Nexus Premium account connected in the desktop app. Never ask the user for passwords or API keys. \
 To research a mod for the curated list, follow docs/curation in the Sovngarde repository and use the curate_* tools \
-(curate_search, curate_info, curate_files, curate_describe, curate_preview; curate_get downloads one file for the \
-lab, only after the owner's yes on its exact size). The research tools read Nexus without an API key and \
-download nothing. Their flags are leads, not verdicts. curate_install and curate_sort set up the Curation profile for \
+(curate_search, curate_info, curate_files, curate_describe, curate_preview, curate_usage for the Wabbajack lists \
+that use a mod, curate_coverage for the game's textures and meshes the lab's mods replace; curate_get downloads one \
+file for the lab, from Nexus or a link, only after the owner's yes on its exact size). The research tools read Nexus \
+without an API key and download no mod. Their flags are leads, not verdicts. curate_install and curate_sort set up the Curation profile for \
 the owner's in-game test; ask them to close MO2 first. curate_conflicts and curate_records (SSEEdit, no click) review \
 conflicts; curate_sseedit installs SSEEdit after the owner's yes on its size. curate_order puts the lab's load \
-order into modlist.toml and curate_diff checks the one-click install against the lab. The owner launches the game, \
+order into modlist.toml and curate_diff checks the one-click install against the lab; curate_place makes a section \
+the lab lacks. modlist_lint runs the list health checks before a release. The owner launches the game, \
 with the app's \"Play release candidate\" button.";
 
 pub fn serve(workspace: Option<PathBuf>) -> Result<()> {
@@ -284,35 +286,70 @@ fn tool_definitions() -> Vec<Value> {
             &["mod", "file"],
         ),
         tool(
+            "curate_usage",
+            "The Wabbajack lists that use a Nexus mod, and the files each pins, from Wabbajack's published reports              (cached for a day). Lists are found by the mod's Nexus name in Wabbajack's index. A list with BEES most              likely runs Skyrim 1.5.97, as Sovngarde does, so the files those lists pin are leads for a 1.5.97 file.              Reads at most limit list reports (default 10, at most 40).",
+            json!({
+                "mod": mod_schema(),
+                "limit": { "type": "integer", "description": "How many list reports to read (1-40, default 10)" },
+                "refresh": { "type": "boolean", "description": "Download the reports again instead of the day's copy" }
+            }),
+            &["mod"],
+        ),
+        tool(
+            "curate_coverage",
+            "Which of the game's textures and meshes the Curation profile's mods replace (Default without a lab),              folder by folder, from the Stock Game's archives and the mods as the game reads them. With mods (MO2              folders, enabled or not) or mod and file (a Nexus file, from Nexus's index of its archive, nothing              downloaded): how many of the game's files those replace, and how many no other enabled mod replaces.              Counts files, not looks.",
+            json!({
+                "mods": { "type": "array", "items": { "type": "string" }, "description": "MO2 mod folders to measure" },
+                "mod": mod_schema(),
+                "file": { "type": ["integer", "string"], "description": "With mod: a Nexus file id to measure" },
+                "under": { "type": "string", "description": "Only folders under this one, e.g. textures/architecture" },
+                "depth": { "type": "integer", "description": "Folder levels per group (default 2: textures/architecture)" }
+            }),
+            &[],
+        ),
+        tool(
             "curate_get",
             "Download one Nexus file into MO2's downloads folder for the lab install, then check its size and its \
-             MD5 against Nexus. Without confirmSize it downloads nothing and returns the file, its size in bytes and \
-             where it would go: show these to the owner and ask. Only after their yes, call again with confirmSize \
-             set to that size. Needs the owner's Nexus Premium account connected in the desktop app.",
+             MD5 against Nexus. With url instead of mod and file: a file from a link outside Nexus (a manifest url \
+             source), with its BLAKE3 for the manifest. Without confirmSize it downloads nothing and returns the \
+             file, its size in bytes and where it would go: show these to the owner and ask. Only after their yes, \
+             call again with confirmSize set to that size. A Nexus file needs the owner's Nexus Premium account \
+             connected in the desktop app.",
             json!({
                 "mod": mod_schema(),
                 "file": { "type": ["integer", "string"], "description": "File id, or a link with file_id=" },
+                "url": { "type": "string", "description": "An https:// link to a file outside Nexus, instead of mod and file" },
                 "confirmSize": {
                     "type": "integer",
                     "description": "The size in bytes the owner said yes to. Leave it out to see the plan."
                 }
             }),
-            &["mod", "file"],
+            &[],
         ),
         tool(
             "curate_install",
             "Install a file curate_get downloaded as an MO2 mod in the Curation profile (created from Default when \
-             missing), on top of its mods, with its plugins enabled. Reports each plugin's masters, ESL flag and \
-             form version, missing masters, BSAs and INIs. The owner tests it with the app's \"Play release \
-             candidate\" button. MO2 must be closed. For a FOMOD installer, pass the choices (see curate_fomod): \
-             it runs the installer with them, as the list's installer will.",
+             missing), on top of its mods, with its plugins enabled. Give mod and file, or url (a file curate_get \
+             downloaded from a link), or bundled (the list's own files, files/<folder> of the list). Reports each \
+             plugin's masters, ESL flag and form version, missing masters, BSAs and INIs. The owner tests it with \
+             the app's \"Play release candidate\" button. MO2 must be closed. For a FOMOD installer, pass the \
+             choices (see curate_fomod): it runs the installer with them, as the list's installer will. hide renames \
+             the files it names to .mohidden, as the manifest's hide leaves them out.",
             json!({
                 "mod": mod_schema(),
                 "file": { "type": ["integer", "string"], "description": "File id, or a link with file_id=" },
-                "name": { "type": "string", "description": "MO2 folder name (default: the Nexus mod name)" },
-                "choices": choices_schema()
+                "url": { "type": "string", "description": "The link of a file curate_get downloaded, instead of mod and file" },
+                "bundled": { "type": "string", "description": "The list's own files: the folder under files/ of the list" },
+                "list": list_schema(),
+                "name": { "type": "string", "description": "MO2 folder name (default: the Nexus mod name, the link's file name, or the list mod's name)" },
+                "choices": choices_schema(),
+                "hide": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "description": "Files to hide: paths in the mod folder with '/'; * and ** work"
+                }
             }),
-            &["mod", "file"],
+            &[],
         ),
         tool(
             "curate_fomod",
@@ -383,13 +420,17 @@ fn tool_definitions() -> Vec<Value> {
             "curate_place",
             "Move a mod in the Curation profile's priority order, where the list will put it: after (a higher \
              priority, it wins the other mod's file conflicts) or before another mod, or at the end of a section \
-             (its highest priority). curate_install puts a trial on top; place it before the owner's test. MO2 must \
-             be closed.",
+             (its highest priority). A section the lab doesn't have yet is made: where modlist.toml puts it, or \
+             where afterSection or beforeSection say. curate_install puts a trial on top; place it before the \
+             owner's test. MO2 must be closed.",
             json!({
                 "mod": { "type": "string", "description": "The mod's MO2 folder name" },
                 "after": { "type": "string", "description": "Just after this mod (a higher priority)" },
                 "before": { "type": "string", "description": "Just before this mod (a lower priority)" },
-                "section": { "type": "string", "description": "At the end of this section (MO2 separator)" }
+                "section": { "type": "string", "description": "At the end of this section (MO2 separator)" },
+                "afterSection": { "type": "string", "description": "A new section goes just after this one (a higher priority)" },
+                "beforeSection": { "type": "string", "description": "A new section goes just before this one (a lower priority)" },
+                "list": list_schema()
             }),
             &["mod"],
         ),
@@ -402,6 +443,15 @@ fn tool_definitions() -> Vec<Value> {
             json!({
                 "list": list_schema(),
                 "write": { "type": "boolean", "description": "Write the lab's order into modlist.toml" }
+            }),
+            &[],
+        ),
+        tool(
+            "modlist_lint",
+            "The list health review's mechanical checks (docs/curation/TESTING.md): modlist.toml and the mod files              load, manifest.json matches them, every archive has its BLAKE3, each mod file has its review comments,              CHANGELOG.md has the version's entry, the app's Portuguese covers the list's text, the decision records'              Check lines hold, and the Curation lab is clean (Overwrite empty, Default selected, curate_order agrees).              An error means the list isn't ready to release. With nexus: true, also asks Nexus about every pinned              file.",
+            json!({
+                "list": list_schema(),
+                "nexus": { "type": "boolean", "description": "Also check every pinned file on Nexus" }
             }),
             &[],
         ),
@@ -640,6 +690,26 @@ fn run_tool(workspace: &Option<PathBuf>, name: &str, args: &Value) -> Result<Val
             id_arg(args, "mod", curate::parse_mod_ref)?,
             id_arg(args, "file", curate::parse_file_ref)?,
         )?)?,
+        "curate_get" if args.get("url").and_then(Value::as_str).is_some() => {
+            let link = str_arg(args, "url")?;
+            match args.get("confirmSize").and_then(Value::as_u64) {
+                None => {
+                    let plan = curate::plan_get_url(&layout, link)?;
+                    let note = format!(
+                        "Nothing was downloaded. Show the owner the file name, the link and the size ({} bytes). Only \
+                         after their yes, call curate_get again with confirmSize = {}.",
+                        plan.size, plan.size
+                    );
+                    json!({ "plan": plan, "note": note })
+                }
+                Some(size) => serde_json::to_value(curate::get_url(
+                    &StepContext::detached(StepId::Modlist),
+                    &layout,
+                    link,
+                    size,
+                )?)?,
+            }
+        }
         "curate_get" => {
             let mod_id = id_arg(args, "mod", curate::parse_mod_ref)?;
             let file_id = id_arg(args, "file", curate::parse_file_ref)?;
@@ -672,14 +742,25 @@ fn run_tool(workspace: &Option<PathBuf>, name: &str, args: &Value) -> Result<Val
         }
         "curate_install" => {
             let ctx = StepContext::detached(StepId::Modlist);
+            let list = list_dir_arg(args);
+            let source = if let Some(link) = args.get("url").and_then(Value::as_str) {
+                lab::LabSource::Url(link)
+            } else if let Some(folder) = args.get("bundled").and_then(Value::as_str) {
+                lab::LabSource::Bundled { list: &list, folder }
+            } else {
+                lab::LabSource::Nexus {
+                    mod_id: id_arg(args, "mod", curate::parse_mod_ref)?,
+                    file_id: id_arg(args, "file", curate::parse_file_ref)?,
+                }
+            };
             serde_json::to_value(lab::install(
                 &ctx,
                 &curate::Nexus,
                 &layout,
-                id_arg(args, "mod", curate::parse_mod_ref)?,
-                id_arg(args, "file", curate::parse_file_ref)?,
+                source,
                 args.get("name").and_then(Value::as_str),
                 choices_arg(args)?.as_deref(),
+                &list_arg(args, "hide"),
             )?)?
         }
         "curate_fomod" => serde_json::to_value(lab::fomod(
@@ -734,13 +815,61 @@ fn run_tool(workspace: &Option<PathBuf>, name: &str, args: &Value) -> Result<Val
             } else {
                 return Err(Error::Precondition("Say where: after, before or section.".into()));
             };
-            serde_json::to_value(lab::place(&layout, str_arg(args, "mod")?, &to)?)?
+            let new_at = if let Some(s) = args.get("afterSection").and_then(Value::as_str) {
+                Some(mo2::SectionAt::After(s.into()))
+            } else {
+                args.get("beforeSection").and_then(Value::as_str).map(|s| mo2::SectionAt::Before(s.into()))
+            };
+            serde_json::to_value(lab::place(
+                &layout,
+                str_arg(args, "mod")?,
+                &to,
+                new_at.as_ref(),
+                &list_dir_arg(args),
+            )?)?
         }
         "curate_order" => serde_json::to_value(promote::order(
             &layout,
             &list_dir_arg(args),
             args.get("write").and_then(Value::as_bool).unwrap_or(false),
         )?)?,
+        "modlist_lint" => {
+            let nexus = args.get("nexus").and_then(Value::as_bool).unwrap_or(false);
+            let t = curate::Nexus;
+            serde_json::to_value(lint::lint(
+                &list_dir_arg(args),
+                Some(&layout),
+                nexus.then_some(&t as &dyn curate::Transport),
+            ))?
+        }
+        "curate_usage" => serde_json::to_value(usage::usage(
+            &curate::Nexus,
+            &usage::Http,
+            &layout.internal().join("wabbajack"),
+            id_arg(args, "mod", curate::parse_mod_ref)?,
+            args.get("limit").and_then(Value::as_u64).unwrap_or(10) as usize,
+            args.get("refresh").and_then(Value::as_bool).unwrap_or(false),
+        )?)?,
+        "curate_coverage" => {
+            let file = match args.get("file") {
+                Some(_) => {
+                    Some((id_arg(args, "mod", curate::parse_mod_ref)?, id_arg(args, "file", curate::parse_file_ref)?))
+                }
+                None => None,
+            };
+            let mods = args
+                .get("mods")
+                .and_then(Value::as_array)
+                .map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect())
+                .unwrap_or_default();
+            let query = coverage::Query {
+                mods,
+                file,
+                under: args.get("under").and_then(Value::as_str).map(String::from),
+                depth: args.get("depth").and_then(Value::as_u64).unwrap_or(2) as usize,
+            };
+            serde_json::to_value(coverage::coverage(&layout, &curate::Nexus, &query)?)?
+        }
         "curate_diff" => {
             if args.get("record").and_then(Value::as_bool).unwrap_or(false) {
                 serde_json::to_value(promote::record(&layout)?)?

@@ -19,10 +19,12 @@ When the owner names a need instead of a mod ("better roads", "a new start"):
 
 1. **Search Nexus** by name: `curate search <words>` (most endorsed first; `--sort downloads` also works). For a
    category, use the Nexus website. Note each candidate's mod id.
-2. **Check what curated lists install.** Wabbajack publishes each list's report, with the exact files it
-   downloads. Lists on 1.5.97, and lists with the same renderer and foundations, matter most. A file a 1.5.97 list
-   pins is the strongest evidence that the file works on 1.5.97.
-3. **Look at what the list already has** in that area, and what still looks vanilla in game.
+2. **Check what curated lists install:** `curate usage <mod>`. Wabbajack publishes each list's report, with the
+   exact files it downloads. Lists on 1.5.97 (those with BEES, most likely), and lists with the same renderer and
+   foundations, matter most. A file a 1.5.97 list pins is the strongest evidence that the file works on 1.5.97.
+3. **Look at what the list already has** in that area, and what still looks vanilla: `curate coverage` counts the
+   game's textures and meshes the lab's mods replace, by folder, and `curate coverage --file <mod> <file>` how many a
+   candidate would. Then look in game.
 4. **Shortlist two to four candidates.** Then research each one as below.
 
 ## Investigating a mod

@@ -111,6 +111,7 @@ export function ModlistStage() {
     modId: 30379,
     fileId: 233411,
     pageUrl: SKSE_URL,
+    source: "nexus",
     state: status.skseInstalled ? "installed" : "pending",
   };
   // SKSE comes from Nexus too, so it counts toward what this stage downloads.
@@ -229,25 +230,28 @@ export function ModlistStage() {
               <span>Skyrim SE {list.game.version} · Anniversary</span>
               {toDownload > 0 && <span className="text-frost-200">{t("modlist.toDownload", { size: formatBytes(toDownload) })}</span>}
             </div>
-            <motion.ul className="mt-3 flex flex-col gap-1" variants={listStagger} initial="enter" animate="center">
+            <motion.ul className="mt-3 flex flex-col gap-1" variants={listStagger} initial="enter" animate="center" data-review="mod-rows">
               <ModRow
                 mod={skse}
                 index={-1}
                 active={activeId === "skse"}
                 base
                 linkLabel={t("modlist.openNexus")}
-                onOpen={() => void backend?.openLink(skse.pageUrl)}
+                onOpen={() => void backend?.openLink(SKSE_URL)}
               />
-              {list.mods.map((mod, i) => (
-                <ModRow
-                  key={mod.id}
-                  mod={mod}
-                  index={i}
-                  active={mod.id === activeId}
-                  linkLabel={t("modlist.openNexus")}
-                  onOpen={() => void backend?.openLink(mod.pageUrl)}
-                />
-              ))}
+              {list.mods.map((mod, i) => {
+                const page = mod.pageUrl;
+                return (
+                  <ModRow
+                    key={mod.id}
+                    mod={mod}
+                    index={i}
+                    active={mod.id === activeId}
+                    linkLabel={t("modlist.openNexus")}
+                    onOpen={page ? () => void backend?.openLink(page) : undefined}
+                  />
+                );
+              })}
             </motion.ul>
           </>
         ) : (
@@ -395,7 +399,8 @@ function ModRow({
   /** Installed before the list (SKSE): shows a "base" mark instead of a list position. */
   base?: boolean;
   linkLabel: string;
-  onOpen: () => void;
+  /** Opens the mod's Nexus page. Left out for a mod that isn't a Nexus file (the list's own files, a link). */
+  onOpen?: () => void;
 }) {
   const t = useT();
   const language = useStore((s) => s.language);
@@ -438,21 +443,34 @@ function ModRow({
           <span className="text-[13.5px] font-medium text-snow-50">{mod.name}</span>
           <span className="font-mono text-[11px] text-snow-400">{version}</span>
           {base && <Badge tone="frost">{t("modlist.base")}</Badge>}
+          {mod.source !== "nexus" && <Badge>{t(mod.source === "bundled" ? "modlist.sourceList" : "modlist.sourceLink")}</Badge>}
           <Badge tone={tone} pulse={active}>{label}</Badge>
           {mod.size > 0 && <span className="ml-auto shrink-0 font-mono text-[11.5px] text-snow-400">{formatBytes(mod.size)}</span>}
           <ChevronDown aria-hidden="true" className={clsx("size-4 shrink-0 text-snow-300 group-open:rotate-180", mod.size === 0 && "ml-auto")} />
         </summary>
-        <p className="px-2 pt-1 pb-2 pl-9 text-[12.5px] leading-relaxed text-snow-300">{description}</p>
+        <p className="px-2 pt-1 pb-2 pl-9 text-[12.5px] leading-relaxed text-snow-300">
+          {description}
+          {mod.source !== "nexus" && (
+            <span className="block pt-1 text-snow-400">
+              {t(mod.source === "bundled" ? "modlist.sourceListWhy" : "modlist.sourceLinkWhy")}
+            </span>
+          )}
+        </p>
       </details>
-      <button
-        type="button"
-        onClick={onOpen}
-        title={linkLabel}
-        aria-label={t("modlist.openModNexus", { name: mod.name })}
-        className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg text-snow-300 transition-colors hover:bg-white/[0.06] hover:text-snow-50"
-      >
-        <ExternalLink className="size-4" />
-      </button>
+      {onOpen ? (
+        <button
+          type="button"
+          onClick={onOpen}
+          title={linkLabel}
+          aria-label={t("modlist.openModNexus", { name: mod.name })}
+          className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg text-snow-300 transition-colors hover:bg-white/[0.06] hover:text-snow-50"
+        >
+          <ExternalLink className="size-4" />
+        </button>
+      ) : (
+        // No page to open: an empty slot keeps the sizes and chevrons in line with the other rows.
+        <span aria-hidden="true" className="size-8 shrink-0" />
+      )}
     </motion.li>
   );
 }

@@ -99,11 +99,29 @@ pub fn candidate(layout: &Layout) -> Option<Candidate> {
 
 // --- Install -----------------------------------------------------------------------------
 
+/// What [`install`] puts in the lab.
+#[derive(Debug, Clone, Copy)]
+pub enum LabSource<'a> {
+    /// A Nexus file `curate get` downloaded.
+    Nexus { mod_id: u64, file_id: u64 },
+    /// A file from a link `curate get --url` downloaded (a manifest `url` source).
+    Url(&'a str),
+    /// The list's own files: `files/<folder>/` of the list's sources at `list`.
+    Bundled { list: &'a Path, folder: &'a str },
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LabInstall {
-    pub mod_id: u64,
-    pub file_id: u64,
+    /// The Nexus mod and file. `None` for a link or the list's own files.
+    pub mod_id: Option<u64>,
+    pub file_id: Option<u64>,
+    /// The link, for a file from one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
+    /// The list's own files: their folder under `files/`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bundled: Option<String>,
     pub mod_name: String,
     pub version: String,
     /// Folder under `MO2/mods/`. It is enabled with the highest priority in `Curation`.
@@ -121,6 +139,10 @@ pub struct LabInstall {
     /// The FOMOD choices it was installed with: the mod's `[[install.choices]]`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub choices: Vec<FomodChoice>,
+    /// The `hide` patterns it was installed with, and how many files they hid (renamed to `.mohidden`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hide: Vec<String>,
+    pub hidden: u64,
     pub flags: Vec<Flag>,
 }
 
@@ -134,28 +156,89 @@ pub struct PluginCheck {
     pub missing_masters: Vec<String>,
 }
 
-/// Install file `file_id` of mod `mod_id`, already in MO2's downloads (`curate get`), as the MO2
-/// mod `folder` (default: the Nexus mod name). Enables it on top of `Curation` (created from
-/// `Default` when missing), adds its plugins, checks their headers and selects `Curation`. With
-/// `choices`, it runs the archive's FOMOD installer with them, as the list's installer will.
+/// Where [`install`] takes the files from, once found.
+enum Found {
+    Archive { path: PathBuf, meta: String },
+    Dir(PathBuf),
+}
+
+/// Install `source` as the MO2 mod `folder` (default: the Nexus mod name, the link's file name, or the list mod's
+/// name for its own files). A Nexus file or a link must be in MO2's downloads already (`curate get`). Enables it on
+/// top of `Curation` (created from `Default` when missing), adds its plugins, checks their headers and selects
+/// `Curation`. With `choices`, it runs the archive's FOMOD installer with them, as the list's installer will. The
+/// files `hide` names are renamed to `.mohidden`, as MO2 hides a file.
+#[allow(clippy::too_many_arguments)]
 pub fn install(
     ctx: &StepContext,
     t: &dyn Transport,
     layout: &Layout,
-    mod_id: u64,
-    file_id: u64,
+    source: LabSource,
     folder: Option<&str>,
     choices: Option<&[FomodChoice]>,
+    hide: &[String],
 ) -> Result<LabInstall> {
     ensure_mo2_closed(layout)?;
-    let plan = curate::plan_get(t, layout, mod_id, file_id)?;
-    if !plan.downloaded {
-        return Err(Error::Precondition(format!(
-            "File {file_id} isn't in MO2's downloads yet. Download it first with `curate get {mod_id} {file_id}`, after \
-             the owner's yes."
-        )));
-    }
-    let folder = folder.map(str::trim).unwrap_or(plan.mod_name.trim()).to_string();
+    manifest::validate_hide("hide", hide)?;
+    let (found, default_name, version) = match source {
+        LabSource::Nexus { mod_id, file_id } => {
+            let plan = curate::plan_get(t, layout, mod_id, file_id)?;
+            if !plan.downloaded {
+                return Err(Error::Precondition(format!(
+                    "File {file_id} isn't in MO2's downloads yet. Download it first with `curate get {mod_id} \
+                     {file_id}`, after the owner's yes."
+                )));
+            }
+            let meta = nexus_meta(&plan);
+            (Found::Archive { path: plan.destination, meta }, plan.mod_name, plan.file.version)
+        }
+        LabSource::Url(link) => {
+            let url = manifest::UrlFile { link: link.trim().to_string(), version: String::new() };
+            let path = curate::local_url_archive(layout, &url).ok_or_else(|| {
+                Error::Precondition(format!(
+                    "{} isn't in MO2's downloads yet. Download it first with `curate get --url {}`, after the owner's \
+                     yes.",
+                    url.file_name(),
+                    url.link
+                ))
+            })?;
+            let name = url.file_name();
+            let stem = name.split('.').next().unwrap_or(&name).to_string();
+            let meta = format!(
+                "[General]\r\ngameName=SkyrimSE\r\nmodid=0\r\nversion=\r\nnewestVersion=\r\ninstallationFile={name}\r\n\
+                 repository=\r\nurl={}\r\nnotes={LAB_NOTE}: {} (sovngarde curate install)\r\n",
+                url.link.replace(',', "%2C"),
+                name.replace(',', "."),
+            );
+            (Found::Archive { path, meta }, stem, String::new())
+        }
+        LabSource::Bundled { list, folder: dir } => {
+            if choices.is_some() || !hide.is_empty() {
+                return Err(Error::Precondition(
+                    "The list's own files install as they are: no FOMOD choices, nothing to hide.".into(),
+                ));
+            }
+            let path = list.join(manifest::FILES_DIR).join(dir);
+            if !manifest::is_safe_name(dir) || !path.is_dir() {
+                return Err(Error::Precondition(format!(
+                    "{} isn't a folder. The list's own files go in {}/<folder>/ of the list.",
+                    path.display(),
+                    manifest::FILES_DIR
+                )));
+            }
+            // The list mod that installs them names the folder in MO2.
+            let name = manifest::load_sources(list)
+                .ok()
+                .and_then(|s| {
+                    s.mods.into_iter().find_map(|(_, m)| match &m.source {
+                        manifest::Source::Bundled(f) if f.eq_ignore_ascii_case(dir) => Some(m.name.clone()),
+                        _ => None,
+                    })
+                })
+                .unwrap_or_else(|| dir.to_string());
+            (Found::Dir(path), name, String::new())
+        }
+    };
+    let folder = folder.map(str::trim).unwrap_or(default_name.trim()).to_string();
     if !manifest::is_safe_name(&folder) {
         return Err(Error::Precondition(format!(
             "'{folder}' can't be a Windows folder name. Pick one with --name (MCP: name)."
@@ -177,15 +260,42 @@ pub fn install(
     let profile_created = ensure_profile(layout)?;
     let lab = profile(layout);
 
-    ctx.progress(None, format!("Extracting {}", plan.file.file_name));
-    let staging = format!("lab-{mod_id}-{file_id}");
     let install = match choices {
-        Some(choices) => Install::Fomod { choices: choices.to_vec() },
-        None => Install::default(),
+        Some(choices) => Install::Fomod { choices: choices.to_vec(), hide: hide.to_vec() },
+        None => Install::Plain { data: None, game_root: None, hide: hide.to_vec() },
     };
-    let files = modlist::unpack(layout, &plan.destination, &install, &facts(layout), &target, &folder, &staging)?;
-    write_meta(&target, &plan)?;
-    mark_download_installed(&plan.destination);
+    let (files, hidden) = match &found {
+        Found::Archive { path, meta } => {
+            ctx.progress(None, format!("Extracting {}", path.file_name().unwrap_or_default().to_string_lossy()));
+            let hash = blake3::hash(path.to_string_lossy().as_bytes()).to_hex();
+            let staging = format!("lab-{}", &hash[..16]);
+            let hidden = modlist::Hidden::MoHidden;
+            let files = modlist::unpack(layout, path, &install, &facts(layout), &target, &folder, &staging, hidden)?;
+            let hidden = walkdir::WalkDir::new(&target)
+                .into_iter()
+                .flatten()
+                .filter(|e| e.file_type().is_file() && e.file_name().to_string_lossy().ends_with(modlist::MOHIDDEN))
+                .count() as u64;
+            let path_meta = target.join("meta.ini");
+            std::fs::write(&path_meta, meta).at(&path_meta)?;
+            mark_download_installed(path);
+            (files, hidden)
+        }
+        Found::Dir(dir) => {
+            if target.exists() {
+                std::fs::remove_dir_all(&target).at(&target)?;
+            }
+            let files = archive::copy_dir_filtered(dir, &target, |_| true)?;
+            rootbuilder::check_mod(&target).map_err(|e| Error::Archive(format!("{folder}: {e}")))?;
+            let path_meta = target.join("meta.ini");
+            let meta = format!(
+                "[General]\r\ngameName=SkyrimSE\r\nmodid=0\r\nversion=\r\nnewestVersion=\r\ninstallationFile=\r\n\
+                 repository=\r\nnotes={LAB_NOTE}: the list's own files (sovngarde curate install)\r\n"
+            );
+            std::fs::write(&path_meta, meta).at(&path_meta)?;
+            (files, 0)
+        }
+    };
     mo2::enable_mod_in(&lab, &folder)?;
 
     let (mut plugins, mut archives, mut inis) = (Vec::new(), Vec::new(), Vec::new());
@@ -251,12 +361,31 @@ pub fn install(
         flags.push(info_flag("Sort the load order next: `curate sort`."));
     }
 
-    ctx.success(format!("Installed {folder} {} in the {LAB_PROFILE} profile ({files} files)", plan.file.version));
+    if hidden > 0 {
+        flags.push(info_flag(format!(
+            "{hidden} file(s) hidden (renamed to .mohidden): the list's `hide` = {:?} leaves them out.",
+            hide
+        )));
+    }
+
+    ctx.success(format!("Installed {folder} {version} in the {LAB_PROFILE} profile ({files} files)"));
+    let (mod_id, file_id) = match source {
+        LabSource::Nexus { mod_id, file_id } => (Some(mod_id), Some(file_id)),
+        _ => (None, None),
+    };
     Ok(LabInstall {
         mod_id,
         file_id,
-        mod_name: plan.mod_name.clone(),
-        version: plan.file.version.clone(),
+        link: match source {
+            LabSource::Url(link) => Some(link.trim().to_string()),
+            _ => None,
+        },
+        bundled: match source {
+            LabSource::Bundled { folder, .. } => Some(folder.to_string()),
+            _ => None,
+        },
+        mod_name: default_name,
+        version,
         folder,
         files,
         plugins: checks,
@@ -265,6 +394,8 @@ pub fn install(
         root_files,
         profile_created,
         choices: choices.map(<[FomodChoice]>::to_vec).unwrap_or_default(),
+        hide: hide.to_vec(),
+        hidden,
         flags,
     })
 }
@@ -327,10 +458,10 @@ pub(crate) fn is_lab_mod(dir: &Path) -> bool {
     std::fs::read_to_string(dir.join("meta.ini")).is_ok_and(|m| m.contains(&format!("notes={LAB_NOTE}")))
 }
 
-/// MO2's `meta.ini` for the mod folder. No commas in values: QSettings would read a list.
-fn write_meta(target: &Path, plan: &GetPlan) -> Result<()> {
+/// MO2's `meta.ini` for a Nexus file's mod folder. No commas in values: QSettings would read a list.
+fn nexus_meta(plan: &GetPlan) -> String {
     let archive = plan.destination.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let meta = format!(
+    format!(
         "[General]\r\ngameName=SkyrimSE\r\nmodid={mod_id}\r\nversion={version}\r\nnewestVersion={version}\r\n\
          installationFile={archive}\r\nrepository=Nexus\r\n\
          url=https://www.nexusmods.com/skyrimspecialedition/mods/{mod_id}\r\n\
@@ -339,9 +470,7 @@ fn write_meta(target: &Path, plan: &GetPlan) -> Result<()> {
         mod_id = plan.mod_id,
         file_id = plan.file.file_id,
         version = plan.file.version.replace(',', "."),
-    );
-    let path = target.join("meta.ini");
-    std::fs::write(&path, meta).at(&path)
+    )
 }
 
 /// Mark the archive installed in its MO2 `.meta`, as MO2's own install does.
@@ -415,17 +544,74 @@ pub struct Placed {
     pub after: Option<String>,
     /// The next mod with a higher priority: it wins this one's file conflicts.
     pub before: Option<String>,
+    /// The section didn't exist: its separator was made, at `sectionAt`.
+    pub section_created: bool,
+    /// Where the new section went: `after <section>` or `before <section>`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub section_at: Option<String>,
 }
 
-/// Move the mod `name` in `Curation`'s priority order, as the list will place it. MO2 must be
-/// closed.
-pub fn place(layout: &Layout, name: &str, to: &mo2::Place) -> Result<Placed> {
+/// Move the mod `name` in `Curation`'s priority order, as the list will place it. MO2 must be closed.
+///
+/// A section (`to` = [`mo2::Place::EndOf`]) the lab doesn't have yet is made first, at `new_at`. Without `new_at`,
+/// its place comes from the list's sections in `list` (`modlist.toml`): next to the nearest section the lab has.
+pub fn place(
+    layout: &Layout,
+    name: &str,
+    to: &mo2::Place,
+    new_at: Option<&mo2::SectionAt>,
+    list: &Path,
+) -> Result<Placed> {
     ensure_mo2_closed(layout)?;
     let lab = profile(layout);
     if !lab.join("modlist.txt").is_file() {
         return Err(Error::Precondition(format!(
             "There's no {LAB_PROFILE} profile yet. Install a trial mod with `curate install` first."
         )));
+    }
+    let mut created = None;
+    let lab_sections: Vec<String> =
+        mo2::read_modlist_in(&lab).iter().filter_map(|m| m.separator_label().map(String::from)).collect();
+    let has = |s: &str| lab_sections.iter().any(|l| l.eq_ignore_ascii_case(s));
+    match to {
+        mo2::Place::EndOf(section) if !has(section) => {
+            if !manifest::is_safe_name(&manifest::separator_folder(section)) {
+                return Err(Error::Precondition(format!(
+                    "'{section}' can't be a section name: MO2 makes a folder of it."
+                )));
+            }
+            if !mo2::read_modlist_in(&lab).iter().any(|m| m.name.eq_ignore_ascii_case(name)) {
+                return Err(Error::Precondition(format!("{name} isn't in {LAB_PROFILE}.")));
+            }
+            let at = match new_at {
+                Some(at) => at.clone(),
+                None => section_place_from_list(list, section, &lab_sections).ok_or_else(|| {
+                    Error::Precondition(format!(
+                        "{LAB_PROFILE} has no section {section}, and modlist.toml doesn't say where it goes. Say \
+                         where: after or before one of {}.",
+                        if lab_sections.is_empty() {
+                            "none (the profile has no sections)".into()
+                        } else {
+                            lab_sections.join(", ")
+                        }
+                    ))
+                })?,
+            };
+            mo2::create_section_in(&lab, &layout.mo2_mods(), section, &at)?;
+            created = Some(match &at {
+                mo2::SectionAt::After(s) => format!("after {s}"),
+                mo2::SectionAt::Before(s) => format!("before {s}"),
+            });
+        }
+        mo2::Place::EndOf(section) if new_at.is_some() => {
+            return Err(Error::Precondition(format!(
+                "{LAB_PROFILE} has the section {section} already: leave out where a new section goes."
+            )));
+        }
+        _ if new_at.is_some() => {
+            return Err(Error::Precondition("Where a new section goes only goes with a section.".into()));
+        }
+        _ => {}
     }
     mo2::move_mod_in(&lab, name, to)?;
     let mods = mo2::read_modlist_in(&lab);
@@ -437,7 +623,22 @@ pub fn place(layout: &Layout, name: &str, to: &mo2::Place) -> Result<Placed> {
         section: sections[i].clone(),
         after: mods[i + 1..].iter().find(is_mod).map(|m| m.name.clone()),
         before: mods[..i].iter().rev().find(is_mod).map(|m| m.name.clone()),
+        section_created: created.is_some(),
+        section_at: created,
     })
+}
+
+/// Where the list (`modlist.toml` in `list`) puts `section` among the sections the lab has: after the nearest one
+/// before it, else before the nearest one after it.
+fn section_place_from_list(list: &Path, section: &str, lab: &[String]) -> Option<mo2::SectionAt> {
+    let sources = manifest::load_sources(list).ok()?;
+    let names: Vec<&str> = sources.list.sections.iter().map(|s| s.name.as_str()).collect();
+    let at = names.iter().position(|n| n.eq_ignore_ascii_case(section))?;
+    let in_lab = |n: &&&str| lab.iter().any(|l| l.eq_ignore_ascii_case(n));
+    if let Some(below) = names[..at].iter().rev().find(in_lab) {
+        return Some(mo2::SectionAt::After(below.to_string()));
+    }
+    names[at + 1..].iter().find(in_lab).map(|above| mo2::SectionAt::Before(above.to_string()))
 }
 
 // --- Sort --------------------------------------------------------------------------------

@@ -29,7 +29,8 @@
 
 - **`sovngarde-core`** — everything that touches disk, network or processes. No UI code. Public entry
   points: `pipeline::run`, `status::collect`, `tweaks::*`, `mo2::*`, `nexus::*`, `curate::*`, `lab::*`,
-  `conflicts::lab`, `sseedit::*`, `promote::*`, `builds::overview`, `mcp::serve`.
+  `conflicts::lab`, `sseedit::*`, `promote::*`, `coverage::coverage`, `usage::usage`, `lint::lint`,
+  `builds::overview`, `mcp::serve`.
 - **`sovngarde-cli`** — `sovngarde` binary. Human commands (`status`, `setup`, `verify`, `tweaks`, `ini`,
   `modlist`, `curate`, `mods`, `plugins`, `context`, `config`, `play`) and `sovngarde mcp`.
 - **`sovngarde-loot`** (`crates/loot`) — curator-only program for `curate sort`: LOOT's library (libloot) reads a

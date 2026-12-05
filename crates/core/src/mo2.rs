@@ -239,6 +239,9 @@ pub fn is_separator(name: &str) -> bool {
 
 /// `notes` in the meta.ini of a separator the `modlist` step made.
 const SECTION_NOTE: &str = "Sovngarde section";
+/// `notes` in the meta.ini of a separator `curate place` made in the lab. The `modlist` step leaves it alone, and
+/// takes it over once the list has its section.
+const LAB_SECTION_NOTE: &str = "Curation section";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -309,10 +312,22 @@ pub fn enable_mod_in(profile: &Path, mod_name: &str) -> Result<()> {
 /// Put the list's section `name` on top of the profile's modlist.txt (above everything so far),
 /// creating its separator folder. The mods enabled after it sit under it in MO2.
 pub fn add_separator(layout: &Layout, name: &str) -> Result<()> {
+    let folder = write_separator_folder(&layout.mo2_mods(), name, SECTION_NOTE)?;
+    // MO2 writes separators as disabled entries.
+    place_on_top(&layout.profile(), &folder, false)
+}
+
+/// The separator folder of the section `name` in `mods`, its meta.ini noted `note`. Returns its name. A folder that
+/// exists keeps its meta.ini, except that the list's own note replaces the lab's.
+fn write_separator_folder(mods: &Path, name: &str, note: &str) -> Result<String> {
     let folder = separator_folder(name);
-    let dir = layout.mo2_mods().join(&folder);
+    let dir = mods.join(&folder);
     let meta = dir.join("meta.ini");
-    if !meta.is_file() {
+    let lab_made = || {
+        IniDocument::load(&meta)
+            .is_ok_and(|ini| ini.get("General", "notes").is_some_and(|n| n.trim() == LAB_SECTION_NOTE))
+    };
+    if !meta.is_file() || (note == SECTION_NOTE && lab_made()) {
         std::fs::create_dir_all(&dir).at(&dir)?;
         let text = format!(
             "[General]
@@ -321,13 +336,57 @@ version=
 newestVersion=
 category=
 installationFile=
-notes={SECTION_NOTE}
+notes={note}
 "
         );
         std::fs::write(&meta, text).at(&meta)?;
     }
-    // MO2 writes separators as disabled entries.
-    place_on_top(&layout.profile(), &folder, false)
+    Ok(folder)
+}
+
+/// Where [`create_section_in`] puts a new section, against a section the profile has.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SectionAt {
+    /// Just after (a higher priority than) this section's mods.
+    After(String),
+    /// Just before (a lower priority than) this section.
+    Before(String),
+}
+
+/// Make the section `name` in `profile`: its separator folder in `mods`, noted as the lab's (the `modlist` step
+/// leaves it alone until the list has the section, then takes it over), and its line in modlist.txt, at `at`. The
+/// section starts empty.
+pub fn create_section_in(profile: &Path, mods: &Path, name: &str, at: &SectionAt) -> Result<()> {
+    let path = profile.join("modlist.txt");
+    let raw = std::fs::read_to_string(&path).at(&path)?;
+    let mut lines: Vec<String> = raw.lines().map(str::to_string).collect();
+    let name_of = |line: &str| {
+        let t = line.trim();
+        (t.len() > 1 && (t.starts_with('+') || t.starts_with('-'))).then(|| t[1..].to_string())
+    };
+    let find = |lines: &[String], name: &str| {
+        lines.iter().position(|l| name_of(l).is_some_and(|n| n.eq_ignore_ascii_case(name)))
+    };
+    let folder = separator_folder(name);
+    if find(&lines, &folder).is_some() {
+        return Err(Error::Precondition(format!("{} already has the section {name}.", path.display())));
+    }
+    let other = match at {
+        SectionAt::After(s) | SectionAt::Before(s) => s,
+    };
+    let sep = find(&lines, &separator_folder(other))
+        .ok_or_else(|| Error::Precondition(format!("The section {other} isn't in {}.", path.display())))?;
+    // modlist.txt lists the highest priority first, and a separator heads the mods above it.
+    let at = match at {
+        SectionAt::After(_) => match lines[..sep].iter().rposition(|l| name_of(l).is_some_and(|n| is_separator(&n))) {
+            Some(above) => above + 1,
+            None => lines.iter().take_while(|l| l.trim_start().starts_with('#')).count(),
+        },
+        SectionAt::Before(_) => sep + 1,
+    };
+    write_separator_folder(mods, name, LAB_SECTION_NOTE)?;
+    lines.insert(at, format!("-{folder}"));
+    std::fs::write(&path, lines.join("\r\n") + "\r\n").at(&path)
 }
 
 /// Remove the separators the `modlist` step made whose section left the list. Returns how many.
@@ -456,6 +515,43 @@ pub fn move_mod_in(profile: &Path, mod_name: &str, place: &Place) -> Result<()> 
     std::fs::write(&path, lines.join("\r\n") + "\r\n").at(&path)
 }
 
+/// Enable or disable mods in `profile`'s modlist.txt where they are, by name. Mods it doesn't list stay out.
+pub fn set_mods_enabled_in(profile: &Path, changes: &[(String, bool)]) -> Result<()> {
+    let path = profile.join("modlist.txt");
+    let raw = std::fs::read_to_string(&path).at(&path)?;
+    let lines: Vec<String> = raw
+        .lines()
+        .map(|line| {
+            let t = line.trim();
+            let managed = t.len() > 1 && (t.starts_with('+') || t.starts_with('-'));
+            match changes.iter().find(|(name, _)| managed && t[1..].eq_ignore_ascii_case(name)) {
+                Some((_, on)) => format!("{}{}", if *on { '+' } else { '-' }, &t[1..]),
+                None => line.to_string(),
+            }
+        })
+        .collect();
+    std::fs::write(&path, lines.join("\r\n") + "\r\n").at(&path)
+}
+
+/// Make plugins active (`*`) or not in `profile`'s plugins.txt where they are, by name.
+pub fn set_plugins_active_in(profile: &Path, changes: &[(String, bool)]) -> Result<()> {
+    let path = profile.join("plugins.txt");
+    let raw = std::fs::read_to_string(&path).at(&path)?;
+    let lines: Vec<String> = raw
+        .lines()
+        .map(|line| {
+            let t = line.trim();
+            let name = t.trim_start_matches('*');
+            match changes.iter().find(|(p, _)| !t.starts_with('#') && name.eq_ignore_ascii_case(p)) {
+                Some((_, true)) => format!("*{name}"),
+                Some((_, false)) => name.to_string(),
+                None => line.to_string(),
+            }
+        })
+        .collect();
+    std::fs::write(&path, lines.join("\r\n") + "\r\n").at(&path)
+}
+
 /// Remove a mod's line from the profile's modlist.txt (the folder is left alone).
 pub fn remove_mod(layout: &Layout, mod_name: &str) -> Result<()> {
     remove_mod_in(&layout.profile(), mod_name)
@@ -576,6 +672,16 @@ mod tests {
         assert!(!layout.mo2_mods().join("Top_separator").exists());
         assert!(layout.mo2_mods().join("Mine_separator").exists() && layout.mo2_mods().join("Base_separator").exists());
         assert!(!read_modlist(&layout).iter().any(|m| m.name == "Top_separator"));
+
+        // A section the lab made stays until the list has it, and then becomes the list's.
+        let lab = layout.profile();
+        create_section_in(&lab, &layout.mo2_mods(), "Lighting", &SectionAt::After("Base".into())).unwrap();
+        assert_eq!(remove_stale_separators(&layout, &["Base".into()]).unwrap(), 0);
+        let meta = layout.mo2_mods().join("Lighting_separator").join("meta.ini");
+        assert!(std::fs::read_to_string(&meta).unwrap().contains("notes=Curation section"));
+        add_separator(&layout, "Lighting").unwrap();
+        assert!(std::fs::read_to_string(&meta).unwrap().contains("notes=Sovngarde section"));
+        assert_eq!(remove_stale_separators(&layout, &["Base".into()]).unwrap(), 1);
     }
 
     #[test]

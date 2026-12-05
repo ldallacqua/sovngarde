@@ -1,8 +1,9 @@
 //! Installs the curated mod list ([`crate::manifest`]) into the portable MO2 instance.
 //!
-//! For each mod: a Nexus Premium download link → the archive cached in
-//! `Downloads/Nexus/` → size check (and BLAKE3, when the manifest has one) → extract →
-//! copy its data folder to `MO2/mods/<name>/` with a `meta.ini`. Then the profile's
+//! For each mod: a Nexus Premium download link (or a URL source's link) → the archive cached in
+//! `Downloads/Nexus/` (`Downloads/Url/`) → size check (and BLAKE3, when the manifest has one) → extract →
+//! copy its data folder to `MO2/mods/<name>/` with a `meta.ini`, leaving out its `hide` files. A bundled
+//! mod's files come from the manifest itself. Then the profile's
 //! `modlist.txt`, `plugins.txt` and `loadorder.txt` are written from the manifest, and
 //! `.sovngarde/modlist.lock.json` records what is installed, so the next run only
 //! touches mods that changed.
@@ -100,7 +101,7 @@ pub struct LockedMod {
     pub folder: String,
     pub source: Source,
     pub version: String,
-    /// BLAKE3 of the archive that was installed.
+    /// BLAKE3 of the archive that was installed (a bundled mod: of its files, [`manifest::bundle_hash`]).
     pub blake3: String,
     pub files: u64,
 }
@@ -122,10 +123,24 @@ pub struct ModView {
     pub why: String,
     pub version: String,
     pub size: u64,
-    pub mod_id: u64,
-    pub file_id: u64,
-    pub page_url: String,
+    /// The Nexus mod and file. `None`: a file from a link, or the list's own files.
+    pub mod_id: Option<u64>,
+    pub file_id: Option<u64>,
+    /// The mod's Nexus page. `None` for other sources.
+    pub page_url: Option<String>,
+    pub source: SourceKind,
     pub state: ModState,
+}
+
+/// Where a mod's files come from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SourceKind {
+    Nexus,
+    /// A link outside Nexus.
+    Url,
+    /// The list's own files, inside the manifest.
+    Bundled,
 }
 
 /// The list and how much of it is installed. Shown by the Mod list stage.
@@ -183,7 +198,13 @@ pub fn is_installed(layout: &Layout) -> bool {
 fn mod_state(layout: &Layout, lock: Option<&Lockfile>, m: &ManifestMod) -> ModState {
     match lock.and_then(|l| l.mods.iter().find(|x| x.id == m.id)) {
         Some(locked) if layout.mo2_mods().join(&locked.folder).is_dir() => {
-            if locked.source == m.source && locked.folder == m.name { ModState::Installed } else { ModState::Changed }
+            // A bundled mod's source names its folder only: its files' hash says whether they changed.
+            let same_files = !matches!(m.source, Source::Bundled(_)) || m.blake3.as_deref() == Some(&locked.blake3);
+            if locked.source == m.source && locked.folder == m.name && same_files {
+                ModState::Installed
+            } else {
+                ModState::Changed
+            }
         }
         _ => ModState::Pending,
     }
@@ -191,25 +212,35 @@ fn mod_state(layout: &Layout, lock: Option<&Lockfile>, m: &ManifestMod) -> ModSt
 
 pub fn status(layout: &Layout, manifest: &Manifest) -> ModlistStatus {
     let lock = load_lock(layout);
+    let states: Vec<ModState> = manifest.mods.iter().map(|m| mod_state(layout, lock.as_ref(), m)).collect();
     let mods: Vec<ModView> = manifest
         .mods
         .iter()
-        .map(|m| {
-            let file = m.nexus();
-            ModView {
-                id: m.id.clone(),
-                name: m.name.clone(),
-                why: m.why.clone(),
-                version: m.version.clone(),
-                size: m.size,
-                mod_id: file.mod_id,
-                file_id: file.file_id,
-                page_url: file.page_url(),
-                state: mod_state(layout, lock.as_ref(), m),
-            }
+        .zip(&states)
+        .map(|(m, state)| ModView {
+            id: m.id.clone(),
+            name: m.name.clone(),
+            why: m.why.clone(),
+            version: m.version.clone(),
+            size: m.size,
+            mod_id: m.nexus().map(|f| f.mod_id),
+            file_id: m.nexus().map(|f| f.file_id),
+            page_url: m.page_url(),
+            source: match m.source {
+                Source::Nexus(_) => SourceKind::Nexus,
+                Source::Url(_) => SourceKind::Url,
+                Source::Bundled(_) => SourceKind::Bundled,
+            },
+            state: *state,
         })
         .collect();
-    let download_size = mods.iter().filter(|m| m.state != ModState::Installed).map(|m| m.size).sum();
+    let download_size = manifest
+        .mods
+        .iter()
+        .zip(&states)
+        .filter(|(_, state)| **state != ModState::Installed)
+        .map(|(m, _)| m.download_size())
+        .sum();
     let up_to_date = lock
         .as_ref()
         .is_some_and(|l| l.name == manifest.name && l.version == manifest.version && l.plugins == manifest.plugins)
@@ -334,14 +365,33 @@ fn install_mod(
     m: &ManifestMod,
     api_key: &str,
 ) -> Result<LockedMod> {
-    let file = m.nexus();
-    let archive_path = layout.downloads().join("Nexus").join(format!("{}-{}.archive", m.id, file.file_id));
+    let target = layout.mo2_mods().join(&m.name);
+    if let Source::Bundled(folder) = &m.source {
+        let files = write_bundled(manifest, folder, &target)?;
+        write_meta(&target, manifest, m, None)?;
+        ctx.success(format!("Installed {} {} ({files} files from the list)", m.name, m.version));
+        return Ok(LockedMod {
+            id: m.id.clone(),
+            folder: m.name.clone(),
+            source: m.source.clone(),
+            version: m.version.clone(),
+            blake3: m.blake3.clone().unwrap_or_default(),
+            files,
+        });
+    }
+    let archive_path = cached_archive(layout, m);
     if std::fs::metadata(&archive_path).is_ok_and(|meta| meta.len() == m.size) {
         ctx.info(format!("Using the downloaded archive of {}", m.name));
     } else {
-        ctx.progress(None, format!("Asking Nexus Mods for {}", m.name));
-        let url = nexus::download_link(api_key, file.mod_id, file.file_id)?;
-        download::download_file(ctx, &url, &archive_path, Some(m.size))?;
+        match &m.source {
+            Source::Nexus(file) => {
+                ctx.progress(None, format!("Asking Nexus Mods for {}", m.name));
+                let url = nexus::download_link(api_key, file.mod_id, file.file_id)?;
+                download::download_file(ctx, &url, &archive_path, Some(m.size))?;
+            }
+            Source::Url(url) => download::download_file(ctx, &url.link, &archive_path, Some(m.size))?,
+            Source::Bundled(_) => unreachable!("bundled mods have no archive"),
+        }
     }
 
     ctx.progress(None, format!("Checking {}", m.name));
@@ -363,25 +413,66 @@ fn install_mod(
     }
 
     ctx.progress(None, format!("Extracting {}", m.name));
-    let target = layout.mo2_mods().join(&m.name);
     let facts = list_facts(layout, manifest, &m.id);
-    let files = unpack(layout, &archive_path, &m.install, &facts, &target, &m.name, &m.id)?;
-    write_meta(&target, manifest, m, &archive_path)?;
+    let files = unpack(layout, &archive_path, &m.install, &facts, &target, &m.name, &m.id, Hidden::LeftOut)?;
+    write_meta(&target, manifest, m, Some(&archive_path))?;
     ctx.success(format!("Installed {} {} ({files} files)", m.name, m.version));
     Ok(LockedMod {
         id: m.id.clone(),
         folder: m.name.clone(),
-        source: m.source,
+        source: m.source.clone(),
         version: m.version.clone(),
         blake3: hash,
         files,
     })
 }
 
+/// Where the installer keeps a mod's archive: `Downloads/Nexus/<id>-<file>.archive`, or for a URL source
+/// `Downloads/Url/<id>-<BLAKE3's start>.archive`.
+pub fn cached_archive(layout: &Layout, m: &ManifestMod) -> PathBuf {
+    match &m.source {
+        Source::Nexus(file) => layout.downloads().join("Nexus").join(format!("{}-{}.archive", m.id, file.file_id)),
+        _ => {
+            let hash = m.blake3.as_deref().unwrap_or_default();
+            layout.downloads().join("Url").join(format!("{}-{}.archive", m.id, &hash[..hash.len().min(16)]))
+        }
+    }
+}
+
+/// Write a bundled mod's files from the manifest into `target`, replacing what was there. Returns how many.
+pub(crate) fn write_bundled(manifest: &Manifest, folder: &str, target: &Path) -> Result<u64> {
+    reset_dir(target)?;
+    let mut files = 0;
+    for file in manifest.bundled_files(folder) {
+        let path = target.join(file.split().1);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).at(parent)?;
+        }
+        std::fs::write(&path, file.bytes()?).at(&path)?;
+        files += 1;
+    }
+    rootbuilder::check_mod(target).map_err(|e| Error::Archive(format!("{folder}: {e}")))?;
+    Ok(files)
+}
+
+/// What [`unpack`] does with the files an install's `hide` names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Hidden {
+    /// The list's install: they stay out of the mod folder.
+    LeftOut,
+    /// The lab: renamed to `<name>.mohidden`, as MO2 hides a file, so the curator can see and undo it.
+    MoHidden,
+}
+
+/// MO2's suffix for a hidden file: its virtual Data folder leaves it out.
+pub const MOHIDDEN: &str = ".mohidden";
+
 /// Extract `archive_path` and build the MO2 mod folder `target` from it, replacing what was there.
 /// A plain install copies the data folder, and the `game_root` folder into `Root/`. A FOMOD install
-/// runs the archive's installer with the recorded choices, checked against `facts`. `label` names the
-/// mod in errors; `staging` names its extraction folder. Returns how many files the mod has.
+/// runs the archive's installer with the recorded choices, checked against `facts`. Then the files the
+/// install's `hide` names go, as `hidden` says. `label` names the mod in errors; `staging` names its
+/// extraction folder. Returns how many files the mod has (hidden ones aside).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn unpack(
     layout: &Layout,
     archive_path: &Path,
@@ -390,16 +481,17 @@ pub(crate) fn unpack(
     target: &Path,
     label: &str,
     staging: &str,
+    hidden: Hidden,
 ) -> Result<u64> {
     let staging = layout.downloads().join("_extract").join(staging);
     let _ = std::fs::remove_dir_all(&staging);
     archive::extract(archive_path, &staging)?;
     let fail = |e: String| Error::Archive(format!("{label}: {e}"));
     let files = match install {
-        Install::Plain { data, game_root } => {
+        Install::Plain { data, game_root, .. } => {
             copy_plain(&staging, data.as_deref(), game_root.as_deref(), target, fail)?
         }
-        Install::Fomod { choices } => {
+        Install::Fomod { choices, .. } => {
             let (root, run) = fomod_run(&staging, choices, facts).map_err(fail)?;
             if !run.problems.is_empty() {
                 return Err(fail(format!("its FOMOD choices don't fit the installer: {}", run.problems.join("; "))));
@@ -408,9 +500,63 @@ pub(crate) fn unpack(
             fomod::install(&root, &run, target)?
         }
     };
-    rootbuilder::check_mod(target).map_err(fail)?;
     let _ = std::fs::remove_dir_all(&staging);
-    Ok(files)
+    // A pattern that hides nothing fails the install, and no half-made folder stays behind.
+    let hid = match hide_files(target, install.hide(), hidden) {
+        Ok(hid) => hid,
+        Err(e) => {
+            let _ = std::fs::remove_dir_all(target);
+            return Err(fail(e));
+        }
+    };
+    rootbuilder::check_mod(target).map_err(fail)?;
+    Ok(files - hid)
+}
+
+/// Hide the files of the mod folder `dir` that a pattern matches ([`manifest::hide_matches`]). Each pattern must
+/// match a file: one that matches nothing is out of date. Returns how many files went.
+pub(crate) fn hide_files(dir: &Path, patterns: &[String], hidden: Hidden) -> std::result::Result<u64, String> {
+    if patterns.is_empty() {
+        return Ok(0);
+    }
+    let files: Vec<(PathBuf, String)> = walkdir::WalkDir::new(dir)
+        .into_iter()
+        .flatten()
+        .filter(|e| e.file_type().is_file())
+        .filter_map(|e| {
+            let rel = e.path().strip_prefix(dir).ok()?.to_string_lossy().replace('\\', "/");
+            let hidden_already = rel.to_lowercase().ends_with(MOHIDDEN);
+            (!hidden_already && !rel.eq_ignore_ascii_case("meta.ini")).then(|| (e.path().to_path_buf(), rel))
+        })
+        .collect();
+    // Every pattern is checked before a file moves.
+    let unused: Vec<&str> = patterns
+        .iter()
+        .filter(|p| !files.iter().any(|(_, rel)| manifest::hide_matches(p, rel)))
+        .map(String::as_str)
+        .collect();
+    if !unused.is_empty() {
+        return Err(format!("hide matches no file: {} (the archive changed? update `hide`)", unused.join(", ")));
+    }
+    let mut gone = 0;
+    for pattern in patterns {
+        for (path, _) in files.iter().filter(|(_, rel)| manifest::hide_matches(pattern, rel)) {
+            if !path.exists() {
+                continue; // Another pattern took it.
+            }
+            let result = match hidden {
+                Hidden::LeftOut => std::fs::remove_file(path),
+                Hidden::MoHidden => {
+                    let mut to = path.as_os_str().to_owned();
+                    to.push(MOHIDDEN);
+                    std::fs::rename(path, PathBuf::from(to))
+                }
+            };
+            result.map_err(|e| format!("couldn't hide {}: {e}", path.display()))?;
+            gone += 1;
+        }
+    }
+    Ok(gone)
 }
 
 /// Find, read and run the FOMOD installer in an extracted archive.
@@ -437,17 +583,25 @@ pub fn pin_archives(layout: &Layout, manifest: &mut Manifest) -> Result<Vec<Stri
     let (mut lines, mut problems) = (Vec::new(), Vec::new());
     for i in 0..manifest.mods.len() {
         let m = manifest.mods[i].clone();
-        let file = m.nexus();
-        let cached = layout.downloads().join("Nexus").join(format!("{}-{}.archive", m.id, file.file_id));
-        let found = [Some(cached), crate::curate::local_archive(layout, file.mod_id, file.file_id)]
+        let local = match &m.source {
+            Source::Nexus(file) => crate::curate::local_archive(layout, file.mod_id, file.file_id),
+            Source::Url(url) => crate::curate::local_url_archive(layout, url),
+            Source::Bundled(_) => {
+                lines.push(format!("{}: the list's own files, pinned by the build", m.id));
+                continue;
+            }
+        };
+        let found = [Some(cached_archive(layout, &m)), local]
             .into_iter()
             .flatten()
             .find(|p| std::fs::metadata(p).is_ok_and(|meta| meta.len() == m.size));
         let Some(archive) = found else {
-            lines.push(format!(
-                "{}: not on this PC, not pinned (`sovngarde curate get {} {}` downloads it)",
-                m.id, file.mod_id, file.file_id
-            ));
+            let get = match &m.source {
+                Source::Nexus(file) => format!("sovngarde curate get {} {}", file.mod_id, file.file_id),
+                Source::Url(url) => format!("sovngarde curate get --url {}", url.link),
+                Source::Bundled(_) => unreachable!(),
+            };
+            lines.push(format!("{}: not on this PC, not pinned (`{get}` downloads it)", m.id));
             continue;
         };
         let hash = hash_file(&archive)?;
@@ -456,23 +610,26 @@ pub fn pin_archives(layout: &Layout, manifest: &mut Manifest) -> Result<Vec<Stri
             continue;
         }
         manifest.mods[i].blake3 = Some(hash);
-        let Install::Fomod { choices } = &m.install else {
+        let needs_run = matches!(m.install, Install::Fomod { .. }) || !m.install.hide().is_empty();
+        if !needs_run {
             lines.push(format!("{}: pinned", m.id));
             continue;
-        };
-        let staging = layout.downloads().join("_extract").join(format!("pin-{}", m.id));
-        let _ = std::fs::remove_dir_all(&staging);
-        archive::extract(&archive, &staging)?;
-        let checked = fomod_run(&staging, choices, &list_facts(layout, manifest, &m.id)).and_then(|(root, run)| {
-            if !run.problems.is_empty() {
-                return Err(format!("its FOMOD choices don't fit the installer: {}", run.problems.join("; ")));
-            }
-            fomod::file_list(&root, &run).map_err(|e| e.to_string())
-        });
-        let _ = std::fs::remove_dir_all(&staging);
+        }
+        // Install it in a scratch folder: the FOMOD choices must fit, and each `hide` pattern must match a file.
+        let scratch = layout.downloads().join("_extract").join(format!("pin-{}-mod", m.id));
+        let facts = list_facts(layout, manifest, &m.id);
+        let staging = format!("pin-{}", m.id);
+        let checked = unpack(layout, &archive, &m.install, &facts, &scratch, &m.id, &staging, Hidden::LeftOut);
+        let _ = std::fs::remove_dir_all(&scratch);
         match checked {
-            Ok(files) => lines.push(format!("{}: pinned; its FOMOD choices install {} files", m.id, files.len())),
-            Err(e) => problems.push(format!("{}: {e}", m.id)),
+            Ok(files) if matches!(m.install, Install::Fomod { .. }) => {
+                lines.push(format!("{}: pinned; its FOMOD choices install {files} files", m.id))
+            }
+            Ok(files) => lines.push(format!("{}: pinned; {files} files once its hidden files are out", m.id)),
+            Err(e) => problems.push(match e {
+                Error::Archive(message) => message,
+                other => format!("{}: {other}", m.id),
+            }),
         }
     }
     if problems.is_empty() { Ok(lines) } else { Err(Error::Precondition(problems.join("\n"))) }
@@ -608,6 +765,11 @@ fn has_ext(path: &Path, exts: &[&str]) -> bool {
     path.extension().is_some_and(|e| exts.iter().any(|x| e.eq_ignore_ascii_case(x)))
 }
 
+/// The BLAKE3 of a file, as the manifest pins archives.
+pub fn hash_archive(path: &Path) -> Result<String> {
+    hash_file(path)
+}
+
 pub(crate) fn hash_file(path: &Path) -> Result<String> {
     let mut hasher = blake3::Hasher::new();
     let mut file = std::fs::File::open(path).at(path)?;
@@ -622,22 +784,32 @@ pub(crate) fn hash_file(path: &Path) -> Result<String> {
     Ok(hasher.finalize().to_hex().to_string())
 }
 
-fn write_meta(target: &Path, manifest: &Manifest, m: &ManifestMod, archive_path: &Path) -> Result<()> {
-    let file = m.nexus();
-    let archive = archive_path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let meta = format!(
-        "[General]\r\ngameName=SkyrimSE\r\nmodid={}\r\nversion={}\r\nnewestVersion={}\r\ninstallationFile={archive}\r\n\
-         repository=Nexus\r\nurl={}\r\nnotes=Installed by Sovngarde ({} {})\r\n\r\n[installedFiles]\r\n\
-         1\\modid={}\r\n1\\fileid={}\r\nsize=1\r\n",
-        file.mod_id,
-        m.version,
-        m.version,
-        file.page_url(),
-        manifest.name,
-        manifest.version,
-        file.mod_id,
-        file.file_id,
-    );
+/// MO2's `meta.ini` for a list mod. No commas in values: QSettings would read a list.
+fn write_meta(target: &Path, manifest: &Manifest, m: &ManifestMod, archive_path: Option<&Path>) -> Result<()> {
+    let archive =
+        archive_path.and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let version = m.version.replace(',', ".");
+    let notes = format!("Installed by Sovngarde ({} {})", manifest.name, manifest.version).replace(',', ".");
+    let meta = match &m.source {
+        Source::Nexus(file) => format!(
+            "[General]\r\ngameName=SkyrimSE\r\nmodid={}\r\nversion={version}\r\nnewestVersion={version}\r\n\
+             installationFile={archive}\r\nrepository=Nexus\r\nurl={}\r\nnotes={notes}\r\n\r\n[installedFiles]\r\n\
+             1\\modid={}\r\n1\\fileid={}\r\nsize=1\r\n",
+            file.mod_id,
+            file.page_url(),
+            file.mod_id,
+            file.file_id,
+        ),
+        Source::Url(url) => format!(
+            "[General]\r\ngameName=SkyrimSE\r\nmodid=0\r\nversion={version}\r\nnewestVersion={version}\r\n\
+             installationFile={archive}\r\nrepository=\r\nurl={}\r\nnotes={notes}\r\n",
+            url.link.replace(',', "%2C"),
+        ),
+        Source::Bundled(_) => format!(
+            "[General]\r\ngameName=SkyrimSE\r\nmodid=0\r\nversion={version}\r\nnewestVersion={version}\r\n\
+             installationFile=\r\nrepository=\r\nnotes={notes}. The list's own files.\r\n"
+        ),
+    };
     let path = target.join("meta.ini");
     std::fs::write(&path, meta).at(&path)
 }
@@ -799,7 +971,7 @@ mod tests {
             name: "Engine Fixes".into(),
             why: "Test".into(),
             source: Source::Nexus(NexusFile { mod_id: 1, file_id: 7 }),
-            install: Install::Plain { data: Some("Data".into()), game_root: Some("Preloader".into()) },
+            install: Install::Plain { data: Some("Data".into()), game_root: Some("Preloader".into()), hide: vec![] },
             version: "7".into(),
             size: std::fs::metadata(&archive).unwrap().len(),
             blake3: None,
@@ -812,7 +984,7 @@ mod tests {
         assert!(rootbuilder::deployable_paths(&layout).contains(&"tbb.dll".to_string()));
 
         // Root Builder would skip the whole mod; refuse it instead.
-        manifest.mods[0].install = Install::Plain { data: None, game_root: Some(".".into()) };
+        manifest.mods[0].install = Install::Plain { data: None, game_root: Some(".".into()), hide: vec![] };
         manifest.mods[0].source = Source::Nexus(NexusFile { mod_id: 1, file_id: 8 });
         std::fs::copy(&archive, layout.downloads().join("Nexus/fixes-8.archive")).unwrap();
         let err = install(&ctx, &layout, &manifest, "unused").unwrap_err();
@@ -908,7 +1080,7 @@ mod tests {
             name: "Particles".into(),
             why: "Test".into(),
             source: Source::Nexus(NexusFile { mod_id: 1, file_id: 5 }),
-            install: Install::Fomod { choices },
+            install: Install::Fomod { choices, hide: vec![] },
             version: "1".into(),
             size: std::fs::metadata(&archive).unwrap().len(),
             blake3: None,
@@ -931,7 +1103,7 @@ mod tests {
         assert_eq!(lines, ["particles: pinned; its FOMOD choices install 3 files"]);
         assert_eq!(pinned.mods[0].blake3.as_deref(), Some(hash_file(&archive).unwrap().as_str()));
         let mut stale = manifest.clone();
-        stale.mods[0].install = Install::Fomod { choices: vec![] };
+        stale.mods[0].install = Install::Fomod { choices: vec![], hide: vec![] };
         let err = pin_archives(&layout, &mut stale).unwrap_err().to_string();
         assert!(err.contains("particles: its FOMOD choices don't fit"), "{err}");
         let mut wrong = pinned.clone();
@@ -943,7 +1115,7 @@ mod tests {
         assert!(lines[0].contains("not on this PC") && elsewhere.mods[0].blake3.is_none(), "{lines:?}");
 
         // Choices that no longer fit stop the install, with the installer's options.
-        manifest.mods[0].install = Install::Fomod { choices: vec![] };
+        manifest.mods[0].install = Install::Fomod { choices: vec![], hide: vec![] };
         manifest.mods[0].source = Source::Nexus(NexusFile { mod_id: 1, file_id: 6 });
         std::fs::copy(&archive, layout.downloads().join("Nexus/particles-6.archive")).unwrap();
         let err = install(&ctx, &layout, &manifest, "unused").unwrap_err().to_string();
@@ -1005,5 +1177,99 @@ mod tests {
         manifest.mods.clear();
         assert_eq!(install(&ctx, &layout, &manifest, "unused").unwrap().removed, 1);
         assert!(!mod_dir.exists());
+    }
+
+    #[test]
+    fn installs_the_lists_own_files_links_and_hidden_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let layout = Layout::new(dir.path());
+        std::fs::create_dir_all(layout.profile()).unwrap();
+
+        // A file from a link, already in the installer's cache, with a texture to hide.
+        let mut zip_bytes = Vec::new();
+        {
+            let mut zip = zip::ZipWriter::new(std::io::Cursor::new(&mut zip_bytes));
+            for name in ["Tool.esp", "textures/tool/a.dds", "textures/tool/b.dds", "textures/keep.dds"] {
+                zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+                zip.write_all(b"x").unwrap();
+            }
+            zip.finish().unwrap();
+        }
+        let blake3 = blake3::hash(&zip_bytes).to_hex().to_string();
+        let mut manifest = manifest::bundled().unwrap();
+        manifest.min_app_version = manifest::SCHEMA_2_MIN_APP.into();
+        manifest.schema = 2;
+        manifest.sections.clear();
+        manifest.plugins = vec!["Tool.esp".into(), "Patch.esp".into()];
+        manifest.options.clear();
+        let tool = ManifestMod {
+            id: "tool".into(),
+            name: "Tool".into(),
+            why: "Test".into(),
+            source: Source::Url(manifest::UrlFile { link: "https://example.com/Tool.zip".into(), version: "1".into() }),
+            install: Install::Plain { data: None, game_root: None, hide: vec!["textures/tool/*.dds".into()] },
+            version: "1".into(),
+            size: zip_bytes.len() as u64,
+            blake3: Some(blake3),
+        };
+        let cached = cached_archive(&layout, &tool);
+        std::fs::create_dir_all(cached.parent().unwrap()).unwrap();
+        std::fs::write(&cached, &zip_bytes).unwrap();
+
+        // The list's own patch, in the manifest.
+        let file = manifest::ListFile {
+            path: "patch/Patch.esp".into(),
+            size: 5,
+            blake3: blake3::hash(b"patch").to_hex().to_string(),
+            data: "cGF0Y2g=".into(),
+        };
+        let hash = manifest::bundle_hash([("Patch.esp", file.blake3.as_str())]);
+        manifest.files = vec![file];
+        let patch = ManifestMod {
+            id: "patch".into(),
+            name: "Sovngarde Patch".into(),
+            why: "Test".into(),
+            source: Source::Bundled("patch".into()),
+            install: Install::default(),
+            version: "1.0.0".into(),
+            size: 5,
+            blake3: Some(hash),
+        };
+        manifest.mods = vec![tool, patch];
+        let manifest = manifest::parse(&manifest::to_json(&manifest).unwrap()).unwrap();
+        let st = status(&layout, &manifest);
+        assert_eq!(st.download_size, manifest.mods[0].size, "the list's own files download nothing");
+        assert_eq!((st.mods[1].mod_id, st.mods[1].page_url.as_deref()), (None, None));
+
+        let ctx = StepContext::detached(StepId::Modlist);
+        let report = install(&ctx, &layout, &manifest, "unused").unwrap();
+        assert_eq!(report.installed, 2);
+        let tool_dir = layout.mo2_mods().join("Tool");
+        assert!(tool_dir.join("Tool.esp").is_file() && tool_dir.join("textures/keep.dds").is_file());
+        assert!(!tool_dir.join("textures/tool/a.dds").exists(), "hidden files stay out");
+        assert_eq!(load_lock(&layout).unwrap().mods[0].files, 2);
+        let patch_dir = layout.mo2_mods().join("Sovngarde Patch");
+        assert_eq!(std::fs::read(patch_dir.join("Patch.esp")).unwrap(), b"patch");
+        assert!(std::fs::read_to_string(patch_dir.join("meta.ini")).unwrap().contains("The list's own files"));
+        assert!(status(&layout, &manifest).up_to_date);
+
+        // New bytes for the patch: it shows as changed and installs again.
+        let mut changed = manifest.clone();
+        changed.files[0].data = "cGF0Y2gy".into();
+        changed.files[0].size = 6;
+        changed.files[0].blake3 = blake3::hash(b"patch2").to_hex().to_string();
+        changed.mods[1].size = 6;
+        changed.mods[1].blake3 = Some(manifest::bundle_hash([("Patch.esp", changed.files[0].blake3.as_str())]));
+        assert_eq!(status(&layout, &changed).mods[1].state, ModState::Changed);
+        assert_eq!(install(&ctx, &layout, &changed, "unused").unwrap().installed, 1);
+        assert_eq!(std::fs::read(patch_dir.join("Patch.esp")).unwrap(), b"patch2");
+
+        // A hide pattern that matches nothing is out of date.
+        let mut stale = changed.clone();
+        stale.mods[0].install = Install::Plain { data: None, game_root: None, hide: vec!["textures/gone/*".into()] };
+        stale.mods[0].source =
+            Source::Url(manifest::UrlFile { link: "https://example.com/Tool.zip".into(), version: "2".into() });
+        let err = install(&ctx, &layout, &stale, "unused").unwrap_err().to_string();
+        assert!(err.contains("hide matches no file: textures/gone/*"), "{err}");
     }
 }

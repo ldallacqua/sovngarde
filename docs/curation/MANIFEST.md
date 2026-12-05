@@ -14,8 +14,10 @@ Create `modlist/mods/<id>.toml`.
   (`alternate-start-lal`). Changing it later reinstalls the mod.
 - **`name`:** the Nexus mod name, which is also the MO2 folder name. Unique, and valid as a Windows folder name.
 - **`why`:** one plain line on what it gives the player. The app may show it.
-- **`[source]`:** the Nexus mod id and file id from the lab.
-- **`[install]`:** how the archive becomes the mod folder, exactly as in the lab.
+- **`[source]`:** the Nexus mod id and file id from the lab. A file hosted outside Nexus is `url = { link, version }`,
+  and the list's own files are `bundled = "<folder>"` ("Our own files and links" below).
+- **`[install]`:** how the archive becomes the mod folder, exactly as in the lab, with the `hide` patterns the lab
+  used.
 - **Comments** carry the review. They're free (TOML allows them) and the build ignores them.
 
 ```toml
@@ -51,6 +53,20 @@ group = "DLL"
 select = ['SSE v1.5.97 ("Special Edition")']
 ```
 
+### Our own files and links
+
+- **The list's own files** (our patch plugin, MCM settings, a whole INI): put them in `modlist/files/<folder>/`, laid
+  out like the mod folder, and write a mod file with `[source] bundled = "<folder>"` and no `[install]`. Build and test
+  them in the lab with `curate install --bundled <folder>`. Note in the TOML what made them (an SSEEdit session, the
+  MCM page) so the next curator can redo them. They're in git, so they need no backup.
+- **A file outside Nexus:** `[source] url = { link = "https://...", version = "1.2" }`. Download it with `curate get
+  --url <link>` after the owner's yes on its size, and install it with `curate install --url <link>`. `modlist build`
+  hashes it from MO2's downloads: the manifest needs its BLAKE3.
+- **Hidden files:** `hide = ["path/in/mod.dds", "folder/"]` under `[install]`, the same patterns as `curate install
+  --hide`. Say in a comment why each one goes (the author's instructions, a conflict).
+- **An optional mod:** list it like any other mod, and name it in the choice of an `[[option]]` that turns it on
+  (`mods = ["<id>"]`, "Options" in [../MODLIST.md](../MODLIST.md)). Its other choices leave it off.
+
 ## 2. Place it in `modlist.toml`
 
 - **`[[section]]`:** add the id to the `mods` of the section it had in the lab, at the position it had there. The
@@ -77,6 +93,7 @@ select = ['SSE v1.5.97 ("Special Edition")']
 ```powershell
 cargo run -p sovngarde-cli -- modlist build --hash
 cargo run -p sovngarde-cli -- modlist build --check
+cargo run -p sovngarde-cli -- modlist lint
 cargo test --workspace
 ```
 
@@ -88,6 +105,10 @@ cargo test --workspace
 - `--hash` pins each archive on this PC (the lab's, in MO2's downloads) with its BLAKE3, and runs each FOMOD mod's
   installer with its choices. It fails when they no longer fit.
 - `--check` confirms `manifest.json` matches the TOML files (offline, for CI).
+- `modlist lint` runs the list health checks ("List health review" in [TESTING.md](TESTING.md)). Fix its errors
+  before the commit; read its warnings.
+- A list with a link, our own files, hidden files or an optional mod is schema 2 and needs Sovngarde 0.1.4: set
+  `min_app_version` to at least that.
 - The test suite checks the bundled manifest against its sources.
 - The manifest is compiled into the app (`manifest::bundled()`), so the app must be rebuilt (or `pnpm tauri dev`
   restarted) before the change reaches the installer on this PC. Players get it once it's published: "Publish a
@@ -105,8 +126,9 @@ This is the step that proves the manifest reproduces the lab.
    - mods only one profile enables, and mods in another place (MO2 priority, separators included);
    - plugins only one profile has active, and plugins in another place;
    - trial mods `Curation` still enables (the list doesn't install them);
-   - each recorded mod's missing, extra and resized files (`meta.ini` aside: the installer writes its own). A
-     difference usually means an installer choice or a `data` path doesn't match the lab.
+   - each recorded mod's missing, extra and resized files (`meta.ini` aside: the installer writes its own; files
+     `hide` leaves out don't count). A difference usually means an installer choice, a `data` path or a `hide`
+     pattern doesn't match the lab.
 
    Sovngarde's own mods (the settings mods and the in-world test's) don't count. Fix every difference, then compare
    again until it says the lab and the installed list match.
@@ -166,10 +188,8 @@ INI values a mod needs are built: a list option (`[[option]]` in `modlist.toml`,
 [../MODLIST.md](../MODLIST.md)) sets keys in a profile INI or in a mod's INI under Data, with a choice per graphics
 preset. A tweak in `crates/core/data/ini-tweaks.json` still suits a setting every player wants and can turn off.
 
+Hiding files, our own files, links and optional mods are built too (section 1, "Our own files and links").
+
 | Need | Planned feature | Meanwhile |
 |---|---|---|
-| Hiding some of a mod's files | `install` kind `paths` | Priority, or don't ship the mod. |
-| Our own files: patches, MCM settings, whole INIs | `files[]`, from `modlist/files/` | TOML comments and the changelog. They can't ship yet. Single INI values can: see below. |
 | SFW and NSFW variants | `when = { nsfw = … }` | No adult-only mods. Record both file ids. |
-| Optional mods | `optional` | None. |
-| Files outside Nexus | `source` kinds `url` and `bundled` | Not supported. |

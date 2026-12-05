@@ -46,8 +46,8 @@ MO2's left pane and the Conflicts tab show the same thing for loose files; use t
   wrong-version copy winning. Keep the newest build that works on 1.5.97, and make sure it wins.
 - **Interface files (`.swf`).** Menus from different mods replace each other whole. Check that the winner is the
   one the list wants, and that it's built for the list's SkyUI.
-- **Files a mod's author says to delete or hide.** The manifest can't hide files yet (the planned `paths`
-  install). Until then, solve it with priority, or don't ship the mod.
+- **Files a mod's author says to delete or hide.** Hide them: `hide` in the mod's `[install]`, tried in the lab with
+  `curate install --hide` ("Hidden files" in [../MODLIST.md](../MODLIST.md)). Say in a comment why each goes.
 
 ## 2. Record conflicts
 

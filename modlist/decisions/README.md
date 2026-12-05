@@ -19,6 +19,19 @@ A single mod that passes every criterion needs no record. Its TOML comments and 
 - **Never delete or rewrite an accepted record.** When a decision changes, write a new record, and mark the old one
   `superseded by NNNN`.
 - Link the record from the research note, the TOML comments and the changelog entry it affects.
+- Give its "Confirmation" a `**Check:**` line for each thing `sovngarde modlist lint` can check. A check that fails
+  on an accepted record is an error; on a proposed record, a warning. Rejected and superseded records aren't
+  checked. The forms:
+
+  | Check | Holds when |
+  |---|---|
+  | `` `mod <id>` `` / `` `no-mod <id>` `` | The list has the mod / doesn't. |
+  | `` `pin <id> <file id>` `` | The mod pins that Nexus file. |
+  | `` `section <id> "<section>"` `` | The mod is in that section. |
+  | `` `plugin "<name>"` `` | The load order has the plugin. |
+  | `` `loads-before "<plugin>" "<plugin>"` `` | Both are in the load order, the first one earlier. |
+
+  Quotes are needed only around a name with spaces. One check per line: `- **Check:** `pin unofficial-patch 209150``.
 
 ## Records
 

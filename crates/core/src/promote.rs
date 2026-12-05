@@ -359,15 +359,16 @@ fn sovngarde_mod(name: &str) -> bool {
         || gametest::world::is_test_mod(name)
 }
 
-/// A mod folder's files (lowercase paths with `/`) and sizes, `meta.ini` aside.
-fn files_of(dir: &Path) -> BTreeMap<String, u64> {
+/// A mod folder's files (lowercase paths with `/`) and sizes, `meta.ini` and hidden files (`.mohidden`) aside.
+pub(crate) fn files_of(dir: &Path) -> BTreeMap<String, u64> {
     walkdir::WalkDir::new(dir)
         .into_iter()
         .flatten()
         .filter(|e| e.file_type().is_file())
         .filter_map(|e| {
             let rel = e.path().strip_prefix(dir).ok()?.to_string_lossy().replace('\\', "/").to_lowercase();
-            (rel != "meta.ini").then(|| (rel, e.metadata().map(|m| m.len()).unwrap_or(0)))
+            (rel != "meta.ini" && !rel.ends_with(modlist::MOHIDDEN))
+                .then(|| (rel, e.metadata().map(|m| m.len()).unwrap_or(0)))
         })
         .collect()
 }

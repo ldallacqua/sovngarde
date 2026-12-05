@@ -29,7 +29,8 @@
   (`modlist/loot/userlist.yaml`) and a second sort that must change nothing; placing a mod in the lab (`curate
   place`); file and record overlap reports (`curate conflicts`); SSEEdit's record comparison without a click
   (`curate sseedit`, `curate records`); the lab's order into `modlist.toml` (`curate order`); and the lab against
-  the one-click install (`curate diff`). The process they serve: [curation/README.md](curation/README.md)
+  the one-click install (`curate diff`); the Wabbajack lists that use a mod (`curate usage`); vanilla asset coverage
+  (`curate coverage`); and the list health checks (`modlist lint`). The process they serve: [curation/README.md](curation/README.md)
   ("Tools"). Players' machines never run LOOT. What's still missing: "Curator gaps" below.
 - **Signed releases** with auto-update: done in the app (own setup, signed `latest.json`, see
   [RELEASING.md](RELEASING.md)). Next: the first published release, then Windows code signing.
@@ -39,16 +40,14 @@
 What an agent still can't do alone when the owner says "install the lighting mods". Closed on 2026-12-05: the
 list's LOOT rules, the second sort, placing a mod, writing the order into `modlist.toml`, comparing the lab with the
 one-click install, the Anniversary plugins' order in the lab, LOOT messages Root Builder makes wrong, and a test
-that keeps LOOT's masterlist branch on libloot's version.
+that keeps LOOT's masterlist branch on libloot's version. Then: the list's own files in the manifest (`files[]`,
+`bundled` mods), files from links (`url`), hidden files (`hide`), optional mods (an option's choice turns them on),
+new sections made by `curate place`, `modlist lint`, `curate usage` and `curate coverage`.
 
 | Gap | Why it matters | Next step |
 |---|---|---|
-| Our own files in the list (`files[]` from `modlist/files/`) | A conflict that needs our own patch plugin, MCM settings or a whole INI can't ship. Lighting mods often need one. | Manifest field, installer, signed with the list. |
-| Hiding some of a mod's files (`install` kind `paths`) | Only priority can hide a file today. | Manifest field and installer. |
-| Optional mods, SFW/NSFW variants, sources outside Nexus | Not supported. | Manifest fields (MANIFEST.md, "What the manifest can't say yet"). |
-| A new section in the lab | `curate place --section` needs the separator to exist. | Make the separator from the command. Meanwhile by hand (INSTALL.md, "Place it"). |
-| `modlist lint` | The list health checklist in TESTING.md runs by hand. | A command that checks it. |
-| `curate usage`, `curate coverage` | Wabbajack lists' use of a mod and vanilla asset coverage are looked up by hand. | Commands, when research needs them often. |
+| SFW/NSFW variants | No adult-only mods can go in. | `when = { nsfw = … }` (MANIFEST.md, "What the manifest can't say yet"). |
+| The first list that uses schema 2 | Sovngarde 0.1.4 reads links, our own files, hidden files and optional mods; 0.1.3 can't. | Release 0.1.4 before a list needs them. |
 | Bethesda's own dirty plugins | LOOT finds 44 dirty. Cleaning them is a list-wide decision. | A decision record, with the owner. |
 | The list's own repository, `beta` and `stable` channels | One channel today. | MANIFEST.md, "Release". |
 

@@ -1,6 +1,6 @@
 # Installing in the lab
 
-How to install an approved mod by hand in the `Curation` profile, so it can be reviewed and tested before it goes
+How to install an approved mod in the `Curation` profile, so it can be reviewed and tested before it goes
 into the manifest. Part of the [curation process](README.md).
 
 The lab install is a rehearsal of what the one-click installer will do later. Every choice made here (which file,
@@ -90,6 +90,15 @@ index (which may be missing or lowercase for some files). After the download, ch
 
   The same tables go in the mod's TOML as `[[install.choices]]` (see [MANIFEST.md](MANIFEST.md)). Explain any
   choice that isn't obvious in a comment.
+- **Files to leave out:** when the author says to delete a file, or one breaks something on 1.5.97, add `--hide
+  <pattern>` (repeatable; MCP `hide`): a path in the mod folder with `/`, `*` for part of a name, `**` for part of a
+  path, a trailing `/` for a folder. The lab renames those files to `.mohidden`, as MO2 hides a file, and the patterns
+  become `hide = [...]` in the TOML. A pattern that hides nothing fails the install.
+- **A file from a link** (not on Nexus): `curate get --url <link>` shows its size, and downloads it into MO2's
+  downloads with `--yes` after the owner's yes. Then `curate install --url <link>`.
+- **The list's own files** (a patch we made, MCM settings, a whole INI): put them in `modlist/files/<folder>/`, laid
+  out like a mod folder, and install them with `curate install --bundled <folder>`. Change the files there, never
+  in the lab's copy, and install again.
 - **Plain archives by hand:** the folder that maps onto `Data` becomes the mod folder. Note when you had to pick a
   subfolder (that becomes `data = "…"` in the TOML).
 - **Root files:** put them in the mod's `Root/` folder. Never put a `Data` folder inside `Root/`: Root Builder
@@ -110,7 +119,9 @@ sovngarde curate place "Lux Patch" --after "Lux"       # wins Lux's file conflic
 sovngarde curate place "Old Fix" --before "USSEP"      # loses to it
 ```
 
-It prints the section and the mods next to it. MCP: `curate_place`. `curate install` puts every trial on top, so
+It prints the section and the mods next to it. MCP: `curate_place`. A section the lab doesn't have yet is made
+first: where `modlist.toml`'s `[[section]]` blocks put it, or where `--after-section <name>` or `--before-section
+<name>` say (a new section in the list too). `curate install` puts every trial on top, so
 place each one before the owner's test; `curate diff` later shows a mod the lab and the list place differently.
 
 - **Fixed ends.** Foundations go first: SKSE plugins everything depends on (Address Library, BEES), engine fixes,
@@ -121,10 +132,9 @@ place each one before the owner's test; `curate diff` later shows a mod the lab 
 - **Check an author's order instructions against the files.** "Install after X and let it overwrite" is followed
   after you've checked which files actually overlap ([CONFLICTS.md](CONFLICTS.md)).
 - **Sections.** Put a trial mod in the section it will have in the manifest's `[[section]]` blocks
-  ([MANIFEST.md](MANIFEST.md)), in the lab too. A new section is a separator in the lab: a `<Name>_separator`
-  folder in `MO2/mods` with a `meta.ini` (notes `Curation section`), written below its mods in `Curation`'s
-  `modlist.txt` while MO2 is closed. Name sections by what they do (Foundation, Shaders, Landscape, Patches),
-  without numbers, so a new one never forces a renumbering.
+  ([MANIFEST.md](MANIFEST.md)), in the lab too. `curate place --section` makes a new one as an MO2 separator. Name
+  sections by what they do (Foundation, Shaders, Landscape, Patches), without numbers, so a new one never forces a
+  renumbering.
 
 ## 6. Plugins
 
@@ -144,9 +154,9 @@ place each one before the owner's test; `curate diff` later shows a mod the lab 
   in [../MODLIST.md](../MODLIST.md)) sets keys in a profile INI or in a mod's INI under Data, with a choice per
   graphics preset. A setting every player wants and can turn off can also be a tweak in Sovngarde's catalog
   (`crates/core/data/ini-tweaks.json`). Try the values in the lab's INIs first.
-- **MCM settings:** note the defaults the list should change.
-- The manifest can't ship whole config files of our own yet. Record those changes in the TOML comments and the
-  changelog, so they're ready when it can ([MANIFEST.md](MANIFEST.md), "What the manifest can't say yet").
+- **MCM settings and whole config files:** the list ships them as its own files (`modlist/files/`, "Our own files
+  and links" in [MANIFEST.md](MANIFEST.md)). Make them in the lab, copy them there, and install them with `curate
+  install --bundled` to test what players will get.
 
 ## 8. Leave it tidy
 

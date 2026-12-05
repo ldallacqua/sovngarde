@@ -37,6 +37,9 @@
 //! | [`conflicts`] | Curation lab: files and records two mods both change, without a program |
 //! | [`sseedit`]   | Curation lab: SSEEdit installed and run without a click, record by record |
 //! | [`promote`]   | Curation lab to list: the load order into modlist.toml, the lab against the install |
+//! | [`coverage`]  | Curation lab: the game's textures and meshes the mods replace, by folder |
+//! | [`usage`]     | Curator research: the Wabbajack lists that use a mod, and their files |
+//! | [`lint`]      | `modlist lint`: the list health review's mechanical checks         |
 //! | [`bsa`]       | The files inside a Skyrim SE archive (`.bsa`)                     |
 //! | [`builds`]    | The installed list and the release candidate, side by side        |
 //! | [`plugin`]    | Plugin headers: flags, form version, masters                      |
@@ -51,6 +54,7 @@ pub mod conflicts;
 pub mod constants;
 pub mod context;
 pub mod copy;
+pub mod coverage;
 pub mod curate;
 pub mod downgrade;
 pub mod download;
@@ -64,6 +68,7 @@ pub mod hardware;
 pub mod ini;
 pub mod lab;
 pub mod launch;
+pub mod lint;
 pub mod listfeed;
 pub mod listoptions;
 pub mod manifest;
@@ -84,6 +89,7 @@ pub mod steam;
 pub mod steam_console;
 pub mod tweaks;
 pub mod update;
+pub mod usage;
 pub mod vcruntime;
 pub mod workspace;
 

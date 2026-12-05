@@ -52,6 +52,9 @@ cargo run -p sovngarde-cli -- curate conflicts  # what the lab's trial mods shar
 cargo run -p sovngarde-cli -- curate records    # what their records lose, through SSEEdit (`curate sseedit` installs it)
 cargo run -p sovngarde-cli -- curate order      # the lab's load order against modlist.toml (`--write` copies it)
 cargo run -p sovngarde-cli -- curate diff       # the lab against the one-click install (`--record` first)
+cargo run -p sovngarde-cli -- curate usage 272  # the Wabbajack lists that use a mod, and the files they pin
+cargo run -p sovngarde-cli -- curate coverage   # the game's textures and meshes the lab's mods replace
+cargo run -p sovngarde-cli -- modlist lint      # the list health checks, before a list release
 ```
 
 On deep Windows paths set `CARGO_TARGET_DIR` to a short folder if linking fails.
@@ -108,8 +111,8 @@ research, the owner's approval, an install in the `Curation` MO2 profile, a conf
 the manifest entry, a check that the one-click install matches the lab, and a changelog entry with save safety.
 "Install mod X" from the owner starts that process. It doesn't skip it.
 
-- Research with the `curate` commands (`sovngarde curate search|info|files|describe|preview`, or the `curate_*`
-  MCP tools). Their flags are leads; read the source before you act on one.
+- Research with the `curate` commands (`sovngarde curate search|info|files|describe|preview|usage|coverage`, or the
+  `curate_*` MCP tools). Their flags are leads; read the source before you act on one.
 - Download lab files with `curate get <mod> <file>`: show the owner what it prints first, and add `--yes` (MCP:
   `confirmSize`) only after their yes on that file and size.
 - **The curator does the lab work; the owner tests.** Install the mod and its requirements with `curate install`,
@@ -117,7 +120,8 @@ the manifest entry, a check that the one-click install matches the lab, and a ch
   SSEEdit without a click), and leave `Curation` ready to play, with what to try. Read a FOMOD's
   options with `curate fomod`, choose each one on purpose, and install with `--choices`; ask the owner only when a
   choice matters. The owner launches the game, tests, and gives the go-ahead; only then change
-  the manifest (`curate order --write` for the plugins, `curate diff` to check the one-click install). The owner tests with the app's "Play release candidate" button; the gold Play stays on the list.
+  the manifest (`curate order --write` for the plugins, `curate diff` to check the one-click install, `modlist lint`
+  before the commit). The owner tests with the app's "Play release candidate" button; the gold Play stays on the list.
 - **The old list is a reference.** When the owner names mods "we chose before", read
   [skyrim-modlist-decisions](https://github.com/ldallacqua/skyrim-modlist-decisions) for the mods and their
   dependencies, then research each one as it is today and install current versions that work on 1.5.97

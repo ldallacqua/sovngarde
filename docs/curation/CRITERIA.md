@@ -28,13 +28,13 @@ takeaway or research note.
    and "optional" requirements are judged on their own.
 3. **It works with the Anniversary content.** Every Creation Club file stays in the game. Look for patches the mod
    needs for Creation Club content, and for notes like "Anniversary users also need …".
-4. **It comes from Nexus Mods, and the file can be downloaded.** The manifest only supports Nexus files for now.
-   Files in MAIN, UPDATE, OPTIONAL or MISCELLANEOUS are fine. An ARCHIVED file still downloads, but its author can
-   remove it at any time, and `modlist build` warns about it: say so in the takeaway. A file hosted elsewhere waits
-   for the planned `source` kinds.
+4. **The file can be downloaded, best from Nexus Mods.** Files in MAIN, UPDATE, OPTIONAL or MISCELLANEOUS are fine.
+   An ARCHIVED file still downloads, but its author can remove it at any time, and `modlist build` warns about it:
+   say so in the takeaway. A file hosted elsewhere can be a `url` source when its link is stable and https: pinned by
+   BLAKE3, so a changed file stops the install instead of slipping in.
 5. **Sovngarde can install it.** The installer handles `.7z`, `.zip` and `.rar` archives: plain ones, with `data`
    or `gameRoot` paths when needed, and FOMOD installers run with recorded choices (see "Manifest format" in
-   [../MODLIST.md](../MODLIST.md)). Not yet: hiding some of a mod's files, and files hosted outside Nexus.
+   [../MODLIST.md](../MODLIST.md)). It can hide some of a mod's files (`hide`) and install files from a link.
 6. **It doesn't fight the list's foundations.** Foundations are the choices that many mods depend on: the game
    version, the renderer, the body, the animation framework, the base bug-fix patch. The decision records name
    them. A mod that needs a different foundation is a decision for the owner, not an install.
@@ -44,7 +44,8 @@ takeaway or research note.
    The manifest can't express that yet (the planned `when` field), so no adult-only mod goes in for now. For a mod
    with SFW and NSFW variants, record both file ids in the research note.
 9. **We don't redistribute it.** The manifest only references the author's file. If the list needs a changed copy
-   (cleaned, converted, patched), check the mod's Permissions tab and ask the author first.
+   (cleaned, converted, patched), check the mod's Permissions tab and ask the author first. The list's own files
+   (`modlist/files/`) are our own work, such as a patch we made or our settings: never a copy of an author's file.
 
 ## Judgment criteria
 
@@ -67,8 +68,8 @@ Weigh these, and write the result down:
 - **Size.** Download size and disk space.
 - **Fit with the list's direction.** The owner sets it, and the decision records hold it. Don't infer a style the
   owner hasn't stated.
-- **Configuration.** Sensible defaults. If it needs settings changed (INI or MCM), the list must be able to ship
-  them (see [MANIFEST.md](MANIFEST.md), "What the manifest can't say yet").
+- **Configuration.** Sensible defaults. Settings the list changes ship as list options (INI values) or as the list's
+  own files (MCM settings, whole INIs): see [MANIFEST.md](MANIFEST.md), "Our own files and links".
 
 ## Red flags
 

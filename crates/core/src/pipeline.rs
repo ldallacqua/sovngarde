@@ -438,6 +438,8 @@ fn step_modlist(settings: &Settings, layout: &Layout, ctx: &StepContext) -> Resu
         // The load order is still rewritten, so a fix to it reaches workspaces already on this list version
         // (2026-12-02: the Anniversary plugins that 1.5.97's Skyrim.ccc doesn't list were left off).
         modlist::write_load_order(layout, &manifest.plugins)?;
+        // That made every list plugin active: the options turn the optional mods that are off back off.
+        listoptions::apply(layout, MO2_PROFILE, &manifest.options, settings, settings.graphics_preset)?;
         return skipped(format!(
             "{} {} is already installed ({} mods)",
             manifest.name,

@@ -83,7 +83,8 @@ about a block lower on the page sets `scroll`, a CSS selector: the screenshot sc
   id starts with `game`, `settings` or `studio` opens that view with setup finished, unless it ends in
   `-before-setup`; one ending in `-amd` or `-unknown` gets that PC.
 - Other views: `settings-app` (Settings) and `studio-tweaks` (INI Studio).
-- Mod list: `modlist-vcruntime` (no Visual C++ runtime), `modlist-vcruntime-old` (14.38), `modlist-update` and
+- Mod list: `modlist-vcruntime` (no Visual C++ runtime), `modlist-vcruntime-old` (14.38), `modlist-own-files`
+  (the last two mods are the list's own files and a link: a source badge, no Nexus link), `modlist-update` and
   `modlist-update-new-game` (0.2.1 installed, the app offers the bundled list). Ready: `ready-list-update`,
   `ready-list-update-new-game` and `ready-list-needs-app` (a published list for a newer app).
 - Updates: `update-ready` (the title bar pill), `update-downloading` (its ring), `update-dialog`,

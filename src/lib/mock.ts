@@ -7,7 +7,7 @@ import skyrimIni from "../../crates/core/data/templates/Skyrim.ini?raw";
 import prefsIni from "../../crates/core/data/templates/SkyrimPrefs.ini?raw";
 import tweakCatalog from "../../crates/core/data/ini-tweaks.json";
 import modlistManifest from "../../modlist/manifest.json";
-import { largeBuilds, mockBuilds } from "./mockBuilds";
+import { largeBuilds, mockBuilds, nexusOf } from "./mockBuilds";
 import { MOCK_HARDWARE, MOCK_PROFILES, mockGraphicsInfo, resolvePreset } from "./mockGraphics";
 import type { Backend } from "./backend";
 import { STAGES, type StageId } from "./journey";
@@ -657,17 +657,23 @@ export function createMockBackend(): Backend {
   }
 
   function modlistStatus(): ModlistStatus {
-    const mods: ModView[] = modlistManifest.mods.map((m) => ({
-      id: m.id,
-      name: m.name,
-      why: m.why,
-      version: m.version,
-      size: m.size,
-      modId: m.source.nexus.modId,
-      fileId: m.source.nexus.fileId,
-      pageUrl: `https://www.nexusmods.com/skyrimspecialedition/mods/${m.source.nexus.modId}`,
-      state: state.mods.includes(m.id) ? "installed" : "pending",
-    }));
+    // The review scenario for mods that aren't Nexus files: the last two stand for the list's own files and a link.
+    const ownFiles = scenarioId === "modlist-own-files" ? modlistManifest.mods.slice(-2).map((m) => m.id) : [];
+    const mods: ModView[] = modlistManifest.mods.map((m) => {
+      const nexus = ownFiles.includes(m.id) ? undefined : nexusOf(m.source);
+      return {
+        id: m.id,
+        name: m.name,
+        why: m.why,
+        version: m.version,
+        size: m.size,
+        modId: nexus?.modId ?? null,
+        fileId: nexus?.fileId ?? null,
+        pageUrl: nexus ? `https://www.nexusmods.com/skyrimspecialedition/mods/${nexus.modId}` : null,
+        source: nexus ? ("nexus" as const) : ownFiles[0] === m.id || "bundled" in m.source ? ("bundled" as const) : ("url" as const),
+        state: state.mods.includes(m.id) ? "installed" : "pending",
+      };
+    });
     return {
       name: modlistManifest.name,
       version: modlistManifest.version,
@@ -858,7 +864,7 @@ export function createMockBackend(): Backend {
           log(step, "info", label);
           progress(step, null, `Asking Nexus Mods for ${m.name}`);
           await sleep(450);
-          const file = `${m.id}-${m.source.nexus.fileId}.archive`;
+          const file = `${m.id}-${nexusOf(m.source)?.fileId ?? "list"}.archive`;
           await animate(step, Math.min(2600, Math.max(700, m.size / 2500)), (f) => `${file} — ${formatBytes(f * m.size)} / ${formatBytes(m.size)}`);
           progress(step, null, `Extracting ${m.name}`);
           await sleep(500);

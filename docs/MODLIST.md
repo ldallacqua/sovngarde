@@ -120,7 +120,7 @@ modpacks), which works well at this scale.
 ```
 modlist.toml          list name, version, channel, game, minAppVersion, sections and mod order (= MO2 priority), load order
 mods/<slug>.toml      one file per mod: source, install method, FOMOD choices, why it is in the list
-files/                files we author (INIs, configs, our own patches), installed as-is
+files/<folder>/       the list's own files (patches, MCM settings, whole INIs): one folder per bundled mod
 ```
 
 ```toml
@@ -132,7 +132,7 @@ why = "One line on why it is in the list."
 nexus = { mod = 12345, file = 67890 }
 
 [install]
-kind = "fomod"   # "plain" | "fomod" (planned: "paths")
+kind = "fomod"   # "plain" | "fomod"
 
 [[install.choices]]
 step = "Main"
@@ -166,8 +166,9 @@ mods = ["unofficial-patch"]
 
 **What the app downloads (one file per release):** `manifest.json`, written by a `sovngarde modlist build`
 command from the TOML files. The command checks every mod against Nexus, fills in versions and sizes, sorts keys
-into one canonical form and signs the result (`manifest.json.minisig`). Our `files/` ship as a release asset
-(`files.zip`), and the manifest lists each file's hash.
+into one canonical form and signs the result (`manifest.json.minisig`). The list's own files ship inside it
+(`files[]`, see "Other sources" below), so the signature covers them and the list compiled into the app carries
+them. A `files.zip` release asset was the first plan; it would have needed a second download and its own check.
 
 **Built so far:** `modlist build` (and `--check`, which fails when `manifest.json` is stale), `--hash` (below)
 and the schema version check. The app compiles in the list it was built with (`manifest::bundled()`), and since
@@ -193,12 +194,19 @@ Fields of the published JSON:
 - `schema`, `version`, `channel`, `game` (`skyrimse`, `1.5.97`, `edition: anniversary`), `minAppVersion`
 - `savesFrom` (optional): the oldest list version whose saves still load on this one. The app warns before an
   update that would break the player's saves.
-- `mods[]`, in priority order: `id`, `name`, `why`, `source` (`nexus { modId, fileId }`), `install`
-  (`plain { data?, gameRoot? }` or `fomod { choices }`), `version`, `size`, `blake3?`
+- `mods[]`, in priority order: `id`, `name`, `why`, `source` (`nexus { modId, fileId }`, `url { link, version }`
+  or `bundled "<folder>"`), `install` (`plain { data?, gameRoot?, hide? }` or `fomod { choices, hide? }`),
+  `version`, `size`, `blake3?`
 - `plugins[]`: load order of the list's own plugins, all enabled
-- Planned: `source` `url` / `bundled`, `install` `paths`, `optional` mods, mods that
-  apply only for a player choice (for example `when = { nsfw = true }` for CBBE, `false` for NeverNude), `ini` (tweak
-  ids plus raw overrides), `files[]` (our own config files, with target path and hash)
+- `options[]`: the list's settings ("Options" below)
+- `files[]`: the list's own files, sorted by `path` (`<folder>/<path in the mod>`), each with `size`, `blake3` and
+  `data` (base64)
+- Planned: mods that apply only for a player choice (for example `when = { nsfw = true }` for CBBE, `false` for
+  NeverNude), and `ini` (tweak ids)
+
+**Schema 2.** A list with a link, the list's own files, hidden files or optional mods is `schema` 2 and needs
+Sovngarde 0.1.4 (`minAppVersion`). `modlist build` writes schema 1 for a list that uses none of them, so older
+apps keep reading it.
 
 A `plain` install copies the archive's data folder into `MO2/mods/<name>/`. Two optional fields:
 
@@ -245,6 +253,43 @@ doesn't match a BLAKE3 the list already has fails the build.
 Install state is recorded locally in `<workspace>/.sovngarde/modlist.lock.json`, so an update is a diff between
 the lockfile and the new manifest: added, removed and changed mods. The `modlist` step already works this way:
 it removes mods that left the list, keeps unchanged ones and reinstalls changed ones.
+
+### Other sources (built 2026-12-05)
+
+A mod comes from Nexus, from a link, or from the list itself:
+
+```toml
+[source]
+nexus = { mod = 12345, file = 67890 }
+# or: a file hosted outside Nexus. The version is the curator's: links have none.
+url = { link = "https://example.com/files/Tool-1.2.zip", version = "1.2" }
+# or: the list's own files, from files/<folder>/ next to modlist.toml
+bundled = "sovngarde-lighting-patch"
+```
+
+- **`url`:** https only, no spaces, and its last path segment is a safe file name. Its `blake3` is required: a
+  link can change under the list. `curate get --url <link>` downloads it for the lab, and `modlist build` hashes
+  it from MO2's downloads. The installer downloads it once into `Downloads/Url/` and checks size and BLAKE3.
+- **`bundled`:** the files of `files/<folder>/` as they are, laid out like a mod folder (`Root/` for files next to
+  `SkyrimSE.exe`). Its `[install]` stays the default. The build puts the files in the manifest, at most 8 MiB in
+  all, and sets the mod's `size` and `blake3` from them. Its `version` is the list version that last changed them.
+  A file in `files/` that no bundled mod installs fails the build. Players download nothing for it.
+
+### Hidden files (built 2026-12-05)
+
+`hide` leaves some of a mod's files out, when the author says to delete one or a file breaks something on 1.5.97:
+
+```toml
+[install]
+kind = "plain"
+hide = ["textures/effects/fxfluidstreams.dds", "docs/", "meshes/**/*.bak"]
+```
+
+- Paths in the mod folder, with `/`, matched without case. `*` stands for any part of one name, `**` for any part
+  of a path, folders included, and a trailing `/` hides a whole folder.
+- Every pattern must hide a file. One that hides nothing means the archive changed: the install fails and says so.
+- Players' installs leave the files out. The lab renames them to `<name>.mohidden`, as MO2 hides a file, so
+  `curate conflicts` and `curate diff` skip them too.
 
 ### List updates (built 2026-12-04)
 
@@ -300,6 +345,10 @@ ini = [
 - **Updates.** The lockfile keeps the installed options. An update names the options it adds and the ones whose
   effect changes (new wording alone doesn't count). After the update, the Ready screen points to the Game tab, and
   the new ones carry a "New" mark there the first time it opens. A first install marks nothing new.
+- **Optional mods.** A choice can turn mods on: `mods = ["lux"]` on the choice. A mod an option names is optional:
+  the list installs it like any other, and at each Play the choice in use enables its mods and disables the
+  option's other mods in MO2, with their plugins. A plugin stays active while another enabled mod (or the game)
+  has it. A mod belongs to one option at most. A choice may have no `ini` when its option turns mods.
 
 ## Load order (decided 2026-11-29)
 

@@ -80,9 +80,14 @@ Before every release, and at least once a month:
 
 Write the review's result in the changelog, even when it finds nothing.
 
-The planned `modlist lint` will run the mechanical part of this review. As in the first list's checks, each check
-should name the decision record it enforces: a failed check on an accepted decision fails the run, and one on a
-proposed decision only warns.
+**Start with `sovngarde modlist lint`** (MCP `modlist_lint`). It runs the mechanical part of this review: the
+sources and `manifest.json` agree, every archive has its BLAKE3, each mod file has its `# Conflicts`, `# Load order`
+and `# Save safety` comments, the changelog has the version's entry and says what happens to saves, the app's
+Portuguese covers the list's mods, sections and options, the plugin budget, and the lab (Overwrite empty, `Default`
+selected, trial mods named, `curate order` agreeing). `--nexus` also asks Nexus about every pinned file. It reads
+the decision records too: each `**Check:**` line is a check that names its record. A failed check on an accepted
+decision is an error, which fails the run; on a proposed decision it only warns (the forms are in
+[../../modlist/decisions/README.md](../../modlist/decisions/README.md)). The rest of the list above needs a person.
 
 ## Updating a mod already in the list
 

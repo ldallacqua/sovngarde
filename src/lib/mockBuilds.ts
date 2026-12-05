@@ -4,6 +4,11 @@
 import modlistManifest from "../../modlist/manifest.json";
 import type { BuildMod, BuildPlugin, BuildSection, Builds } from "./types";
 
+/** A manifest mod's Nexus file. undefined: the list's own files (`bundled`) or a file from a link (`url`). */
+export function nexusOf(source: object): { modId: number; fileId: number } | undefined {
+  return (source as { nexus?: { modId: number; fileId: number } }).nexus;
+}
+
 interface MockState {
   /** Ids of the list's mods that are installed. */
   installed: string[];
@@ -28,7 +33,7 @@ export function mockBuilds(state: MockState, candidate: boolean): Builds {
     .map((m) => ({
       name: m.name,
       version: m.version,
-      modId: m.source.nexus.modId,
+      modId: nexusOf(m.source)?.modId ?? null,
       section: sectionOf(m.id),
       inList: true,
       inCandidate: candidate,

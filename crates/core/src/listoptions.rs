@@ -16,6 +16,10 @@
 //!   test) get the list the app offers: the release candidate.
 //! - An update that adds or changes an option records it in the lockfile (`optionsUnseen`) until the player opens
 //!   Game options, which show it as new.
+//! - An option can also turn the list's optional mods on and off: each choice names the mods it turns on
+//!   (`mods`). The list installs every optional mod, so a switch downloads nothing: [`apply`] enables the mods of
+//!   the choice in use and disables the option's other mods, and makes their plugins active or not. A plugin
+//!   another enabled mod (or the Stock Game) also has stays active. Only mods the profile lists are touched.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -82,6 +86,11 @@ pub struct Applied {
     pub written: Vec<String>,
     /// Profile INIs the options name that the profile doesn't have yet. The `ini` step makes them.
     pub missing: Vec<String>,
+    /// Optional mods (MO2 folders) this run enabled, and the ones it disabled.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub enabled_mods: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub disabled_mods: Vec<String>,
     /// Mod Organizer 2 was open and closed first.
     pub closed_mo2: bool,
 }
@@ -92,6 +101,16 @@ pub fn for_profile(layout: &Layout, profile: &str) -> Vec<ListOption> {
         modlist::load_lock(layout).map(|lock| lock.options).unwrap_or_default()
     } else {
         listfeed::current().map(|m| m.options).unwrap_or_default()
+    }
+}
+
+/// The MO2 folder of each list mod, by id, for `profile`: the installed list's for `Default`, the offered list's for
+/// the others (as [`for_profile`]).
+pub fn mod_folders(layout: &Layout, profile: &str) -> BTreeMap<String, String> {
+    if profile == MO2_PROFILE {
+        modlist::load_lock(layout).map(|l| l.mods.into_iter().map(|m| (m.id, m.folder)).collect()).unwrap_or_default()
+    } else {
+        listfeed::current().map(|m| m.mods.into_iter().map(|m| (m.id, m.name)).collect()).unwrap_or_default()
     }
 }
 
@@ -211,9 +230,62 @@ pub fn apply(
         }
     }
 
+    // Optional mods: the choice in use turns its mods on, and the option's other mods off.
+    let folders = mod_folders(layout, profile);
+    let (mut want_on, mut want_off) = (Vec::new(), Vec::new());
+    for option in options {
+        let choice = resolve(option, settings, preset);
+        for id in option.mods() {
+            if let Some(folder) = folders.get(id) {
+                if choice.mods.iter().any(|m| m == id) { &mut want_on } else { &mut want_off }.push(folder.clone());
+            }
+        }
+    }
+    let wanted = |name: &str, list: &[String]| list.iter().any(|f| f.eq_ignore_ascii_case(name));
+    let before = mo2::read_modlist_in(&dir);
+    let modlist: Vec<mo2::ModEntry> = before
+        .iter()
+        .cloned()
+        .map(|mut m| {
+            if m.managed && !m.separator {
+                if wanted(&m.name, &want_on) {
+                    m.enabled = true;
+                } else if wanted(&m.name, &want_off) {
+                    m.enabled = false;
+                }
+            }
+            m
+        })
+        .collect();
+    let toggled: Vec<(String, bool)> = before
+        .iter()
+        .zip(&modlist)
+        .filter(|(a, b)| a.enabled != b.enabled)
+        .map(|(_, b)| (b.name.clone(), b.enabled))
+        .collect();
+    // Their plugins: active while an enabled mod (or the Stock Game) has them.
+    let enabled_dirs: Vec<PathBuf> = modlist
+        .iter()
+        .filter(|m| m.enabled && m.managed && !m.separator)
+        .map(|m| layout.mo2_mods().join(&m.name))
+        .chain([layout.stock_game().join("Data")])
+        .collect();
+    let plugins_now = mo2::read_plugins_in(&dir);
+    let mut plugin_changes: Vec<(String, bool)> = Vec::new();
+    for m in modlist.iter().filter(|m| wanted(&m.name, &want_on) || wanted(&m.name, &want_off)) {
+        for plugin in top_plugins(&layout.mo2_mods().join(&m.name)) {
+            let active = enabled_dirs.iter().any(|d| d.join(&plugin).is_file());
+            let listed = plugins_now.iter().find(|p| p.name.eq_ignore_ascii_case(&plugin));
+            if listed.is_some_and(|p| p.enabled != active)
+                && !plugin_changes.iter().any(|(p, _)| p.eq_ignore_ascii_case(&plugin))
+            {
+                plugin_changes.push((plugin, active));
+            }
+        }
+    }
+
     // Data files: the copy the profile's other mods provide (or the Stock Game's), with the choices set.
     let mod_dir = layout.mo2_mods().join(LIST_MOD);
-    let modlist = mo2::read_modlist_in(&dir);
     let mut files: Vec<(PathBuf, String)> = Vec::new();
     for (path, values) in data_values.values() {
         let base = modlist
@@ -248,8 +320,14 @@ pub fn apply(
     let ours_or_gone = !mod_dir.is_dir() || is_ours(&meta);
     let remove = !needs_mod && ours_or_gone && (listed.is_some() || mod_dir.is_dir());
 
-    let changes =
-        !profile_docs.is_empty() || !changed_files.is_empty() || !stale.is_empty() || write_meta || enable || remove;
+    let changes = !profile_docs.is_empty()
+        || !changed_files.is_empty()
+        || !stale.is_empty()
+        || write_meta
+        || enable
+        || remove
+        || !toggled.is_empty()
+        || !plugin_changes.is_empty();
     let mut closed_mo2 = false;
     if changes && launch::mo2_running(layout) {
         launch::close_mo2(layout, MO2_CLOSE_TIMEOUT);
@@ -264,6 +342,16 @@ pub fn apply(
     }
 
     let mut written = Vec::new();
+    if !toggled.is_empty() {
+        mo2::set_mods_enabled_in(&dir, &toggled)?;
+        written.push(rel(&dir.join("modlist.txt")));
+    }
+    if !plugin_changes.is_empty() {
+        mo2::set_plugins_active_in(&dir, &plugin_changes)?;
+        written.push(rel(&dir.join("plugins.txt")));
+    }
+    let enabled_mods = toggled.iter().filter(|(_, on)| *on).map(|(n, _)| n.clone()).collect();
+    let disabled_mods = toggled.iter().filter(|(_, on)| !*on).map(|(n, _)| n.clone()).collect();
     if !profile_docs.is_empty() {
         tweaks::backup_inis_in(layout, &dir)?;
         for (path, doc) in &profile_docs {
@@ -308,7 +396,20 @@ pub fn apply(
             written.push(rel(&mod_dir));
         }
     }
-    Ok(Applied { profile: profile.to_string(), choices, written, missing, closed_mo2 })
+    let mut seen = BTreeSet::new();
+    written.retain(|w| seen.insert(w.clone()));
+    Ok(Applied { profile: profile.to_string(), choices, written, missing, enabled_mods, disabled_mods, closed_mo2 })
+}
+
+/// The plugins at the top of a mod folder.
+fn top_plugins(dir: &Path) -> Vec<String> {
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().is_file() && crate::plugin::is_plugin(&e.path()))
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect()
 }
 
 /// Put [`LIST_MOD`] above every mod of `profile`, when the profile has it. The `modlist` step calls this after it

@@ -20,8 +20,8 @@ fn grass() -> ListOption {
         default: "far".into(),
         presets: BTreeMap::from([("Low".to_string(), "game".to_string())]),
         choices: vec![
-            OptionChoice { id: "far".into(), name: "Far".into(), ini: ini("true", "100000") },
-            OptionChoice { id: "game".into(), name: "Game".into(), ini: ini("false", "-1") },
+            OptionChoice { id: "far".into(), name: "Far".into(), ini: ini("true", "100000"), mods: vec![] },
+            OptionChoice { id: "game".into(), name: "Game".into(), ini: ini("false", "-1"), mods: vec![] },
         ],
     }
 }
@@ -35,8 +35,8 @@ fn trees() -> ListOption {
         default: "many".into(),
         presets: BTreeMap::new(),
         choices: vec![
-            OptionChoice { id: "many".into(), name: "Many".into(), ini: ini("200") },
-            OptionChoice { id: "game".into(), name: "Game".into(), ini: ini("40") },
+            OptionChoice { id: "many".into(), name: "Many".into(), ini: ini("200"), mods: vec![] },
+            OptionChoice { id: "game".into(), name: "Game".into(), ini: ini("40"), mods: vec![] },
         ],
     }
 }
@@ -252,4 +252,77 @@ fn states_show_the_installed_options_and_mark_seen_clears_them() {
     assert!(mark_seen(&layout).unwrap());
     assert!(!states(&layout, &settings, Some(&offered))[0].unseen);
     assert!(!mark_seen(&layout).unwrap());
+}
+
+/// An option that turns the optional mod `lux` (folder "Lux") on and off.
+fn lighting() -> ListOption {
+    let choice = |id: &str, mods: &[&str]| OptionChoice {
+        id: id.into(),
+        name: id.into(),
+        ini: vec![],
+        mods: mods.iter().map(|m| m.to_string()).collect(),
+    };
+    ListOption {
+        id: "lighting".into(),
+        name: "Lighting".into(),
+        why: "Test.".into(),
+        default: "lux".into(),
+        presets: BTreeMap::from([("Low".to_string(), "vanilla".to_string())]),
+        choices: vec![choice("lux", &["lux"]), choice("vanilla", &[])],
+    }
+}
+
+#[test]
+fn options_turn_optional_mods_and_their_plugins_on_and_off() {
+    let (_dir, layout) = workspace();
+    let file = |rel: &str, text: &str| {
+        let path = layout.mo2().join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    file("profiles/Default/modlist.txt", "# header\r\n+Lux\r\n+Patch\r\n+SKSE64\r\n");
+    file("profiles/Default/plugins.txt", "# header\r\n*Lux.esp\r\n*Shared.esp\r\n*Other.esp\r\n");
+    file("mods/Lux/Lux.esp", "");
+    file("mods/Lux/Shared.esp", "");
+    file("mods/Patch/Shared.esp", "");
+    let lock = Lockfile {
+        name: "List".into(),
+        version: "1.0.0".into(),
+        installed_at: chrono::Utc::now(),
+        mods: ["lux", "patch"]
+            .iter()
+            .map(|id| modlist::LockedMod {
+                id: id.to_string(),
+                folder: if *id == "lux" { "Lux".into() } else { "Patch".into() },
+                source: crate::manifest::Source::Bundled(id.to_string()),
+                version: "1".into(),
+                blake3: String::new(),
+                files: 1,
+            })
+            .collect(),
+        plugins: vec![],
+        updating_to: None,
+        options: vec![lighting()],
+        options_unseen: vec![],
+    };
+    modlist::save_lock(&layout, &lock).unwrap();
+    let mut settings = Settings::default();
+
+    // The default choice turns Lux on: already on, nothing to write.
+    let on = apply(&layout, "Default", &[lighting()], &settings, GraphicsPreset::High).unwrap();
+    assert!(on.written.is_empty() && on.enabled_mods.is_empty(), "{on:?}");
+
+    // Low picks vanilla: Lux goes off with its own plugin. Shared.esp stays: Patch has it too.
+    let off = apply(&layout, "Default", &[lighting()], &settings, GraphicsPreset::Low).unwrap();
+    assert_eq!(off.disabled_mods, ["Lux"]);
+    assert_eq!(modlist_lines(&layout)[1], "-Lux");
+    let plugins = read(&layout, "profiles/Default/plugins.txt");
+    assert!(plugins.contains("\r\nLux.esp\r\n*Shared.esp\r\n*Other.esp"), "{plugins}");
+
+    // The player picks Lux again.
+    settings.list_options.insert("lighting".into(), "lux".into());
+    let back = apply(&layout, "Default", &[lighting()], &settings, GraphicsPreset::Low).unwrap();
+    assert_eq!(back.enabled_mods, ["Lux"]);
+    assert!(read(&layout, "profiles/Default/plugins.txt").contains("*Lux.esp"));
+    assert_eq!(modlist_lines(&layout)[1], "+Lux");
 }

@@ -168,16 +168,17 @@ Curation happens in a test profile. Never in the player's profile.
 
 ## Tools
 
-What exists today, what to use meanwhile, and what is planned. The commands live in `crates/core/src/curate.rs`
-(Nexus), `crates/core/src/lab.rs` (the lab), `crates/core/src/conflicts.rs` (files and record overlaps) and
-`crates/core/src/sseedit.rs` (SSEEdit), with thin CLI (`sovngarde curate …`) and MCP (`curate_*`) wrappers, as
-[../../AGENTS.md](../../AGENTS.md) describes. Add the planned ones the same way.
+What exists today, and what to use for each job. The commands live in `crates/core/src/curate.rs` (Nexus),
+`crates/core/src/usage.rs` (Wabbajack lists), `crates/core/src/lab.rs` (the lab), `crates/core/src/conflicts.rs`
+(files and record overlaps), `crates/core/src/coverage.rs` (vanilla assets), `crates/core/src/sseedit.rs` (SSEEdit)
+and `crates/core/src/lint.rs` (list health), with thin CLI (`sovngarde curate …`, `sovngarde modlist lint`) and MCP
+wrappers, as [../../AGENTS.md](../../AGENTS.md) describes. Add new ones the same way.
 
 ### The `curate` commands
 
-`search`, `info`, `files`, `describe` and `preview` read Nexus's public API: no API key, no download. `get`
-downloads one file. `install`, `sort` and `select` work on the lab and need MO2 closed. `conflicts` and `records`
-only read the lab. From a checkout, run them with `cargo run -q -p sovngarde-cli -- curate …`. Every command but
+`search`, `info`, `files`, `describe` and `preview` read Nexus's public API: no API key, no download. `usage`
+reads Wabbajack's published list reports. `get` downloads one file. `install`, `place`, `sort` and `select` work on
+the lab and need MO2 closed. `conflicts`, `records`, `diff` and `coverage` only read the lab. From a checkout, run them with `cargo run -q -p sovngarde-cli -- curate …`. Every command but
 `select` takes `--json`. A mod can be given as its id or its Nexus link; `--mod` takes the MO2 mod's name.
 
 | Command | What it shows |
@@ -187,10 +188,11 @@ only read the lab. From a checkout, run them with `cargo run -q -p sovngarde-cli
 | `curate files <mod>` | Every file, newest first: id, category, version, size, date and flags (`--all` adds removed files). |
 | `curate describe <mod>` | The description as plain text (`--raw` gives the author's BBCode). |
 | `curate preview <mod> <file>` | What one file contains, from Nexus's index of archive contents, with flags. |
-| `curate get <mod> <file>` | Without `--yes`: the file, its size in bytes and where it would go. Nothing is downloaded. With `--yes`: downloads it into MO2's downloads folder, checks the size and the MD5 against Nexus, and prints the MD5 and BLAKE3. Needs the owner's yes and their Nexus Premium account. |
+| `curate usage <mod>` | The Wabbajack lists that use the mod and the file each pins, from Wabbajack's published reports (cached a day; `--refresh`). Lists are found by the mod's Nexus name. A list with BEES most likely runs 1.5.97, so its files are leads for a 1.5.97 file. Reads 10 list reports (`--limit`, at most 40). |
+| `curate get <mod> <file>` | Without `--yes`: the file, its size in bytes and where it would go. Nothing is downloaded. With `--yes`: downloads it into MO2's downloads folder, checks the size and the MD5 against Nexus, and prints the MD5 and BLAKE3. Needs the owner's yes and their Nexus Premium account. `curate get --url <link>` does the same for a file outside Nexus (a manifest `url` source), with its BLAKE3 for the manifest. |
 | `curate fomod <mod> <file>` | A downloaded file's FOMOD installer: every step, group and option, with each option's type for this game, and the groups that need a choice. With `--choices <file.toml>`, the problems or the files those choices install. Installs nothing; no network. |
-| `curate install <mod> <file>` | Installs a downloaded file as an MO2 mod named after the Nexus mod (`--name` to change it), on top of `Curation`, with its plugins enabled. Prints each plugin's masters, ESL flag and form version, missing masters, BSAs and INIs. A FOMOD installer needs `--choices <file.toml>`: it runs with them, as the list's installer will. |
-| `curate place <mod>` | Moves a mod in `Curation`'s priority order: `--after <mod>` (a higher priority: it wins that mod's file conflicts), `--before <mod>`, or `--section <name>` (the section's highest priority, the end of its `mods`). MO2 must be closed. |
+| `curate install <mod> <file>` | Installs a downloaded file as an MO2 mod named after the Nexus mod (`--name` to change it), on top of `Curation`, with its plugins enabled. Prints each plugin's masters, ESL flag and form version, missing masters, BSAs and INIs. A FOMOD installer needs `--choices <file.toml>`: it runs with them, as the list's installer will. `--hide <pattern>` (repeatable) renames the files a manifest `hide` pattern names to `.mohidden`. `--url <link>` installs a file `curate get --url` downloaded; `--bundled <folder>` installs the list's own files from `modlist/files/<folder>/`. |
+| `curate place <mod>` | Moves a mod in `Curation`'s priority order: `--after <mod>` (a higher priority: it wins that mod's file conflicts), `--before <mod>`, or `--section <name>` (the section's highest priority, the end of its `mods`). A section the lab lacks is made: where `modlist.toml` puts it, or at `--after-section` / `--before-section <name>`. MO2 must be closed. |
 | `curate sort` | Sorts `Curation`'s plugins with LOOT (masterlist downloaded fresh) and the list's rules (`modlist/loot/userlist.yaml`; `--list` names another list folder), and writes its `plugins.txt` and `loadorder.txt`. Sorts twice and says when the second sort moves a plugin. Prints the order, LOOT's notes ("Unsure" when a note depends on a mod's `Root/` file), the list's rules, the installed plugins left off, and how many of Bethesda's own plugins LOOT finds dirty. |
 | `curate select <profile>` | Picks the profile MO2 opens when started by hand. The app's Play buttons pick their own. |
 | `curate conflicts` | The files and records the trial mods share with other mods in `Curation`, pair by pair: who wins, how many, what kind, examples, and flags (scripts, SKSE plugins, menus, BSAs that don't load, a full Overwrite). `--mod <name>` (repeat it) checks those mods; `--all` checks every mod; `--paths` lists every path. Seconds, no SSEEdit. |
@@ -198,12 +200,14 @@ only read the lab. From a checkout, run them with `cargo run -q -p sovngarde-cli
 | `curate records` | Runs SSEEdit without a click on `Curation` and lists each record where a plugin's change loses to a later plugin, with the fields it loses, per record and per plugin. Flags lost scripts, keywords, leveled list entries, navmeshes and other changes that matter, critical conflicts, and winners that undo every change. Same `--mod` and `--all`. About 15 seconds. |
 | `curate order` | Compares `Curation`'s load order with `plugins = [...]` in `modlist.toml`: new, gone and moved plugins, and active plugins left out because their mod has no `mods/<id>.toml` yet. `--write` puts the lab's order there, comments kept. |
 | `curate diff` | Compares `Curation` with the one-click install (`Default`): enabled mods in MO2 order, active plugins in load order, trial mods left, and each mod's files against the record `--record` takes before the Mod list stage. Reads files only. |
+| `curate coverage` | How many of the game's textures and meshes `Curation`'s mods replace (`Default` without a lab), by folder (`--depth`, `--under textures/architecture`). `--mod <name>` (repeat it; enabled or not) or `--file <mod> <file>` (from Nexus's index, nothing downloaded): how many those replace, and how many no other enabled mod does. Counts files, not looks. |
 
 Over MCP the same tools are `curate_search`, `curate_info`, `curate_files`, `curate_describe`,
-`curate_preview`, `curate_get` (its `confirmSize` takes the place of `--yes`: the size in bytes the owner said yes
-to), `curate_fomod`, `curate_install` (both take `choices`), `curate_place`, `curate_sort` (takes `list`),
+`curate_preview`, `curate_usage`, `curate_get` (its `confirmSize` takes the place of `--yes`: the size in bytes the
+owner said yes to; `url` for a link), `curate_fomod`, `curate_install` (both take `choices`; `install` also `url`,
+`bundled` and `hide`), `curate_place` (`afterSection`, `beforeSection`), `curate_sort` (takes `list`),
 `curate_conflicts`, `curate_sseedit` (`confirmSize` installs, `open` opens), `curate_records`, `curate_order` (takes
-`list` and `write`) and `curate_diff` (takes `record`).
+`list` and `write`), `curate_diff` (takes `record`), `curate_coverage` and `modlist_lint`.
 
 **Flags are leads, not verdicts.** A `warn` flag is something to check before the mod can go in. An `info` flag is a
 fact worth knowing. The flags look for:
@@ -221,16 +225,16 @@ What the commands print from Nexus (versions, requirements, file lists, descript
 
 ### Every job
 
-| Job | Today | Planned |
+| Job | How | Status |
 |---|---|---|
 | Search Nexus. Read a mod's summary, requirements, files and description. | `curate search`, `curate info`, `curate files`, `curate describe` | Exists |
-| Count the Wabbajack lists that use a mod, and the files they pin | Wabbajack's published list reports | `curate usage` |
+| Count the Wabbajack lists that use a mod, and the files they pin | `curate usage` | Exists |
 | See what an archive holds without downloading it | `curate preview` | Exists |
-| Which vanilla assets still look vanilla, and how many a candidate would replace | A look in game, and `curate preview` of the candidate | `curate coverage` |
+| Which vanilla assets still look vanilla, and how many a candidate would replace | `curate coverage`, then a look in game | Exists |
 | Download one pinned file | `curate get <mod> <file>` (Premium), or MO2's "Mod Manager Download" on the file's page | Exists |
 | Install a plain archive in the lab | `curate install <mod> <file>` | Exists |
 | Run a FOMOD installer with recorded choices | `curate fomod` to read it, `curate install … --choices` | Exists. The manifest's `kind = "fomod"` runs the same code |
-| Place a mod in the lab profile | `curate install` puts it on top; `curate place` moves it | Exists |
+| Place a mod in the lab profile | `curate install` puts it on top; `curate place` moves it and makes a new section | Exists |
 | Asset conflicts | `curate conflicts`: loose files and BSAs, by the game's rules | Exists |
 | Plugin headers: masters, ESL flag, form version | `curate install` | Exists. Record counts: `curate conflicts` |
 | Which records two plugins both change | `curate conflicts` | Exists |
@@ -239,11 +243,10 @@ What the commands print from Nexus (versions, requirements, file lists, descript
 | The lab's load order into the manifest | `curate order --write` | Exists |
 | Compare the lab with the one-click install | `curate diff --record`, the Mod list stage, then `curate diff` ([MANIFEST.md](MANIFEST.md)) | Exists |
 | The manifest matches its TOML files | `sovngarde modlist build --check`, and `cargo test --workspace` | Exists |
-| List health | The checklists in [TESTING.md](TESTING.md) | `modlist lint` |
+| List health | `modlist lint`, then the rest of the checklist in [TESTING.md](TESTING.md) | Exists |
 
-Until a planned command exists, do that job with the tool in the "Today" column. **Commands first:** use a
-command whenever one does the job, so the work runs without a screen. When a job truly needs a GUI (MO2, SSEEdit's
-window) and no command does it, the owner allows the curator to drive it through computer use. Write down what you
+**Commands first:** use a command whenever one does the job, so the work runs without a screen. When a job truly
+needs a GUI (MO2, SSEEdit's window) and no command does it, the owner allows the curator to drive it through computer use. Write down what you
 will click and choose before starting, never save in SSEEdit's window, and report what you did. A job you had to do
 by hand twice is a command to build.
 

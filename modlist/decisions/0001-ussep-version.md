@@ -45,6 +45,8 @@ greater". The owner said yes on 2026-12-02.
 The USSEP entry in `modlist/mods/` pins Nexus 266, file 209150. `sovngarde curate install` reports
 `Unofficial Skyrim Special Edition Patch.esp` with a 1.70 header and only the base game as masters.
 
+- **Check:** `pin unofficial-patch 209150`
+
 ## Revisit when
 
 - Sovngarde moves to a newer game version, or switches to the 1.6 masters.

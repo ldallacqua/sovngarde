@@ -322,9 +322,13 @@ export interface ModView {
   why: string;
   version: string;
   size: number;
-  modId: number;
-  fileId: number;
-  pageUrl: string;
+  /** The Nexus mod and file. null: the list's own files, or a file from a link. */
+  modId: number | null;
+  fileId: number | null;
+  /** The mod's Nexus page. null when it isn't a Nexus file. */
+  pageUrl: string | null;
+  /** Where its files come from: Nexus, a link outside Nexus, or the list's own files. */
+  source: "nexus" | "url" | "bundled";
   state: ModState;
 }
 

@@ -25,7 +25,10 @@ What was chosen, and why it beat the other options.
 
 ## Confirmation
 
-How to check that the list still follows this decision: a command, a test, or a manual check.
+How to check that the list still follows this decision: a command, a test, or a manual check. Each thing
+`sovngarde modlist lint` can check gets a line (the forms are in [README.md](README.md)):
+
+- **Check:** `mod example-mod`
 
 ## Revisit when
 

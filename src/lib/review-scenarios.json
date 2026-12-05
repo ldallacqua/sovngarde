@@ -322,6 +322,12 @@
     "goal": "Update an old Visual C++ runtime, then check again."
   },
   {
+    "id": "modlist-own-files",
+    "stage": "modlist",
+    "goal": "Install a list whose last two mods are the list's own files and a file from a link: their rows say where the files come from and have no Nexus link.",
+    "scroll": "[data-review=mod-rows] > li:nth-last-child(6)"
+  },
+  {
     "id": "modlist-update",
     "stage": "modlist",
     "goal": "Review what a list update changes and start it, or leave it for later."

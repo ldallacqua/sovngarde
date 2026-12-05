@@ -303,8 +303,8 @@ fn focus_mods(layout: &Layout, focus: &Focus, sources: &[Source]) -> Result<Vec<
 }
 
 /// Every file under `dir`: its path in lowercase with backslashes, and as written. A mod's own
-/// `meta.ini` is MO2's, not the game's.
-fn walk(dir: &Path, is_mod: bool) -> Vec<(String, String)> {
+/// `meta.ini` is MO2's, not the game's, and MO2 leaves out the files it hides (`.mohidden`).
+pub(crate) fn walk(dir: &Path, is_mod: bool) -> Vec<(String, String)> {
     walkdir::WalkDir::new(dir)
         .into_iter()
         .flatten()
@@ -312,7 +312,7 @@ fn walk(dir: &Path, is_mod: bool) -> Vec<(String, String)> {
         .filter_map(|e| {
             let rel = e.path().strip_prefix(dir).ok()?.to_string_lossy().replace('/', "\\");
             let lower = rel.to_ascii_lowercase();
-            (!(is_mod && lower == "meta.ini")).then_some((lower, rel))
+            (!(is_mod && (lower == "meta.ini" || lower.ends_with(modlist::MOHIDDEN)))).then_some((lower, rel))
         })
         .collect()
 }
@@ -341,7 +341,7 @@ pub(crate) fn load_order(layout: &Layout, profile: &Path) -> Vec<String> {
 
 /// Where a BSA loads: the game's own archives (`Skyrim - *.bsa`, listed in its INI) first, then
 /// each with its plugin. None: no active plugin has its name, so the game doesn't load it.
-fn archive_rank(lower: &str, from_game: bool, rank: &HashMap<String, usize>) -> Option<i64> {
+pub(crate) fn archive_rank(lower: &str, from_game: bool, rank: &HashMap<String, usize>) -> Option<i64> {
     let stem = lower.strip_suffix(".bsa")?;
     if from_game && stem.starts_with("skyrim - ") {
         return Some(-1);

@@ -102,7 +102,7 @@ fn describes_an_update_from_the_lockfile() {
         .map(|m| modlist::LockedMod {
             id: m.id.clone(),
             folder: m.name.clone(),
-            source: m.source,
+            source: m.source.clone(),
             version: m.version.clone(),
             blake3: String::new(),
             files: 1,

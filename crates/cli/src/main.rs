@@ -17,8 +17,8 @@ use sovngarde_core::pipeline::{self, RunOptions};
 use sovngarde_core::settings::{self, Settings};
 use sovngarde_core::workspace::Layout;
 use sovngarde_core::{
-    conflicts, context, curate, gametest, graphics, hardware, lab, launch, listfeed, listoptions, mo2, modlist, nexus,
-    promote, snapshot, sseedit, status, tweaks,
+    conflicts, context, coverage, curate, gametest, graphics, hardware, lab, launch, lint, listfeed, listoptions, mo2,
+    modlist, nexus, promote, snapshot, sseedit, status, tweaks, usage,
 };
 
 #[derive(Parser)]
@@ -168,6 +168,19 @@ enum ModlistAction {
         #[arg(long, conflicts_with = "check")]
         offline: bool,
     },
+    /// The list health review's mechanical checks: the sources and manifest.json, each mod file's review
+    /// comments, the changelog, the Portuguese text, the decision records' checks, and this workspace's lab when it
+    /// has one. Fails when a check finds an error.
+    Lint {
+        /// Folder with modlist.toml.
+        #[arg(long, default_value = "modlist")]
+        dir: PathBuf,
+        /// Also ask Nexus about every pinned file: archived, old version or gone.
+        #[arg(long)]
+        nexus: bool,
+        #[arg(long)]
+        json: bool,
+    },
     /// The list's settings (grass distance, …): each option, its choices and the one in use.
     Options {
         /// Pick a choice: `<option>=<choice>`, or `<option>=auto` to let Sovngarde pick. Repeatable.
@@ -239,37 +252,54 @@ enum CurateAction {
         #[arg(long)]
         json: bool,
     },
-    /// Download one file into MO2's downloads for the lab, checked against Nexus's MD5.
-    /// Without --yes it only shows the file, its size and where it would go.
+    /// Download one file into MO2's downloads for the lab, checked against Nexus's MD5 (or, with
+    /// --url, a file from a link outside Nexus, with its BLAKE3 for the manifest). Without --yes it
+    /// only shows the file, its size and where it would go.
     Get {
         /// Mod id or Nexus link.
-        #[arg(value_name = "MOD")]
-        mod_ref: String,
+        #[arg(value_name = "MOD", required_unless_present = "url")]
+        mod_ref: Option<String>,
         /// File id, or a link with file_id=.
-        #[arg(value_name = "FILE")]
-        file_ref: String,
-        /// Download it: the owner said yes to this file and size. Needs Nexus Premium.
+        #[arg(value_name = "FILE", required_unless_present = "url")]
+        file_ref: Option<String>,
+        /// An https:// link to a file outside Nexus (a manifest `url` source) instead.
+        #[arg(long, value_name = "LINK", conflicts_with_all = ["mod_ref", "file_ref"])]
+        url: Option<String>,
+        /// Download it: the owner said yes to this file and size. A Nexus file needs Nexus Premium.
         #[arg(long)]
         yes: bool,
         #[arg(long)]
         json: bool,
     },
-    /// Install a file `get` downloaded as an MO2 mod, on top of the Curation profile, and
-    /// check its plugins. MO2 must be closed.
+    /// Install a file `get` downloaded (or the list's own files) as an MO2 mod, on top of the
+    /// Curation profile, and check its plugins. MO2 must be closed.
     Install {
         /// Mod id or Nexus link.
-        #[arg(value_name = "MOD")]
-        mod_ref: String,
+        #[arg(value_name = "MOD", required_unless_present_any = ["url", "bundled"])]
+        mod_ref: Option<String>,
         /// File id, or a link with file_id=.
-        #[arg(value_name = "FILE")]
-        file_ref: String,
-        /// MO2 folder name (default: the Nexus mod name).
+        #[arg(value_name = "FILE", required_unless_present_any = ["url", "bundled"])]
+        file_ref: Option<String>,
+        /// A file `get --url` downloaded, by its link, instead.
+        #[arg(long, value_name = "LINK", conflicts_with_all = ["mod_ref", "file_ref", "bundled"])]
+        url: Option<String>,
+        /// The list's own files instead: the folder files/<FOLDER> of the list.
+        #[arg(long, value_name = "FOLDER", conflicts_with_all = ["mod_ref", "file_ref"])]
+        bundled: Option<String>,
+        /// The list's folder (with modlist.toml), for --bundled.
+        #[arg(long, default_value = "modlist")]
+        list: PathBuf,
+        /// MO2 folder name (default: the Nexus mod name, the link's file name, or the list mod's name).
         #[arg(long)]
         name: Option<String>,
         /// Run the archive's FOMOD installer with these choices: a TOML file with [[choices]] tables
         /// (or a mod file with [[install.choices]]). See `curate fomod`.
         #[arg(long, value_name = "TOML")]
         choices: Option<PathBuf>,
+        /// Hide these files (the manifest's `hide`): renamed to .mohidden, as MO2 hides a file.
+        /// A path in the mod folder with '/'; `*` and `**` work. Repeatable.
+        #[arg(long, value_name = "PATTERN")]
+        hide: Vec<String>,
         #[arg(long)]
         json: bool,
     },
@@ -350,9 +380,19 @@ enum CurateAction {
         /// Just before this mod (a lower priority).
         #[arg(long, value_name = "MOD", group = "to")]
         before: Option<String>,
-        /// At the end of this section (MO2 separator): its highest priority.
+        /// At the end of this section (MO2 separator): its highest priority. A section the lab doesn't
+        /// have yet is made: where modlist.toml puts it, or where --after-section/--before-section say.
         #[arg(long, value_name = "SECTION", group = "to")]
         section: Option<String>,
+        /// A new section goes just after this one (a higher priority).
+        #[arg(long, value_name = "SECTION", requires = "section", conflicts_with = "before_section")]
+        after_section: Option<String>,
+        /// A new section goes just before this one (a lower priority).
+        #[arg(long, value_name = "SECTION", requires = "section")]
+        before_section: Option<String>,
+        /// The list's folder (with modlist.toml), where a new section's place is read.
+        #[arg(long, default_value = "modlist")]
+        list: PathBuf,
         #[arg(long)]
         json: bool,
     },
@@ -365,6 +405,39 @@ enum CurateAction {
         /// Write the lab's order into modlist.toml.
         #[arg(long)]
         write: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// The Wabbajack lists that use a mod, and the files they pin, from Wabbajack's published reports
+    /// (cached for a day). Lists with BEES most likely run 1.5.97, as Sovngarde does.
+    Usage {
+        /// Mod id or Nexus link.
+        #[arg(value_name = "MOD")]
+        mod_ref: String,
+        /// How many list reports to read (1-40).
+        #[arg(long, default_value_t = 10)]
+        limit: usize,
+        /// Download the reports again.
+        #[arg(long)]
+        refresh: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Which of the game's textures and meshes the lab's mods replace (Default without a lab), folder by
+    /// folder, and how many a mod or a Nexus file would replace.
+    Coverage {
+        /// An MO2 mod folder to measure, enabled or not. Repeatable.
+        #[arg(long = "mod", value_name = "FOLDER")]
+        mods: Vec<String>,
+        /// A Nexus file to measure from Nexus's index of its archive, without downloading it.
+        #[arg(long, num_args = 2, value_names = ["MOD", "FILE"])]
+        file: Vec<String>,
+        /// Only folders under this one, e.g. textures/architecture.
+        #[arg(long)]
+        under: Option<String>,
+        /// Folder levels per group (textures/architecture is 2).
+        #[arg(long, default_value_t = 2)]
+        depth: usize,
         #[arg(long)]
         json: bool,
     },
@@ -1108,7 +1181,39 @@ fn run_curate(action: CurateAction, layout: &Layout) -> Result<()> {
                 println!("  {:>9}  {}", human_bytes(entry.size), entry.path);
             }
         }
-        CurateAction::Get { mod_ref, file_ref, yes, json } => {
+        CurateAction::Get { url: Some(link), yes, json, .. } => {
+            let plan = curate::plan_get_url(layout, &link)?;
+            if !yes {
+                if json {
+                    return print_json(&plan);
+                }
+                println!("{}  ({} bytes, {})", plan.file_name, plan.size, human_bytes(plan.size));
+                println!("  from  {}", plan.link);
+                println!(
+                    "  to    {}{}",
+                    plan.destination.display(),
+                    if plan.downloaded { "  (already there)" } else { "" }
+                );
+                println!();
+                println!(
+                    "Nothing downloaded. Downloads need the owner's yes on this file and size: run again with --yes."
+                );
+                return Ok(());
+            }
+            let ctx = StepContext::new(StepId::Modlist, Arc::new(TerminalReporter), Arc::new(AtomicBool::new(false)));
+            let got = curate::get_url(&ctx, layout, &link, plan.size)?;
+            if json {
+                return print_json(&got);
+            }
+            println!("{}  →  {}", got.plan.file_name, got.plan.destination.display());
+            println!("  bytes   {}", got.bytes);
+            println!("  blake3  {}", got.blake3);
+            println!();
+            println!("Install it in the lab with `sovngarde curate install --url {link}` (docs/curation/INSTALL.md).");
+        }
+        CurateAction::Get { mod_ref, file_ref, yes, json, .. } => {
+            let mod_ref = mod_ref.context("Name the mod and the file, or --url")?;
+            let file_ref = file_ref.context("Name the mod and the file, or --url")?;
             let (mod_id, file_id) = (curate::parse_mod_ref(&mod_ref)?, curate::parse_file_ref(&file_ref)?);
             let plan = curate::plan_get(&nexus, layout, mod_id, file_id)?;
             if !yes {
@@ -1138,15 +1243,25 @@ fn run_curate(action: CurateAction, layout: &Layout) -> Result<()> {
                 "Install it in the lab with `sovngarde curate install {mod_id} {file_id}` (docs/curation/INSTALL.md)."
             );
         }
-        CurateAction::Install { mod_ref, file_ref, name, choices, json } => {
-            let (mod_id, file_id) = (curate::parse_mod_ref(&mod_ref)?, curate::parse_file_ref(&file_ref)?);
+        CurateAction::Install { mod_ref, file_ref, url, bundled, list, name, choices, hide, json } => {
+            let source = match (&url, &bundled, mod_ref, file_ref) {
+                (Some(link), _, _, _) => lab::LabSource::Url(link),
+                (_, Some(folder), _, _) => lab::LabSource::Bundled { list: &list, folder },
+                (_, _, Some(m), Some(f)) => {
+                    lab::LabSource::Nexus { mod_id: curate::parse_mod_ref(&m)?, file_id: curate::parse_file_ref(&f)? }
+                }
+                _ => bail!("Name the mod and the file, or --url, or --bundled."),
+            };
             let choices = choices.as_deref().map(read_choices).transpose()?;
             let ctx = StepContext::new(StepId::Modlist, Arc::new(TerminalReporter), Arc::new(AtomicBool::new(false)));
-            let got = lab::install(&ctx, &nexus, layout, mod_id, file_id, name.as_deref(), choices.as_deref())?;
+            let got = lab::install(&ctx, &nexus, layout, source, name.as_deref(), choices.as_deref(), &hide)?;
             if json {
                 return print_json(&got);
             }
             println!("{} {}  →  MO2/mods/{}  ({} files)", got.mod_name, got.version, got.folder, got.files);
+            if got.hidden > 0 {
+                println!("  {} file(s) hidden (.mohidden)", got.hidden);
+            }
             if got.profile_created {
                 println!("Created the Curation profile from Default.");
             }
@@ -1283,16 +1398,25 @@ fn run_curate(action: CurateAction, layout: &Layout) -> Result<()> {
             }
             print_records(&got);
         }
-        CurateAction::Place { name, after, before, section, json } => {
+        CurateAction::Place { name, after, before, section, after_section, before_section, list, json } => {
             let to = match (after, before, section) {
                 (Some(m), _, _) => mo2::Place::After(m),
                 (_, Some(m), _) => mo2::Place::Before(m),
                 (_, _, Some(s)) => mo2::Place::EndOf(s),
                 _ => bail!("Say where: --after <mod>, --before <mod> or --section <name>."),
             };
-            let got = lab::place(layout, &name, &to)?;
+            let new_at = match (after_section, before_section) {
+                (Some(s), _) => Some(mo2::SectionAt::After(s)),
+                (_, Some(s)) => Some(mo2::SectionAt::Before(s)),
+                _ => None,
+            };
+            let got = lab::place(layout, &name, &to, new_at.as_ref(), &list)?;
             if json {
                 return print_json(&got);
+            }
+            if let (Some(section), Some(at)) = (&got.section, &got.section_at) {
+                println!("Made the section {section} in {LAB_PROFILE}, {at}.");
+                println!("  Add it to modlist.toml as a [[section]] with a blurb, and its Portuguese to i18n.ts.");
             }
             let section = got.section.as_deref().map(|s| format!(" in {s}")).unwrap_or_default();
             println!("{} now sits{section} in {LAB_PROFILE}.", got.name);
@@ -1309,6 +1433,74 @@ fn run_curate(action: CurateAction, layout: &Layout) -> Result<()> {
                 return print_json(&got);
             }
             print_order(&got, &list);
+        }
+        CurateAction::Usage { mod_ref, limit, refresh, json } => {
+            let cache = layout.internal().join("wabbajack");
+            let got = usage::usage(&nexus, &usage::Http, &cache, curate::parse_mod_ref(&mod_ref)?, limit, refresh)?;
+            if json {
+                return print_json(&got);
+            }
+            println!(
+                "{} (mod {}): named in {} of {} Wabbajack lists",
+                got.mod_name, got.mod_id, got.named_in, got.lists
+            );
+            for list in &got.checked {
+                let bees = if list.bees { "  [BEES: likely 1.5.97]" } else { "" };
+                if list.files.is_empty() {
+                    println!("  {}  ({}): another mod of that name{bees}", list.name, list.machine_url);
+                    continue;
+                }
+                let files: Vec<String> = list.files.iter().map(|f| format!("{} ({})", f.file_id, f.version)).collect();
+                println!("  {}  ({}): file {}{bees}", list.name, list.machine_url, files.join(", "));
+            }
+            if !got.not_checked.is_empty() {
+                let shown: Vec<&str> = got.not_checked.iter().take(8).map(String::as_str).collect();
+                let more = got.not_checked.len() - shown.len();
+                let more = if more > 0 { format!(" and {more} more") } else { String::new() };
+                println!("  not read: {}{more}", shown.join(", "));
+            }
+            for f in &got.files {
+                println!(
+                    "  file {} (version {}): {} list(s), {} with BEES",
+                    f.file_id, f.version, f.lists, f.bees_lists
+                );
+            }
+            print_flags(&got.flags, "");
+        }
+        CurateAction::Coverage { mods, file, under, depth, json } => {
+            let file = match file.as_slice() {
+                [m, f] => Some((curate::parse_mod_ref(m)?, curate::parse_file_ref(f)?)),
+                _ => None,
+            };
+            let query = coverage::Query { mods, file, under, depth };
+            let got = coverage::coverage(layout, &nexus, &query)?;
+            if json {
+                return print_json(&got);
+            }
+            println!(
+                "{} profile: mods replace {} of the game's {} textures and meshes",
+                got.profile, got.replaced, got.vanilla
+            );
+            let measuring = got.measured_replace.is_some();
+            if measuring {
+                println!(
+                    "Measured {}: replaces {}, {} that no other enabled mod replaces",
+                    got.measured.join(", "),
+                    got.measured_replace.unwrap_or(0),
+                    got.measured_only.unwrap_or(0)
+                );
+            }
+            for g in &got.groups {
+                if measuring && g.measured == Some(0) {
+                    continue;
+                }
+                let extra = match (g.measured, g.measured_only) {
+                    (Some(m), Some(only)) => format!("  measured {m} ({only} still vanilla now)"),
+                    _ => String::new(),
+                };
+                println!("  {:<44} {:>6} game  {:>6} replaced{extra}", g.folder, g.vanilla, g.replaced);
+            }
+            print_flags(&got.flags, "");
         }
         CurateAction::Diff { record, json } => {
             if record {
@@ -1467,7 +1659,13 @@ fn main() -> Result<()> {
                     human_bytes(report.total_size)
                 );
                 for m in &report.mods {
-                    println!("  {:<10} {:<36} {:<8} {}", format!("{:?}", m.state), m.name, m.version, m.page_url);
+                    println!(
+                        "  {:<10} {:<36} {:<8} {}",
+                        format!("{:?}", m.state),
+                        m.name,
+                        m.version,
+                        m.page_url.as_deref().unwrap_or("(the list's own files or a link)")
+                    );
                 }
                 println!("Load order: {}", report.plugins.join(", "));
                 println!("Up to date: {}", if report.up_to_date { "yes" } else { "no" });
@@ -1481,6 +1679,32 @@ fn main() -> Result<()> {
                     Some(app) => println!("List {} is published. It needs Sovngarde {app} or newer.", check.version),
                     None if check.changed => println!("List {} is published. Saved.", check.version),
                     None => println!("List {} is published. Already here.", check.version),
+                }
+            }
+            ModlistAction::Lint { dir, nexus, json } => {
+                let transport = curate::Nexus;
+                let report = lint::lint(&dir, Some(&layout), nexus.then_some(&transport as &dyn curate::Transport));
+                if json {
+                    print_json(&report)?;
+                } else {
+                    for f in &report.findings {
+                        let tag = match f.level {
+                            lint::Severity::Error => "error",
+                            lint::Severity::Warn => " warn",
+                            lint::Severity::Info => " info",
+                        };
+                        println!("{tag}  [{}] {}", f.check, f.message);
+                    }
+                    println!(
+                        "List {}: {} error(s), {} warning(s). Checks: {}.",
+                        report.version.as_deref().unwrap_or("?"),
+                        report.errors,
+                        report.warnings,
+                        report.checks.join(", ")
+                    );
+                }
+                if report.errors > 0 {
+                    bail!("modlist lint found {} error(s)", report.errors);
                 }
             }
             ModlistAction::Options { set, apply, candidate, json } => {
@@ -1567,14 +1791,22 @@ fn main() -> Result<()> {
                 }
                 if offline {
                     let previous = previous.with_context(|| format!("{} is missing or invalid", out.display()))?;
-                    let mut known = |file: &manifest::NexusFile| {
-                        let m = previous.mods.iter().find(|m| m.nexus() == *file).ok_or_else(|| {
+                    let mut known = |source: &manifest::Source| {
+                        if let Some(found) = url_archive(&layout, source)? {
+                            return Ok(found);
+                        }
+                        let m = previous.mods.iter().find(|m| m.source == *source).ok_or_else(|| {
                             sovngarde_core::Error::Precondition(format!(
-                                "file {} of mod {} is new: build without --offline",
-                                file.file_id, file.mod_id
+                                "{} is new: build without --offline",
+                                describe_source(source)
                             ))
                         })?;
-                        Ok(ResolvedFile { version: m.version.clone(), size: m.size, category: "MAIN".into() })
+                        Ok(ResolvedFile {
+                            version: m.version.clone(),
+                            size: m.size,
+                            category: "MAIN".into(),
+                            blake3: m.blake3.clone(),
+                        })
                     };
                     let (mut built, _) = manifest::build(&sources, Some(&previous), &mut known)?;
                     if hash {
@@ -1592,7 +1824,27 @@ fn main() -> Result<()> {
                     );
                     return Ok(());
                 }
-                let mut resolve = |file: &manifest::NexusFile| {
+                let mut resolve = |source: &manifest::Source| {
+                    if let Some(found) = url_archive(&layout, source)? {
+                        return Ok(found);
+                    }
+                    let Some(file) = source.nexus() else {
+                        // A link whose archive isn't here: the size and BLAKE3 the list had for it.
+                        let m = previous.as_ref().and_then(|p| p.mods.iter().find(|m| m.source == *source));
+                        return m
+                            .map(|m| ResolvedFile {
+                                version: m.version.clone(),
+                                size: m.size,
+                                category: "URL".into(),
+                                blake3: m.blake3.clone(),
+                            })
+                            .ok_or_else(|| {
+                                sovngarde_core::Error::Precondition(format!(
+                                    "{} isn't on this PC. Download it first: `sovngarde curate get --url <link> --yes`.",
+                                    describe_source(source)
+                                ))
+                            });
+                    };
                     let info = nexus::file_info(file.mod_id, file.file_id)?;
                     // Without Nexus's size: the lab's download (its MD5 was checked by `curate get`), else the
                     // size the list already had for this file.
@@ -1603,7 +1855,7 @@ fn main() -> Result<()> {
                                 .and_then(|p| std::fs::metadata(p).ok())
                                 .map(|meta| meta.len())
                         })
-                        .or_else(|| previous.as_ref()?.mods.iter().find(|m| m.nexus() == *file).map(|m| m.size))
+                        .or_else(|| previous.as_ref()?.mods.iter().find(|m| m.nexus() == Some(file)).map(|m| m.size))
                         .ok_or_else(|| {
                             sovngarde_core::Error::Precondition(format!(
                                 "Nexus doesn't list the size of file {} of mod {}. Download it first: \
@@ -1620,7 +1872,7 @@ fn main() -> Result<()> {
                         human_bytes(size),
                         if info.size.is_none() { ", from the download: Nexus lists no size" } else { "" }
                     );
-                    Ok(ResolvedFile { version: info.version, size, category: info.category })
+                    Ok(ResolvedFile { version: info.version, size, category: info.category, blake3: None })
                 };
                 let (mut built, warnings) = manifest::build(&sources, previous.as_ref(), &mut resolve)?;
                 for warning in &warnings {
@@ -1786,6 +2038,24 @@ fn main() -> Result<()> {
         Command::Mcp => sovngarde_core::mcp::serve(cli.workspace)?,
     }
     Ok(())
+}
+
+/// A URL source's archive on this PC (MO2's downloads, from `curate get --url`): its size and BLAKE3.
+fn url_archive(layout: &Layout, source: &manifest::Source) -> sovngarde_core::Result<Option<ResolvedFile>> {
+    let manifest::Source::Url(url) = source else { return Ok(None) };
+    let Some(path) = curate::local_url_archive(layout, url) else { return Ok(None) };
+    let size = std::fs::metadata(&path).map_err(sovngarde_core::Error::IoPlain)?.len();
+    let blake3 = modlist::hash_archive(&path)?;
+    eprintln!("  {:<14} {} {} ({}, from MO2's downloads)", "link", url.file_name(), url.version, human_bytes(size));
+    Ok(Some(ResolvedFile { version: url.version.clone(), size, category: "URL".into(), blake3: Some(blake3) }))
+}
+
+fn describe_source(source: &manifest::Source) -> String {
+    match source {
+        manifest::Source::Nexus(f) => format!("file {} of mod {}", f.file_id, f.mod_id),
+        manifest::Source::Url(u) => format!("the file {}", u.link),
+        manifest::Source::Bundled(folder) => format!("files/{folder}"),
+    }
 }
 
 fn read_choices(path: &Path) -> Result<Vec<sovngarde_core::manifest::FomodChoice>> {

@@ -3,20 +3,31 @@
 //! - Curators edit TOML sources: `modlist.toml` plus one `mods/<id>.toml` per mod.
 //! - `sovngarde modlist build` asks Nexus about each pinned file (version, size) and
 //!   writes the published form: one canonical `manifest.json`.
-//! - The app only reads the JSON. For now the list is compiled into the app
-//!   ([`bundled`], from `modlist/` in this repository); downloading signed releases
-//!   from a separate modlist repository comes later.
+//! - The app only reads the JSON. The list is compiled into the app ([`bundled`], from
+//!   `modlist/` in this repository), and newer signed lists come from GitHub ([`crate::listfeed`]).
+//! - Files the list authors (patch plugins, MCM settings, whole INIs under Data) sit in the
+//!   sources' `files/<folder>/` and ship inside the manifest (`files`), so the signature covers them.
+//!   A mod whose `source` is `bundled = "<folder>"` installs them.
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
+use base64::Engine;
 use serde::{Deserialize, Serialize};
 
 use crate::error::IoContext;
 use crate::{Error, Result};
 
-/// Version of the published JSON format. An app refuses manifests with a newer one.
-pub const SCHEMA_VERSION: u32 = 1;
+/// The newest version of the published JSON format this app reads. An app refuses manifests with a newer one.
+/// [`build`] writes the oldest schema that can say what the list needs: 1, or 2 for the list's own files, sources
+/// outside Nexus, hidden files and optional mods.
+pub const SCHEMA_VERSION: u32 = 2;
+/// The first Sovngarde that reads schema 2. A list that needs it must ask for it in `min_app_version`.
+pub const SCHEMA_2_MIN_APP: &str = "0.1.4";
+/// The sources' folder of the list's own files.
+pub const FILES_DIR: &str = "files";
+/// The list's own files, all together, ship inside the manifest: keep them small.
+pub const MAX_LIST_FILES_SIZE: u64 = 8 * 1024 * 1024;
 
 /// The list this build of the app installs (`modlist/manifest.json`).
 const BUNDLED_JSON: &str = include_str!("../../../modlist/manifest.json");
@@ -45,11 +56,49 @@ impl NexusFile {
     }
 }
 
-/// Where a mod's archive comes from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// A file outside Nexus, downloaded from `link` without an account. Nothing vouches for it but the list, so the
+/// manifest always pins its size and BLAKE3. TOML writes `url = { link = "https://…", version = "1.2" }`.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UrlFile {
+    /// An `https://` link to the archive itself (a GitHub release asset, for example).
+    pub link: String,
+    /// The file's version, as its author names it. Nothing to ask, so the curator writes it.
+    pub version: String,
+}
+
+impl UrlFile {
+    /// The archive's file name: the link's last segment, without its query.
+    pub fn file_name(&self) -> String {
+        let path = self.link.split(['?', '#']).next().unwrap_or_default();
+        path.rsplit('/').next().unwrap_or_default().to_string()
+    }
+}
+
+/// Where a mod's files come from.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Source {
     Nexus(NexusFile),
+    /// An archive from a link outside Nexus.
+    Url(UrlFile),
+    /// Files the list authors: the sources' `files/<folder>/`, shipped inside the manifest (`files`). TOML writes
+    /// `bundled = "<folder>"`.
+    Bundled(String),
+}
+
+impl Source {
+    pub fn nexus(&self) -> Option<NexusFile> {
+        match self {
+            Source::Nexus(file) => Some(*file),
+            _ => None,
+        }
+    }
+
+    /// Needs schema 2.
+    fn is_new(&self) -> bool {
+        !matches!(self, Source::Nexus(_))
+    }
 }
 
 /// How an archive becomes an MO2 mod folder.
@@ -67,10 +116,49 @@ pub enum Install {
         /// `"."` for the archive's top level. Without `data`, the mod has no data files.
         #[serde(default, rename = "gameRoot", alias = "game_root", skip_serializing_if = "Option::is_none")]
         game_root: Option<String>,
+        /// Files to leave out of the mod folder ([`hide_matches`]).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        hide: Vec<String>,
     },
     /// Run the archive's FOMOD installer (`fomod/ModuleConfig.xml`) with these choices instead of
     /// its dialog. Every shown group that offers a real choice needs one ([`crate::fomod`]).
-    Fomod { choices: Vec<FomodChoice> },
+    Fomod {
+        choices: Vec<FomodChoice>,
+        /// Files to leave out of what the installer put in ([`hide_matches`]).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        hide: Vec<String>,
+    },
+}
+
+impl Install {
+    /// The patterns of the files this install leaves out.
+    pub fn hide(&self) -> &[String] {
+        match self {
+            Install::Plain { hide, .. } | Install::Fomod { hide, .. } => hide,
+        }
+    }
+}
+
+/// A `hide` pattern against a path in the mod folder (with `/`). No case. `*` stands for any characters but `/`,
+/// `**` for any characters, `/` included; a pattern ending in `/` takes a whole folder.
+pub fn hide_matches(pattern: &str, path: &str) -> bool {
+    fn glob(p: &[u8], s: &[u8]) -> bool {
+        match p.first() {
+            None => s.is_empty(),
+            Some(b'*') if p.get(1) == Some(&b'*') => {
+                let rest = &p[2..];
+                (0..=s.len()).any(|i| glob(rest, &s[i..]))
+            }
+            Some(b'*') => {
+                let rest = &p[1..];
+                (0..=s.len()).take_while(|&i| i == 0 || s[i - 1] != b'/').any(|i| glob(rest, &s[i..]))
+            }
+            Some(c) => s.first() == Some(c) && glob(&p[1..], &s[1..]),
+        }
+    }
+    let pattern = pattern.to_lowercase();
+    let pattern = if pattern.ends_with('/') { format!("{pattern}**") } else { pattern };
+    glob(pattern.as_bytes(), path.to_lowercase().replace('\\', "/").as_bytes())
 }
 
 /// One answer to a FOMOD installer: in step `step`, group `group`, select these options. Names are
@@ -86,7 +174,7 @@ pub struct FomodChoice {
 
 impl Default for Install {
     fn default() -> Self {
-        Install::Plain { data: None, game_root: None }
+        Install::Plain { data: None, game_root: None, hide: Vec::new() }
     }
 }
 
@@ -111,14 +199,19 @@ pub struct ListOption {
     pub choices: Vec<OptionChoice>,
 }
 
-/// One choice of a [`ListOption`]: the INI values it writes. Every choice of an option sets the same keys, so
-/// switching never leaves another choice's value behind.
+/// One choice of a [`ListOption`]: the INI values it writes, and the optional mods it turns on. Every choice of an
+/// option sets the same keys, so switching never leaves another choice's value behind.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OptionChoice {
     pub id: String,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ini: Vec<IniValue>,
+    /// Mod ids this choice turns on. A mod an option names is optional: the list installs it, and Sovngarde
+    /// enables it, with its plugins, only while a choice that names it is in use ([`crate::listoptions`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mods: Vec<String>,
 }
 
 /// One INI value. `file` is a profile INI (`Skyrim.ini`, `SkyrimPrefs.ini`, `SkyrimCustom.ini`) or a file
@@ -155,10 +248,21 @@ impl ListOption {
             (
                 o.default.clone(),
                 o.presets.clone(),
-                o.choices.iter().map(|c| (c.id.clone(), c.ini.clone())).collect::<Vec<_>>(),
+                o.choices.iter().map(|c| (c.id.clone(), c.ini.clone(), c.mods.clone())).collect::<Vec<_>>(),
             )
         };
         effect(self) == effect(other)
+    }
+
+    /// Every mod a choice of this option turns on: the option's optional mods.
+    pub fn mods(&self) -> Vec<&str> {
+        let mut mods: Vec<&str> = Vec::new();
+        for id in self.choices.iter().flat_map(|c| c.mods.iter()) {
+            if !mods.contains(&id.as_str()) {
+                mods.push(id);
+            }
+        }
+        mods
     }
 }
 
@@ -220,10 +324,20 @@ pub struct Sources {
     pub list: ListSource,
     /// `(id, mod)` in install order.
     pub mods: Vec<(String, ModSource)>,
+    /// The list's own files (`files/`), by path under it (`<folder>/<path in the mod>`, with `/`), sorted.
+    pub files: Vec<SourceFile>,
 }
 
-/// Read `modlist.toml` and every mod file it lists. A file in `mods/` that the list
-/// does not name is an error, so a mod cannot be silently left out.
+/// One of the list's own files, read from `files/`.
+#[derive(Debug, Clone)]
+pub struct SourceFile {
+    pub path: String,
+    pub bytes: Vec<u8>,
+}
+
+/// Read `modlist.toml`, every mod file it lists and the list's own files. A file in `mods/` that the list does
+/// not name is an error, so a mod cannot be silently left out; so is a file in `files/` that no bundled mod
+/// installs.
 pub fn load_sources(dir: &Path) -> Result<Sources> {
     let list_path = dir.join("modlist.toml");
     let raw = std::fs::read_to_string(&list_path).at(&list_path)?;
@@ -255,7 +369,49 @@ pub fn load_sources(dir: &Path) -> Result<Sources> {
             }
         }
     }
-    Ok(Sources { list, mods })
+
+    let files = read_list_files(&dir.join(FILES_DIR))?;
+    let folders: Vec<&str> = mods
+        .iter()
+        .filter_map(|(_, m)| match &m.source {
+            Source::Bundled(folder) => Some(folder.as_str()),
+            _ => None,
+        })
+        .collect();
+    for file in &files {
+        let folder = file.path.split('/').next().unwrap_or_default();
+        if !folders.iter().any(|f| f.eq_ignore_ascii_case(folder)) {
+            return Err(invalid(format!(
+                "{FILES_DIR}/{} isn't in a bundled mod's folder: give it a mod (`bundled = \"{folder}\"`) or move it",
+                file.path
+            )));
+        }
+    }
+    Ok(Sources { list, mods, files })
+}
+
+/// Every file under `dir` (the sources' `files/`), sorted by path. Missing: none.
+fn read_list_files(dir: &Path) -> Result<Vec<SourceFile>> {
+    let mut files = Vec::new();
+    if !dir.is_dir() {
+        return Ok(files);
+    }
+    for entry in walkdir::WalkDir::new(dir).sort_by_file_name() {
+        let entry = entry.map_err(|e| invalid(format!("{FILES_DIR}/: {e}")))?;
+        if !entry.file_type().is_file() {
+            continue;
+        }
+        let rel = entry.path().strip_prefix(dir).unwrap_or(entry.path()).to_string_lossy().replace('\\', "/");
+        if !rel.contains('/') {
+            return Err(invalid(format!(
+                "{FILES_DIR}/{rel}: the list's own files go in a folder per mod, {FILES_DIR}/<folder>/…"
+            )));
+        }
+        let bytes = std::fs::read(entry.path()).at(entry.path())?;
+        files.push(SourceFile { path: rel, bytes });
+    }
+    files.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(files)
 }
 
 // --- Published JSON ------------------------------------------------------------------------
@@ -284,6 +440,63 @@ pub struct Manifest {
     /// `minAppVersion` can't read them: lists with options need 0.1.3.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub options: Vec<ListOption>,
+    /// The list's own files, which its bundled mods install. Their bytes are in the manifest, so its signature
+    /// covers them. Sorted by path.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<ListFile>,
+}
+
+/// One of the list's own files, in the manifest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ListFile {
+    /// `<folder>/<path in the mod>`, with `/`. The folder is a bundled mod's `source`.
+    pub path: String,
+    pub size: u64,
+    pub blake3: String,
+    /// The bytes, in base64.
+    pub data: String,
+}
+
+impl ListFile {
+    fn new(path: &str, bytes: &[u8]) -> ListFile {
+        ListFile {
+            path: path.to_string(),
+            size: bytes.len() as u64,
+            blake3: blake3::hash(bytes).to_hex().to_string(),
+            data: base64::engine::general_purpose::STANDARD.encode(bytes),
+        }
+    }
+
+    pub fn bytes(&self) -> Result<Vec<u8>> {
+        base64::engine::general_purpose::STANDARD
+            .decode(&self.data)
+            .map_err(|e| invalid(format!("{FILES_DIR}/{}: {e}", self.path)))
+    }
+
+    /// The folder (a bundled mod's `source`) and the path in the mod.
+    pub fn split(&self) -> (&str, &str) {
+        self.path.split_once('/').unwrap_or((&self.path, ""))
+    }
+}
+
+/// The BLAKE3 of a bundled mod: its files' paths in the mod and their BLAKE3, in path order. It changes when
+/// any file is added, removed, renamed or changed.
+pub fn bundle_hash<'a>(files: impl IntoIterator<Item = (&'a str, &'a str)>) -> String {
+    let mut files: Vec<(&str, &str)> = files.into_iter().collect();
+    files.sort();
+    let mut hasher = blake3::Hasher::new();
+    for (path, hash) in files {
+        hasher.update(path.as_bytes()).update(b"\0").update(hash.as_bytes()).update(b"\n");
+    }
+    hasher.finalize().to_hex().to_string()
+}
+
+impl Manifest {
+    /// The files of the bundled mod whose folder is `folder`.
+    pub fn bundled_files<'a>(&'a self, folder: &'a str) -> impl Iterator<Item = &'a ListFile> + 'a {
+        self.files.iter().filter(move |f| f.split().0.eq_ignore_ascii_case(folder))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -295,21 +508,30 @@ pub struct ManifestMod {
     pub why: String,
     pub source: Source,
     pub install: Install,
-    /// File version, as Nexus lists it.
+    /// File version, as Nexus lists it (a URL source: as the TOML says; a bundled mod: the list version that last
+    /// changed its files).
     pub version: String,
-    /// Archive size in bytes, as Nexus lists it.
+    /// Archive size in bytes, as Nexus lists it (a bundled mod: its files' sizes added up).
     pub size: u64,
-    /// BLAKE3 of the archive, once someone has checked it. Without it the installer
-    /// checks the size only.
+    /// BLAKE3 of the archive, once someone has checked it. Without it the installer checks the size only. A URL
+    /// source always has one, and a bundled mod's is [`bundle_hash`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blake3: Option<String>,
 }
 
 impl ManifestMod {
-    pub fn nexus(&self) -> NexusFile {
-        match self.source {
-            Source::Nexus(file) => file,
-        }
+    pub fn nexus(&self) -> Option<NexusFile> {
+        self.source.nexus()
+    }
+
+    /// The mod's page: its Nexus page. `None` for other sources.
+    pub fn page_url(&self) -> Option<String> {
+        self.nexus().map(|f| f.page_url())
+    }
+
+    /// What installing it downloads. A bundled mod's files are in the manifest already.
+    pub fn download_size(&self) -> u64 {
+        if matches!(self.source, Source::Bundled(_)) { 0 } else { self.size }
     }
 }
 
@@ -317,14 +539,29 @@ impl Manifest {
     pub fn total_size(&self) -> u64 {
         self.mods.iter().map(|m| m.size).sum()
     }
+
+    /// The list uses something only schema 2 can say.
+    pub fn needs_schema_2(&self) -> bool {
+        !self.files.is_empty()
+            || self.mods.iter().any(|m| m.source.is_new() || !m.install.hide().is_empty())
+            || self.options.iter().any(|o| !o.mods().is_empty())
+    }
+
+    /// The option that turns the mod `id` on and off, when it is optional.
+    pub fn option_of(&self, id: &str) -> Option<&ListOption> {
+        self.options.iter().find(|o| o.mods().contains(&id))
+    }
 }
 
-/// What Nexus says about a pinned file (see `nexus::file_info`).
+/// What the build learns about a pinned archive: from Nexus (see `nexus::file_info`), or for a URL source from
+/// the archive on this PC.
 #[derive(Debug, Clone)]
 pub struct ResolvedFile {
     pub version: String,
     pub size: u64,
     pub category: String,
+    /// The archive's BLAKE3, when the resolver read it. A URL source needs one.
+    pub blake3: Option<String>,
 }
 
 /// The list compiled into this build of the app.
@@ -349,39 +586,75 @@ pub fn parse(json: &str) -> Result<Manifest> {
     Ok(manifest)
 }
 
-/// Build the published manifest from the sources. `resolve` asks Nexus about a file;
-/// checksums already in `previous` are kept for files that did not change. Returns the
-/// manifest and warnings for the curator.
+/// Build the published manifest from the sources. `resolve` asks Nexus about a Nexus file, and reads a URL
+/// source's archive on this PC; checksums already in `previous` are kept for files that did not change. A bundled
+/// mod's files come from the sources. Returns the manifest and warnings for the curator.
 pub fn build(
     sources: &Sources,
     previous: Option<&Manifest>,
-    resolve: &mut dyn FnMut(&NexusFile) -> Result<ResolvedFile>,
+    resolve: &mut dyn FnMut(&Source) -> Result<ResolvedFile>,
 ) -> Result<(Manifest, Vec<String>)> {
     let mut warnings = Vec::new();
     let mut mods = Vec::new();
+    let list = &sources.list;
+    let files: Vec<ListFile> = sources.files.iter().map(|f| ListFile::new(&f.path, &f.bytes)).collect();
     for (id, source) in &sources.mods {
-        let Source::Nexus(file) = source.source;
-        let info = resolve(&file).map_err(|e| invalid(format!("{id}: {e}")))?;
-        if !matches!(info.category.as_str(), "MAIN" | "OPTIONAL" | "UPDATE" | "MISCELLANEOUS") {
-            warnings.push(format!("{id}: Nexus lists file {} as {}", file.file_id, info.category));
-        }
-        let blake3 = previous
-            .and_then(|p| p.mods.iter().find(|m| m.source == source.source && m.size == info.size))
-            .and_then(|m| m.blake3.clone());
-        mods.push(ManifestMod {
+        let base = |version: String, size: u64, blake3: Option<String>| ManifestMod {
             id: id.clone(),
             name: source.name.clone(),
             why: source.why.clone(),
-            source: source.source,
+            source: source.source.clone(),
             install: source.install.clone(),
-            version: info.version,
-            size: info.size,
+            version,
+            size,
             blake3,
-        });
+        };
+        match &source.source {
+            Source::Nexus(file) => {
+                let info = resolve(&source.source).map_err(|e| invalid(format!("{id}: {e}")))?;
+                if !matches!(info.category.as_str(), "MAIN" | "OPTIONAL" | "UPDATE" | "MISCELLANEOUS") {
+                    warnings.push(format!("{id}: Nexus lists file {} as {}", file.file_id, info.category));
+                }
+                let blake3 = info.blake3.clone().or_else(|| {
+                    previous
+                        .and_then(|p| p.mods.iter().find(|m| m.source == source.source && m.size == info.size))
+                        .and_then(|m| m.blake3.clone())
+                });
+                mods.push(base(info.version, info.size, blake3));
+            }
+            Source::Url(url) => {
+                let info = resolve(&source.source).map_err(|e| invalid(format!("{id}: {e}")))?;
+                let blake3 = info.blake3.clone().or_else(|| {
+                    previous
+                        .and_then(|p| p.mods.iter().find(|m| m.source == source.source && m.size == info.size))
+                        .and_then(|m| m.blake3.clone())
+                });
+                if blake3.is_none() {
+                    return Err(invalid(format!(
+                        "{id}: a file from a link needs its BLAKE3. Download it first: `sovngarde curate get --url {}`",
+                        url.link
+                    )));
+                }
+                mods.push(base(url.version.clone(), info.size, blake3));
+            }
+            Source::Bundled(folder) => {
+                let own: Vec<&ListFile> = files.iter().filter(|f| f.split().0.eq_ignore_ascii_case(folder)).collect();
+                if own.is_empty() {
+                    return Err(invalid(format!("{id}: {FILES_DIR}/{folder}/ has no files")));
+                }
+                let hash = bundle_hash(own.iter().map(|f| (f.split().1, f.blake3.as_str())));
+                let size = own.iter().map(|f| f.size).sum();
+                // The list version that last changed the files: an unchanged mod keeps its version.
+                let version = previous
+                    .and_then(|p| p.mods.iter().find(|m| &m.id == id && m.blake3.as_deref() == Some(hash.as_str())))
+                    .map(|m| m.version.clone())
+                    .unwrap_or_else(|| list.version.clone());
+                mods.push(base(version, size, Some(hash)));
+            }
+        }
     }
-    let list = &sources.list;
-    let manifest = Manifest {
-        schema: SCHEMA_VERSION,
+    let mut manifest = Manifest {
+        schema: 1,
         name: list.name.clone(),
         version: list.version.clone(),
         channel: list.channel.clone(),
@@ -392,7 +665,11 @@ pub fn build(
         sections: list.sections.clone(),
         plugins: list.plugins.clone(),
         options: list.options.clone(),
+        files,
     };
+    if manifest.needs_schema_2() {
+        manifest.schema = 2;
+    }
     validate(&manifest)?;
     Ok((manifest, warnings))
 }
@@ -439,11 +716,40 @@ pub fn matches_sources(manifest: &Manifest, sources: &Sources) -> Result<()> {
         {
             return stale(&format!("mods/{id}.toml"));
         }
+        if let Source::Url(url) = &source.source
+            && built.version != url.version
+        {
+            return stale(&format!("mods/{id}.toml"));
+        }
+    }
+    if manifest.files.len() != sources.files.len()
+        || manifest
+            .files
+            .iter()
+            .zip(&sources.files)
+            .any(|(built, file)| built.path != file.path || built.blake3 != blake3::hash(&file.bytes).to_hex().as_str())
+    {
+        return stale(FILES_DIR);
     }
     Ok(())
 }
 
+/// Every rule a manifest's values must keep, whoever wrote it.
 fn validate(manifest: &Manifest) -> Result<()> {
+    if manifest.needs_schema_2() {
+        if manifest.schema < 2 {
+            return Err(invalid(
+                "the list's own files, other sources, hidden files and optional mods need schema 2".into(),
+            ));
+        }
+        if crate::update::compare_versions(&manifest.min_app_version, SCHEMA_2_MIN_APP).is_lt() {
+            return Err(invalid(format!(
+                "min_app_version must be {SCHEMA_2_MIN_APP} or newer: older apps can't read the list's own files, other \
+                 sources, hidden files or optional mods"
+            )));
+        }
+    }
+    validate_files(manifest)?;
     let mut ids = HashSet::new();
     let mut names = HashSet::new();
     for m in &manifest.mods {
@@ -463,12 +769,12 @@ fn validate(manifest: &Manifest) -> Result<()> {
             return Err(invalid(format!("{}: size is missing", m.id)));
         }
         if let Some(hash) = &m.blake3
-            && (hash.len() != 64 || !hash.chars().all(|c| c.is_ascii_hexdigit()))
+            && !is_hash(hash)
         {
             return Err(invalid(format!("{}: blake3 must be 64 hex characters", m.id)));
         }
         match &m.install {
-            Install::Plain { data, game_root } => {
+            Install::Plain { data, game_root, .. } => {
                 for path in [data, game_root].into_iter().flatten() {
                     if !(path == "." || is_safe_relative(path)) {
                         return Err(invalid(format!(
@@ -478,8 +784,67 @@ fn validate(manifest: &Manifest) -> Result<()> {
                     }
                 }
             }
-            Install::Fomod { choices } => validate_choices(&m.id, choices)?,
+            Install::Fomod { choices, .. } => validate_choices(&m.id, choices)?,
         }
+        validate_hide(&m.id, m.install.hide())?;
+        match &m.source {
+            Source::Nexus(_) => {}
+            Source::Url(url) => {
+                let link = url.link.as_str();
+                if !link.starts_with("https://")
+                    || link.len() > 2000
+                    || link.chars().any(|c| c.is_whitespace() || c.is_control())
+                    || !is_safe_name(&url.file_name())
+                {
+                    return Err(invalid(format!("{}: '{link}' must be an https:// link to a file", m.id)));
+                }
+                if url.version.trim().is_empty() {
+                    return Err(invalid(format!("{}: a file from a link needs its version", m.id)));
+                }
+                if m.blake3.is_none() {
+                    return Err(invalid(format!("{}: a file from a link needs its BLAKE3", m.id)));
+                }
+            }
+            Source::Bundled(folder) => {
+                if !is_safe_name(folder) {
+                    return Err(invalid(format!("{}: '{folder}' can't be a folder name", m.id)));
+                }
+                if m.install != Install::default() {
+                    return Err(invalid(format!(
+                        "{}: a bundled mod installs its files as they are: leave out [install]",
+                        m.id
+                    )));
+                }
+                let own: Vec<&ListFile> = manifest.bundled_files(folder).collect();
+                let hash = bundle_hash(own.iter().map(|f| (f.split().1, f.blake3.as_str())));
+                if own.is_empty()
+                    || m.blake3.as_deref() != Some(hash.as_str())
+                    || m.size != own.iter().map(|f| f.size).sum::<u64>()
+                {
+                    return Err(invalid(format!(
+                        "{}: its size and blake3 must match its files in {FILES_DIR}/{folder}/",
+                        m.id
+                    )));
+                }
+            }
+        }
+    }
+    let bundled: Vec<&str> = manifest
+        .mods
+        .iter()
+        .filter_map(|m| match &m.source {
+            Source::Bundled(folder) => Some(folder.as_str()),
+            _ => None,
+        })
+        .collect();
+    for file in &manifest.files {
+        if !bundled.iter().any(|f| f.eq_ignore_ascii_case(file.split().0)) {
+            return Err(invalid(format!("{FILES_DIR}/{}: no bundled mod installs it", file.path)));
+        }
+    }
+    let mut folders = HashSet::new();
+    if let Some(folder) = bundled.iter().find(|f| !folders.insert(f.to_lowercase())) {
+        return Err(invalid(format!("two mods install {FILES_DIR}/{folder}/")));
     }
     if !manifest.sections.is_empty() {
         let mut section_names = HashSet::new();
@@ -516,7 +881,73 @@ fn validate(manifest: &Manifest) -> Result<()> {
     {
         return Err(invalid(format!("saves_from '{from}' must be a version no newer than {}", manifest.version)));
     }
-    validate_options(&manifest.options)
+    validate_options(&manifest.options)?;
+    // An optional mod is a mod of the list, and one option turns it on and off.
+    let mut optional = HashSet::new();
+    for option in &manifest.options {
+        for id in option.mods() {
+            if !manifest.mods.iter().any(|m| m.id == id) {
+                return Err(invalid(format!("option '{}' names the mod '{id}', which isn't in the list", option.id)));
+            }
+            if !optional.insert(id) {
+                return Err(invalid(format!("the mod '{id}' is in two options: one option turns a mod on and off")));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The list's own files: safe paths, once each, bytes that match their size and BLAKE3, and not too much in all.
+fn validate_files(manifest: &Manifest) -> Result<()> {
+    let mut paths = HashSet::new();
+    let mut total = 0u64;
+    for file in &manifest.files {
+        let (folder, rest) = file.split();
+        if !is_safe_name(folder) || rest.is_empty() || !is_safe_relative(rest) || file.path.contains('\\') {
+            return Err(invalid(format!("{FILES_DIR}/{}: not a safe path in a mod folder, with '/'", file.path)));
+        }
+        if !paths.insert(file.path.to_lowercase()) {
+            return Err(invalid(format!("{FILES_DIR}/{} appears twice", file.path)));
+        }
+        let bytes = file.bytes()?;
+        if bytes.len() as u64 != file.size || blake3::hash(&bytes).to_hex().as_str() != file.blake3 {
+            return Err(invalid(format!("{FILES_DIR}/{}: its bytes don't match its size and blake3", file.path)));
+        }
+        total += file.size;
+    }
+    if total > MAX_LIST_FILES_SIZE {
+        return Err(invalid(format!(
+            "the list's own files add up to {total} bytes, more than the {MAX_LIST_FILES_SIZE} the manifest carries"
+        )));
+    }
+    if manifest.files.windows(2).any(|w| w[0].path >= w[1].path) {
+        return Err(invalid(format!("{FILES_DIR}: the files must be sorted by path")));
+    }
+    Ok(())
+}
+
+/// A mod's `hide` patterns: relative paths with `/`, no `..`, each once.
+pub fn validate_hide(id: &str, patterns: &[String]) -> Result<()> {
+    let mut seen = HashSet::new();
+    for p in patterns {
+        let body = p.trim_end_matches('/');
+        let ok = !body.is_empty()
+            && !p.starts_with('/')
+            && !p.contains('\\')
+            && body.split('/').all(|part| !part.is_empty() && part != ".." && part != ".")
+            && !p.chars().any(|c| c.is_control() || "<>:\"|?".contains(c));
+        if !ok {
+            return Err(invalid(format!("{id}: hide pattern '{p}' must be a path in the mod folder, with '/'")));
+        }
+        if !seen.insert(p.to_lowercase()) {
+            return Err(invalid(format!("{id}: hide pattern '{p}' appears twice")));
+        }
+    }
+    Ok(())
+}
+
+fn is_hash(hash: &str) -> bool {
+    hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit())
 }
 
 /// Each option has a kebab-case id, at least one choice, a default and presets that name its choices, and choices
@@ -538,12 +969,22 @@ fn validate_options(options: &[ListOption]) -> Result<()> {
             return Err(invalid(format!("option '{id}' needs at least one choice")));
         }
         let mut choice_ids = HashSet::new();
+        let turns_mods = !option.mods().is_empty();
         for choice in &option.choices {
             if choice.id.trim().is_empty() || choice.name.trim().is_empty() || !choice_ids.insert(choice.id.as_str()) {
                 return Err(invalid(format!("option '{id}': each choice needs its own id and a name")));
             }
-            if choice.ini.is_empty() {
-                return Err(invalid(format!("option '{id}', choice '{}': no INI values", choice.id)));
+            if choice.ini.is_empty() && !turns_mods {
+                return Err(invalid(format!("option '{id}', choice '{}': no INI values and no mods", choice.id)));
+            }
+            let mut mods = HashSet::new();
+            for m in &choice.mods {
+                if m.is_empty() || !m.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') {
+                    return Err(invalid(format!("option '{id}', choice '{}': '{m}' isn't a mod id", choice.id)));
+                }
+                if !mods.insert(m.as_str()) {
+                    return Err(invalid(format!("option '{id}', choice '{}': '{m}' appears twice", choice.id)));
+                }
             }
             let mut keys = HashSet::new();
             for value in &choice.ini {
@@ -677,7 +1118,7 @@ mod tests {
         let manifest = bundled().unwrap();
         let sources = load_sources(&repo_modlist()).unwrap();
         matches_sources(&manifest, &sources).unwrap();
-        assert_eq!(manifest.schema, SCHEMA_VERSION);
+        assert_eq!(manifest.schema, if manifest.needs_schema_2() { 2 } else { 1 });
         assert_eq!(manifest.game.version, "1.5.97");
         // The bundled file is in canonical form.
         assert_eq!(to_json(&manifest).unwrap().replace("\r\n", "\n"), BUNDLED_JSON.replace("\r\n", "\n"));
@@ -695,7 +1136,7 @@ mod tests {
         assert!(parse(&to_json(&manifest).unwrap()).is_err());
 
         let mut manifest = bundled().unwrap();
-        manifest.mods[0].install = Install::Plain { data: None, game_root: Some("../outside".into()) };
+        manifest.mods[0].install = Install::Plain { data: None, game_root: Some("../outside".into()), hide: vec![] };
         assert!(parse(&to_json(&manifest).unwrap()).is_err());
 
         assert!(is_safe_name("SkyUI_SE.esp") && is_safe_name("Address Library for SKSE Plugins"));
@@ -733,9 +1174,10 @@ mod tests {
         )
         .unwrap();
         let sources = load_sources(dir.path()).unwrap();
-        let mut resolve = |f: &NexusFile| {
+        let mut resolve = |s: &Source| {
+            let f = s.nexus().unwrap();
             assert_eq!((f.mod_id, f.file_id), (1, 2));
-            Ok(ResolvedFile { version: "1.0".into(), size: 10, category: "OLD_VERSION".into() })
+            Ok(ResolvedFile { version: "1.0".into(), size: 10, category: "OLD_VERSION".into(), blake3: None })
         };
         let (first, warnings) = build(&sources, None, &mut resolve).unwrap();
         assert_eq!(first.mods[0].install, Install::default());
@@ -758,7 +1200,7 @@ mod tests {
                     [[install.choices]]\nstep = \"Installation\"\ngroup = \"Installation Format\"\nselect = [\"BSA\"]\n\
                     [[install.choices]]\nstep = \"Installation\"\ngroup = \"Remove Fake Glow\"\nselect = []\n";
         let source: ModSource = toml::from_str(toml).unwrap();
-        let Install::Fomod { choices } = &source.install else { panic!("not a FOMOD install") };
+        let Install::Fomod { choices, .. } = &source.install else { panic!("not a FOMOD install") };
         assert_eq!(choices.len(), 2);
         assert!(choices[1].select.is_empty());
 
@@ -769,7 +1211,7 @@ mod tests {
         assert_eq!(parse(&json).unwrap().mods[0].install, source.install);
 
         // A choice needs a step and a group, once each, and `select` is written out, even when empty.
-        let repeated = Install::Fomod { choices: vec![choices[0].clone(), choices[0].clone()] };
+        let repeated = Install::Fomod { choices: vec![choices[0].clone(), choices[0].clone()], hide: vec![] };
         manifest.mods[0].install = repeated;
         assert!(parse(&to_json(&manifest).unwrap()).unwrap_err().to_string().contains("two FOMOD choices"));
         let no_select = toml.replace("select = []\n", "");
@@ -819,7 +1261,8 @@ mods = [\"b\"]
         .unwrap();
         let sources = load_sources(dir.path()).unwrap();
         assert_eq!(sources.list.mods, ["a", "b"]);
-        let mut resolve = |_: &NexusFile| Ok(ResolvedFile { version: "1".into(), size: 1, category: "MAIN".into() });
+        let mut resolve =
+            |_: &Source| Ok(ResolvedFile { version: "1".into(), size: 1, category: "MAIN".into(), blake3: None });
         let (built, _) = build(&sources, None, &mut resolve).unwrap();
         assert_eq!(built.sections.len(), 2);
         assert_eq!(built.sections[0].blurb.as_deref(), Some("First"));
@@ -899,6 +1342,162 @@ ini = [{{ file = "SKSE/Plugins/GrassControl.ini", section = "GrassConfig", key =
         }
         validate_options(&[profile]).unwrap();
         assert!(validate_options(&[option.clone(), option]).unwrap_err().to_string().contains("twice"));
+    }
+
+    /// A list with its own files, a file from a link, hidden files and an optional mod.
+    fn schema_2_list(dir: &Path) {
+        std::fs::create_dir_all(dir.join("mods")).unwrap();
+        std::fs::create_dir_all(dir.join("files/patch/MCM/Settings")).unwrap();
+        std::fs::write(dir.join("files/patch/Sovngarde Patch.esp"), b"TES4 patch").unwrap();
+        std::fs::write(dir.join("files/patch/MCM/Settings/SkyUI.ini"), "[General]\r\nb=1\r\n").unwrap();
+        let mods = [
+            (
+                "a",
+                "[source]\nnexus = { mod = 1, file = 2 }\n[install]\nkind = \"plain\"\nhide = [\"textures/x/*.dds\"]\n",
+            ),
+            ("gh", "[source]\nurl = { link = \"https://example.com/dl/Tool-1.2.7z?x=1\", version = \"1.2\" }\n"),
+            ("patch", "[source]\nbundled = \"patch\"\n"),
+        ];
+        for (id, body) in mods {
+            std::fs::write(dir.join(format!("mods/{id}.toml")), format!("name = \"Mod {id}\"\nwhy = \"Test\"\n{body}"))
+                .unwrap();
+        }
+        std::fs::write(
+            dir.join("modlist.toml"),
+            r#"name = "T"
+version = "1.0.0"
+channel = "beta"
+min_app_version = "0.1.4"
+mods = ["a", "gh", "patch"]
+plugins = ["Sovngarde Patch.esp"]
+
+[[option]]
+id = "tool"
+name = "Tool"
+why = "Test."
+default = "on"
+[[option.choice]]
+id = "on"
+name = "On"
+mods = ["gh"]
+[[option.choice]]
+id = "off"
+name = "Off"
+
+[game]
+id = "skyrimse"
+version = "1.5.97"
+edition = "anniversary"
+"#,
+        )
+        .unwrap();
+    }
+
+    fn resolve_test(source: &Source) -> Result<ResolvedFile> {
+        let blake3 = matches!(source, Source::Url(_)).then(|| "b".repeat(64));
+        Ok(ResolvedFile { version: "9".into(), size: 7, category: "MAIN".into(), blake3 })
+    }
+
+    #[test]
+    fn the_lists_own_files_ship_inside_the_manifest() {
+        let dir = tempfile::tempdir().unwrap();
+        schema_2_list(dir.path());
+        let sources = load_sources(dir.path()).unwrap();
+        assert_eq!(
+            sources.files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(),
+            ["patch/MCM/Settings/SkyUI.ini", "patch/Sovngarde Patch.esp"]
+        );
+        let (built, _) = build(&sources, None, &mut resolve_test).unwrap();
+        assert_eq!(built.schema, 2);
+        matches_sources(&built, &sources).unwrap();
+        let patch = built.mods.iter().find(|m| m.id == "patch").unwrap();
+        assert_eq!((patch.version.as_str(), patch.size, patch.download_size()), ("1.0.0", 10 + 16, 0));
+        assert_eq!(built.bundled_files("patch").count(), 2);
+        let gh = built.mods.iter().find(|m| m.id == "gh").unwrap();
+        assert_eq!((gh.version.as_str(), gh.page_url()), ("1.2", None));
+        let Source::Url(url) = &gh.source else { panic!("not a link") };
+        assert_eq!(url.file_name(), "Tool-1.2.7z");
+        let json = to_json(&built).unwrap();
+        let reparsed = parse(&json).unwrap();
+        assert_eq!(reparsed, built);
+        assert_eq!(reparsed.files[1].bytes().unwrap(), b"TES4 patch");
+        assert_eq!(reparsed.option_of("gh").map(|o| o.id.as_str()), Some("tool"));
+
+        // An unchanged bundled mod keeps the version that last changed it.
+        let mut next = sources.clone();
+        next.list.version = "1.1.0".into();
+        let (second, _) = build(&next, Some(&built), &mut resolve_test).unwrap();
+        assert_eq!(second.mods[2].version, "1.0.0");
+        next.files[1].bytes = b"TES4 patch 2".to_vec();
+        let (third, _) = build(&next, Some(&built), &mut resolve_test).unwrap();
+        assert_eq!(third.mods[2].version, "1.1.0");
+        let mut changed_file = sources.clone();
+        changed_file.files[1].bytes = b"TES4 patch 2".to_vec();
+        assert!(matches_sources(&built, &changed_file).unwrap_err().to_string().contains("files"));
+
+        // The manifest's bytes must match their hash, and the files their mod.
+        let mut tampered = built.clone();
+        tampered.files[1].data = base64::engine::general_purpose::STANDARD.encode(b"evil");
+        assert!(parse(&to_json(&tampered).unwrap()).unwrap_err().to_string().contains("don't match"));
+        let mut old_app = built.clone();
+        old_app.min_app_version = "0.1.3".into();
+        assert!(parse(&to_json(&old_app).unwrap()).unwrap_err().to_string().contains("0.1.4"));
+        let mut old_schema = built.clone();
+        old_schema.schema = 1;
+        assert!(parse(&to_json(&old_schema).unwrap()).is_err());
+
+        // A file outside a bundled mod's folder is an error.
+        std::fs::create_dir_all(dir.path().join("files/stray")).unwrap();
+        std::fs::write(dir.path().join("files/stray/x.ini"), "").unwrap();
+        assert!(load_sources(dir.path()).unwrap_err().to_string().contains("files/stray/x.ini"));
+    }
+
+    #[test]
+    fn links_need_https_and_a_checksum() {
+        let dir = tempfile::tempdir().unwrap();
+        schema_2_list(dir.path());
+        let sources = load_sources(dir.path()).unwrap();
+        let mut no_hash = |s: &Source| Ok(ResolvedFile { blake3: None, ..resolve_test(s)? });
+        assert!(build(&sources, None, &mut no_hash).unwrap_err().to_string().contains("curate get --url"));
+        let (mut built, _) = build(&sources, None, &mut resolve_test).unwrap();
+        built.mods[1].source = Source::Url(UrlFile { link: "http://example.com/a.7z".into(), version: "1".into() });
+        assert!(parse(&to_json(&built).unwrap()).unwrap_err().to_string().contains("https://"));
+    }
+
+    #[test]
+    fn optional_mods_belong_to_one_option() {
+        let dir = tempfile::tempdir().unwrap();
+        schema_2_list(dir.path());
+        let sources = load_sources(dir.path()).unwrap();
+        let (built, _) = build(&sources, None, &mut resolve_test).unwrap();
+        let mut gone = built.clone();
+        gone.options[0].choices[0].mods = vec!["nope".into()];
+        assert!(parse(&to_json(&gone).unwrap()).unwrap_err().to_string().contains("isn't in the list"));
+        let mut twice = built.clone();
+        let mut other = twice.options[0].clone();
+        other.id = "other".into();
+        twice.options.push(other);
+        assert!(parse(&to_json(&twice).unwrap()).unwrap_err().to_string().contains("two options"));
+        // A choice with neither INI values nor mods only makes sense in an option that turns mods on and off.
+        let mut plain: ListOption = toml::from_str(&option_toml("")).unwrap();
+        plain.choices[0].ini.clear();
+        plain.choices[1].ini.clear();
+        assert!(validate_options(&[plain]).unwrap_err().to_string().contains("no INI values"));
+    }
+
+    #[test]
+    fn hide_patterns_match_paths_in_the_mod() {
+        assert!(hide_matches("textures/x/*.dds", "Textures/X/a.dds"));
+        assert!(!hide_matches("textures/x/*.dds", "textures/x/sub/a.dds"));
+        assert!(hide_matches("textures/x/**.dds", "textures/x/sub/a.dds"));
+        assert!(hide_matches("textures/x/", "textures/x/sub/a.dds"));
+        assert!(hide_matches("SKSE/Plugins/x.ini", "skse\\plugins\\X.INI"));
+        assert!(!hide_matches("SKSE/Plugins/x.ini", "skse/plugins/x.ini.bak"));
+        validate_hide("m", &["a/*.dds".into(), "b/".into()]).unwrap();
+        for bad in ["/a", "a/../b", "a\\b", "", "a//b"] {
+            assert!(validate_hide("m", &[bad.to_string()]).is_err(), "{bad}");
+        }
+        assert!(validate_hide("m", &["a".into(), "A".into()]).is_err());
     }
 
     #[test]
