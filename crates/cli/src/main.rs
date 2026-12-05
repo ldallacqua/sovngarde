@@ -1749,6 +1749,11 @@ fn main() -> Result<()> {
                     for file in &applied.missing {
                         println!("{profile} has no {file} yet: the ini step makes it.");
                     }
+                    if let Some(backup) = &applied.overwrite_backup {
+                        for file in &applied.moved_from_overwrite {
+                            println!("MO2/{file} hid the list's copy: moved to {}", backup.display());
+                        }
+                    }
                     if applied.written.is_empty() {
                         println!("{profile}: every file already matched.");
                     } else {

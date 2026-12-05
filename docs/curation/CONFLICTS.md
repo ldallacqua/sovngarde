@@ -110,7 +110,8 @@ the lab, checks the result, and the order is pinned in the manifest (see "Load o
    in priority order, then Overwrite), with a fresh masterlist and the list's own rules, and writes `Curation`'s load
    order. The Anniversary plugins the game doesn't load by itself go first, by name, as the `modlist` step writes them
    for players. It lists LOOT's notes, the list's rules that apply, the installed plugins left off, and how many of
-   Bethesda's own plugins LOOT finds dirty (a decision for the whole list, not for one mod).
+   Bethesda's own plugins LOOT finds dirty (a decision for the whole list, not for one mod: see
+   [0002](../../modlist/decisions/0002-clean-official-plugins.md), proposed).
 2. **Read what moved.** If LOOT moved plugins you didn't touch, find out why (often a masterlist update) before
    accepting it.
 3. **Record every exception as LOOT metadata,** never as a drag:
@@ -193,6 +194,10 @@ disposable. `curate conflicts` warns when it isn't empty. Ask the owner before d
 
 Known writers: Community Shaders builds its shader cache in `ShaderCache\` (thousands of files, rebuilt when
 missing); SKSE plugins write settings and logs under `SKSE\`; Root Builder may leave files under `Root\`.
+
+A copy of a list setting INI in Overwrite hides the list's settings: NGIO writes `SKSE\Plugins\GrassControl.ini`
+there when it starts before "Sovngarde List Settings" has its copy. Sovngarde 0.1.4 moves such a copy to
+`Backups/overwrite/` at every Play ([MODLIST.md](../MODLIST.md), "Options").
 
 ## 8. Writing it down
 

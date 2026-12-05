@@ -551,7 +551,7 @@
     "stage": "ready",
     "view": "game",
     "scroll": "[data-review=list-options]",
-    "goal": "Player (Game tab) who picked the game default for grass: see their choice and how to go back to Auto."
+    "goal": "Player (Game tab) who picked the game default for the trees in the wind: see their choice and how to go back to Auto."
   },
   {
     "id": "game-before-setup",

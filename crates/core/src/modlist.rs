@@ -80,11 +80,12 @@ pub struct Lockfile {
 }
 
 /// The options an update adds or changes, by id: what the player should look at. A first install has none to
-/// point out: the player picks them while setting up.
+/// point out: the player picks them while setting up. An option with one choice has nothing to look at.
 pub fn changed_options(previous: Option<&Lockfile>, offered: &[ListOption]) -> Vec<String> {
     let Some(previous) = previous.filter(|p| !p.version.is_empty()) else { return Vec::new() };
     offered
         .iter()
+        .filter(|o| o.shown())
         .filter(|o| {
             previous.options_unseen.contains(&o.id)
                 || !previous.options.iter().any(|old| old.id == o.id && old.same_effect(o))

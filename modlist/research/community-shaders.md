@@ -145,7 +145,8 @@ the hand installs):
   `Extend-grass-distance = true`, `Overwrite-grass-distance = 100000`, `Overwrite-grass-fade-range = 0`,
   `DynDOLOD-Grass-Mode = 0`. The old list used 40000 [O]; the author now writes 100000 [R].
   - NGIO 2.3.1 fills in every missing setting and saves the file where it is, opened in place (`OPEN_EXISTING`).
-    Under MO2 that is the mod's own file, so no second INI lands in Overwrite [R].
+    Under MO2 that is the mod's own file, so no second INI lands in Overwrite [R]. Not when NGIO starts before
+    the list mod's copy exists: see "2026-12-05".
   - Shipped in list 0.3.1 as the option `grass-distance`. The file now lives in the mod "Sovngarde List Settings",
     above NGIO, and NGIO saves into that copy. Play sets the four values again each time.
 - **Tree Wind:** the `Curation` profile's `SkyrimPrefs.ini` has `[Trees] uiMaxSkinnedTreesToRender=200` (was 40),
@@ -196,7 +197,7 @@ relies on:
 - **Particle Patch against USSEP** on 38 meshes: are USSEP's fixes in Particle Patch's versions?
 - **Extended grass without a cache.** NGIO's page recommends `Only-load-from-cache = true` with extended grass,
   for stability. Grass Optimizations' author calls the cache optional. We follow the old list's decision: no cache,
-  until stability says otherwise.
+  until stability says otherwise. It did on 2026-12-05: see that section.
 - **powerofthree's Tweaks' INI.** `po3_Tweaks.ini` is written on the first launch and lands in Overwrite. Move it
   into the mod after the test.
 - **Crash Logger.** Not installed: see "Needs the owner's decision".
@@ -217,3 +218,60 @@ relies on:
 - **Shipped in 0.3.1:** the NGIO grass settings and Tree Wind's tree count, as list options (`grass-distance`,
   `swaying-trees`). Low keeps the game's values. The lab's `GrassControl.ini` had gone missing from the NGIO mod
   before 0.3.0's in-world tests, so those most likely ran with the game's grass distance.
+
+## 2026-12-05: the freeze at Riverwood bridge is NGIO's grass on cliffs
+
+Question: why does the in-world test freeze at Riverwood bridge (`Tamriel/5/-10`) since today? It froze in every
+run, in `Curation` and in the release profile (list 0.3.1). The game window stops answering.
+
+**Takeaway:** NGIO 2.3.1's grass on cliffs (`Grass-cliffs-enabled`, on by default) deadlocks the game there. With
+it off, the full in-world test passes: 16 of 16 stops, save and load. The lighting mods have nothing to do with it.
+
+- **The dumps** (two hangs, taken with `MiniDumpWriteDump`, no click):
+  - The game's main thread waits forever on an event (`WaitForSingleObjectEx`, no timeout).
+  - An NGIO grass worker waits on a lock in `GrassPatchCreation::AddCell` → `CliffSurfaces::Get` (NGIO's PDB).
+    NGIO's source: `CliffSurfaces::CollectCell` takes the renderer's lock and reads the cliffs' 3D.
+  - A game worker spins on a lock inside Engine Fixes' cell init fix (`ExtraDataList::GetLocation`).
+- **Lab runs** with a two-stop build (Riverwood, then the bridge). The bridge froze in all 9 runs with NGIO's
+  defaults. One change per run:
+  - The whole lighting kit off, or only Light Placer and ISL Helper off: froze.
+  - `Threaded-grass-placement = false`: froze. NGIO's log confirmed no placement workers.
+  - The trees back at the game's 40 (`swaying-trees`): froze. `iMaxDesired` isn't it either: the release
+    profile has 750 and froze.
+  - NGIO off: passed.
+  - `[RayCastConfig] Grass-cliffs-enabled = false`: passed. Then the full in-world test passed on the candidate,
+    with the lighting kit.
+- **Why NGIO ran its defaults here.** MO2's Overwrite had a full `GrassControl.ini` from 2026-12-04 17:47. NGIO
+  wrote it on a start before "Sovngarde List Settings" existed (18:03). Overwrite wins over every mod, in both
+  profiles. So on this PC the `grass-distance` option changed nothing. "No second INI lands in Overwrite" (Settings,
+  above) holds only when the list mod's copy is there before NGIO's first start.
+- **Extended grass** (the `far` choice: `Extend-grass-distance = true`, 100000, no cache) fails here too:
+  - It crashed in NGIO's smooth placement (`GenerateSmoothCell`), in its threaded tasks (`CollisionGrid::Find`)
+    and in Grass Optimizations (`GrassBucketStore.cpp`). Two crashes jump to the same bad address, 0x1C7C1C8.
+  - With cliffs, smooth and threaded placement all off: no crash. But each stop sat 5 minutes with the game busy
+    (about 1.5 cores) and no progress. That stall may have been NGIO's warning question (see "NGIO's question at
+    every start" below). Not checked again: the crashes are enough.
+  - NGIO's page recommends a grass cache with extended grass. This answers "Extended grass without a cache" in
+    "Not verified": not stable in this list.
+- **Not found:** why the 2026-12-04 runs passed with the same NGIO defaults. The 0.3.0 mods (NGIO included) were
+  reinstalled on 2026-12-04 at 17:24, after those runs.
+- **Upstream:** 2.3.1 (2026-12-02) is NGIO's newest file. Its repository has later commits, the newest from today:
+  "Improve the safety of the world write lock hook". The author should get the dumps' stacks.
+- **The lab now:** the first Play with the 0.1.4 code moved the Overwrite copy to
+  `Backups/overwrite/2026-12-05_16-05-49.123`. A copy of it is back in Overwrite for the release profile: it has
+  list 0.3.1 and Sovngarde 0.1.3, which would write far grass with cliffs on. Each start with the 0.1.4 code
+  moves it again, so it goes back by hand after a lab run, until that profile gets 0.3.2.
+  NGIO's first file is in `Backups/lab/ngio-overwrite-20261205-144445`.
+- **NGIO's question at every start.** Once the list's copy of `GrassControl.ini` counted (no Overwrite copy), the
+  in-world test froze at the first stop of every start, on a loading screen: no crash log, the main thread drawing
+  frames, every worker idle. NGIO asks once whether to show ray cast warnings, in a message box that waits for a
+  key, and saves the answer as `[Debug] Asked-Enable-Raycast-Warning`. Sovngarde rebuilds the list's copy at every
+  Play from the other mods' copy (NGIO ships none) plus the list's keys, so the answer was gone at each start. The
+  Overwrite copy had it, which is why the earlier runs passed. The owner saw the question; a key press let the test
+  go on. Frame generation off, and the game in front without a key, didn't help. List 0.3.2 writes the answer
+  (`Asked-Enable-Raycast-Warning = true`, `Ray-cast-error-message = true` as before). Then the in-world test passed
+  with the game in the background and no key pressed: 16 of 16 stops, the save loaded, no crash log, 171 seconds.
+  NGIO wrote no `GrassControl.ini` to Overwrite. The safe copy went back to Overwrite for the release profile.
+- **The owner's decision (2026-12-05):** list 0.3.2 ships `Grass-cliffs-enabled = false` and only the game's
+  grass distance. The `far` choice comes back once the list ships a grass cache. Sovngarde 0.1.4 moves an Overwrite
+  copy of a list INI to `Backups/overwrite/` ([MODLIST.md](../../docs/MODLIST.md), "Options").

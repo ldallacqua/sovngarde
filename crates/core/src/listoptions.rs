@@ -12,6 +12,10 @@
 //!   in-world test's) stays there.
 //! - A mod that saves its INI in place (NGIO fills in its missing settings) saves into [`LIST_MOD`]'s copy. The next
 //!   Play builds the file again from the other mods' copy.
+//! - MO2's Overwrite wins over every mod, [`LIST_MOD`] too. A copy of the same file there (a start before the list
+//!   mod existed left it) would make the choices do nothing, so [`apply`] moves it to `Backups/overwrite/`.
+//! - An option with one choice is a setting the list always makes: Game options don't show it and updates don't
+//!   name it ([`ListOption::shown`]).
 //! - `Default` gets the installed list's options (the lockfile). Other profiles (the curation lab, the in-world
 //!   test) get the list the app offers: the release candidate.
 //! - An update that adds or changes an option records it in the lockfile (`optionsUnseen`) until the player opens
@@ -86,6 +90,12 @@ pub struct Applied {
     pub written: Vec<String>,
     /// Profile INIs the options name that the profile doesn't have yet. The `ini` step makes them.
     pub missing: Vec<String>,
+    /// Copies in MO2's Overwrite that hid the list's Data files (relative to the MO2 folder; in `written` too). They
+    /// went to `overwrite_backup`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub moved_from_overwrite: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overwrite_backup: Option<PathBuf>,
     /// Optional mods (MO2 folders) this run enabled, and the ones it disabled.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub enabled_mods: Vec<String>,
@@ -131,7 +141,7 @@ fn preset_name(preset: GraphicsPreset) -> String {
 }
 
 /// What Game options show: the installed list's options, or before a list is installed, the offered list's (the
-/// player can pick before the `modlist` step).
+/// player can pick before the `modlist` step). Options with one choice aren't shown.
 pub fn states(layout: &Layout, settings: &Settings, offered: Option<&Manifest>) -> Vec<OptionState> {
     let lock = modlist::load_lock(layout).filter(|lock| !lock.version.is_empty());
     let (options, unseen) = match lock {
@@ -140,6 +150,7 @@ pub fn states(layout: &Layout, settings: &Settings, offered: Option<&Manifest>) 
     };
     options
         .iter()
+        .filter(|o| o.shown())
         .map(|o| OptionState {
             id: o.id.clone(),
             name: o.name.clone(),
@@ -153,12 +164,13 @@ pub fn states(layout: &Layout, settings: &Settings, offered: Option<&Manifest>) 
         .collect()
 }
 
-/// The options an update to `offered` adds, and the ones it changes (what they write, not their wording).
+/// The options an update to `offered` adds, and the ones it changes (what they write, not their wording). Only
+/// options the player can pick in.
 pub fn update_changes(installed: &[ListOption], offered: &[ListOption]) -> (Vec<OptionName>, Vec<OptionName>) {
     let name = |o: &ListOption| OptionName { id: o.id.clone(), name: o.name.clone() };
-    let added = offered.iter().filter(|o| !installed.iter().any(|i| i.id == o.id)).map(name).collect();
-    let changed =
-        offered.iter().filter(|o| installed.iter().any(|i| i.id == o.id && !i.same_effect(o))).map(name).collect();
+    let shown = || offered.iter().filter(|o| o.shown());
+    let added = shown().filter(|o| !installed.iter().any(|i| i.id == o.id)).map(name).collect();
+    let changed = shown().filter(|o| installed.iter().any(|i| i.id == o.id && !i.same_effect(o))).map(name).collect();
     (added, changed)
 }
 
@@ -303,6 +315,13 @@ pub fn apply(
         }
         files.push((mod_dir.join(path), doc.to_string()));
     }
+    // A copy of the same file in MO2's Overwrite wins over every mod, ours too: it goes to the backups.
+    let overwrite = layout.mo2().join("overwrite");
+    let shadowing: Vec<(&str, PathBuf)> = data_values
+        .values()
+        .map(|(path, _)| (path.as_str(), overwrite.join(path)))
+        .filter(|(_, p)| p.is_file())
+        .collect();
     let needs_mod = !files.is_empty();
     let keep: BTreeSet<PathBuf> = files.iter().map(|(p, _)| normalized(p)).collect();
     let stale: Vec<PathBuf> = if needs_mod {
@@ -322,6 +341,7 @@ pub fn apply(
 
     let changes = !profile_docs.is_empty()
         || !changed_files.is_empty()
+        || !shadowing.is_empty()
         || !stale.is_empty()
         || write_meta
         || enable
@@ -378,6 +398,22 @@ pub fn apply(
         std::fs::remove_file(path).at(path)?;
         written.push(rel(path));
     }
+    let mut moved_from_overwrite = Vec::new();
+    let mut overwrite_backup = None;
+    if !shadowing.is_empty() {
+        let stamp = chrono::Local::now().format("%Y-%m-%d_%H-%M-%S%.3f").to_string();
+        let backup = layout.backups().join("overwrite").join(stamp);
+        for (path, from) in &shadowing {
+            let to = backup.join(path);
+            if let Some(parent) = to.parent() {
+                std::fs::create_dir_all(parent).at(parent)?;
+            }
+            std::fs::rename(from, &to).at(from)?;
+            written.push(rel(from));
+            moved_from_overwrite.push(rel(from));
+        }
+        overwrite_backup = Some(backup);
+    }
     if enable {
         if listed.is_some() {
             mo2::ensure_enabled_at_bottom(&dir, LIST_MOD)?;
@@ -398,7 +434,17 @@ pub fn apply(
     }
     let mut seen = BTreeSet::new();
     written.retain(|w| seen.insert(w.clone()));
-    Ok(Applied { profile: profile.to_string(), choices, written, missing, enabled_mods, disabled_mods, closed_mo2 })
+    Ok(Applied {
+        profile: profile.to_string(),
+        choices,
+        written,
+        missing,
+        moved_from_overwrite,
+        overwrite_backup,
+        enabled_mods,
+        disabled_mods,
+        closed_mo2,
+    })
 }
 
 /// The plugins at the top of a mod folder.

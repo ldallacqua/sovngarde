@@ -310,28 +310,27 @@ The list ships without an app release, as Nolvus does (`crates/core/src/listfeed
 
 ### Options (built 2026-12-04)
 
-An option is a setting the list makes, such as NGIO's grass distance (`crates/core/src/listoptions.rs`). It sits
-in `modlist.toml` as `[[option]]` and goes into the manifest as `options`. Lists with options need Sovngarde 0.1.3.
+An option is a setting the list makes, such as the number of trees that move in the wind
+(`crates/core/src/listoptions.rs`). It sits in `modlist.toml` as `[[option]]` and goes into the manifest as
+`options`. Lists with options need Sovngarde 0.1.3.
 
 ```toml
 [[option]]
-id = "grass-distance"            # kebab-case, unique; the player's choice is saved under it
-name = "Grass distance"          # shown in the Game tab (the app has a Portuguese name for the list's own ids)
-why = "How far away grass is drawn. Far grass fills the landscape and costs some frame rate."
-default = "far"                  # Auto's choice
+id = "swaying-trees"             # kebab-case, unique; the player's choice is saved under it
+name = "Trees in the wind"       # shown in the Game tab (the app has a Portuguese name for the list's own ids)
+why = "How many nearby trees move in the wind. More trees cost some frame rate."
+default = "many"                 # Auto's choice
 presets = { Low = "game" }       # Auto's choice for a graphics preset, when it differs (Low, Medium, High, Ultra)
 
 [[option.choice]]
-id = "far"
-name = "Far"
-ini = [
-  { file = "SKSE/Plugins/GrassControl.ini", section = "GrassConfig", key = "Extend-grass-distance", value = "true" },
-]
+id = "many"
+name = "Many (200)"
+ini = [{ file = "SkyrimPrefs.ini", section = "Trees", key = "uiMaxSkinnedTreesToRender", value = "200" }]
 ```
 
 - **Who picks.** Auto takes the choice `presets` names for the graphics preset in use, else `default`. The player
   can pick another in the Game tab. It is saved in Sovngarde's settings (`listOptions`), and "Auto" removes it.
-  The CLI does the same: `sovngarde modlist options --set grass-distance=game` (`auto` to go back).
+  The CLI does the same: `sovngarde modlist options --set swaying-trees=game` (`auto` to go back).
 - **Files.** `file` is a profile INI (`Skyrim.ini`, `SkyrimPrefs.ini`, `SkyrimCustom.ini`) or an `.ini` under
   Data (forward slashes, no `..`, not under `root/`). Every choice of an option sets the same keys, so switching
   never leaves a value behind.
@@ -340,11 +339,22 @@ ini = [
   (or the Stock Game's), then the choices are set. The mod sits at the top of the list, so it wins; the other
   mods' files stay untouched. A mod that saves its INI in place (NGIO does) only changes our copy, and the next
   Play sets the choices again. When no option writes a Data file any more, the mod goes.
+  - The next Play starts again from the winning mod's file, so what a mod saved there itself is gone. When a mod
+    saves the answer to a one-time question there, the choices set that answer too: NGIO asks about ray cast
+    warnings in a message box that waits for a key, and asked at every start until the list wrote
+    `Asked-Enable-Raycast-Warning` (2026-12-05).
+  - MO2's Overwrite wins over every mod, ours too. A copy of the same file there (a start before the list mod
+    existed left it) would make the choices do nothing, so Sovngarde moves it to `Backups/overwrite/<time>/` first
+    and says so in the `modlist` step's log (Sovngarde 0.1.4). Found on 2026-12-05 with NGIO's `GrassControl.ini`
+    ([research](../modlist/research/community-shaders.md)).
 - **When.** At the end of the `modlist` step, and at every Play after the graphics settings. Play on `Curation`
   uses the list the app offers, so the release candidate tests the new options.
 - **Updates.** The lockfile keeps the installed options. An update names the options it adds and the ones whose
   effect changes (new wording alone doesn't count). After the update, the Ready screen points to the Game tab, and
   the new ones carry a "New" mark there the first time it opens. A first install marks nothing new.
+- **One choice.** An option with a single choice is a setting the list always makes, such as NGIO's grass settings
+  (`grass-distance`, 0.3.2). It is written like any other, but the Game tab doesn't show it and an update doesn't
+  name it (Sovngarde 0.1.4; 0.1.3 shows it with its one choice).
 - **Optional mods.** A choice can turn mods on: `mods = ["lux"]` on the choice. A mod an option names is optional:
   the list installs it like any other, and at each Play the choice in use enables its mods and disables the
   option's other mods in MO2, with their plugins. A plugin stays active while another enabled mod (or the game)

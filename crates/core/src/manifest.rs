@@ -180,7 +180,8 @@ impl Default for Install {
 
 /// A setting the list makes, with the choices the player can switch between in Game options. Sovngarde picks
 /// one by itself ([`ListOption::auto_choice`]) and writes it each time it starts the game
-/// ([`crate::listoptions`]). The same shape in `modlist.toml` (`[[option]]`, `[[option.choice]]`) and in
+/// ([`crate::listoptions`]). An option with one choice is a setting the list always makes: the player has nothing
+/// to pick ([`ListOption::shown`]). The same shape in `modlist.toml` (`[[option]]`, `[[option.choice]]`) and in
 /// `manifest.json`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -231,6 +232,12 @@ pub const OPTION_PRESETS: [&str; 4] = ["Low", "Medium", "High", "Ultra"];
 impl ListOption {
     pub fn choice(&self, id: &str) -> Option<&OptionChoice> {
         self.choices.iter().find(|c| c.id == id)
+    }
+
+    /// The player has something to pick: Game options show the option, and an update that adds or changes it
+    /// names it. An option with one choice is written all the same, without a word to the player.
+    pub fn shown(&self) -> bool {
+        self.choices.len() > 1
     }
 
     /// The choice Sovngarde makes for a graphics preset (`Low` … `Ultra`).

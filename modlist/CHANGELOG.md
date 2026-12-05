@@ -4,6 +4,34 @@ Each version says whether it's safe for an existing save. Changes are marked **A
 **Removed**, **Fixed** or **Changed** (settings), with the review's results under each one. How to write an entry:
 "Write the changelog" in [../docs/curation/MANIFEST.md](../docs/curation/MANIFEST.md).
 
+## 0.3.2 (2026-12-05): safe for saves from 0.2.0 on
+
+Fixes the freeze at Riverwood bridge. No mod changes. The manifest still says `savesFrom = "0.2.0"`. Research:
+"2026-12-05" in [community-shaders.md](research/community-shaders.md).
+
+- **Fixed, the game froze at Riverwood bridge.** NGIO 2.3.1 turns on grass on cliffs by default, and it deadlocks
+  the game there: the window stops answering. The list now sets `SKSE/Plugins/GrassControl.ini` `[RayCastConfig]`
+  `Grass-cliffs-enabled = false`.
+  - **Found by:** the in-world test, in the release profile (0.3.1) and the candidate. Dumps of the hang show the
+    main thread waiting forever and an NGIO grass worker blocked in its cliff code.
+  - **Tested:** the bridge froze in 9 of 9 runs with NGIO's defaults. It passed with NGIO off, and with grass on
+    cliffs off. Then the full in-world test passed: 16 of 16 stops, save and load, no crash log.
+- **Fixed, NGIO asked about ray cast warnings at every start.** Its message box waits for a key, and the game
+  waited with it. NGIO saves the answer in `GrassControl.ini`, but Sovngarde rebuilds the list's copy of that file
+  at every Play. The list now writes the answer: `[Debug] Asked-Enable-Raycast-Warning = true` and
+  `[RayCastConfig] Ray-cast-error-message = true`, NGIO's default.
+  - **Found by:** the in-world test froze at the first stop of every start once the list's copy counted. The owner
+    saw the question; a key press let the test go on.
+  - **Tested:** the full in-world test with the game in the background and no one at the keys: 16 of 16 stops,
+    the save loaded, no crash log, 171 seconds.
+- **Changed, grass distance** (`grass-distance`): only the game's distance. The "Far" choice (extended grass to
+  100000, without a grass cache) crashed in NGIO and in Grass Optimizations, or sat 5 minutes at a stop, in the
+  same tests. It comes back once the list ships a grass cache. A player who picked Far gets the game's distance.
+  - The option now has one choice. Sovngarde 0.1.4 doesn't show such an option in the Game tab, and an update
+    doesn't name it. Sovngarde 0.1.3 shows it with its one choice, "Game default".
+- **Needs:** Sovngarde 0.1.3 or newer, as before. On a PC where MO2's Overwrite has an old `GrassControl.ini`, only
+  Sovngarde 0.1.4 makes the list's settings count: it moves that copy to `Backups/overwrite/`.
+
 ## 0.3.1 (2026-12-04): safe for saves from 0.2.0 on
 
 The list's first settings: NGIO's grass distance and the number of trees that move in the wind, the two settings

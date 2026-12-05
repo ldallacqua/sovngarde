@@ -4,7 +4,7 @@
 # Format: docs/MODLIST.md ("Manifest format").
 
 name = "Sovngarde Starter"
-version = "0.3.1"
+version = "0.3.2"
 channel = "beta"
 # 0.1.3 reads the list's options ([[option]] below) and writes them at every Play. 0.1.2 checks the Visual C++
 # runtime that Community Shaders and Crash Logger need, and knows `saves_from`.
@@ -85,27 +85,22 @@ mods = ["alternate-start-lal"]
 # choice of an option sets the same keys. A file under Data goes into the "Sovngarde List Settings" mod, above the
 # list's mods. Format: docs/MODLIST.md ("Options").
 
-# NGIO's extended grass, the simplest setup from Grass Optimizations' page (the author's numbers, 2026-12-02).
-# NGIO's archive has no GrassControl.ini; it fills in its other settings on the first start. The Low preset keeps
-# the game's distance: extended grass costs frame rate on small cards. Research: research/community-shaders.md.
+# NGIO's grass, a setting the list always makes (one choice: Game options don't show it; Sovngarde 0.1.3 shows it
+# with its one choice). Research: research/community-shaders.md, "2026-12-05".
+# - Grass on cliffs off: NGIO 2.3.1 turns it on by default, and it deadlocks the game at Riverwood bridge.
+# - The game's grass distance: extended grass without a cache crashed and stalled the in-world test (2026-12-05).
+#   The "far" choice (100000) comes back once the list ships a grass cache.
+# The id stays: a player's old "far" isn't a choice any more, so Auto picks "game".
 [[option]]
 id = "grass-distance"
 name = "Grass distance"
-why = "How far away grass is drawn. Far grass fills the landscape and costs some frame rate."
-default = "far"
-presets = { Low = "game" }
+why = "How far away grass is drawn: the game's distance for now. Far grass needs a grass cache first."
+default = "game"
 
-[[option.choice]]
-id = "far"
-name = "Far"
-ini = [
-  { file = "SKSE/Plugins/GrassControl.ini", section = "GrassConfig", key = "Extend-grass-distance", value = "true" },
-  { file = "SKSE/Plugins/GrassControl.ini", section = "GrassConfig", key = "Overwrite-grass-distance", value = "100000" },
-  { file = "SKSE/Plugins/GrassControl.ini", section = "GrassConfig", key = "Overwrite-grass-fade-range", value = "0" },
-  { file = "SKSE/Plugins/GrassControl.ini", section = "GrassConfig", key = "DynDOLOD-Grass-Mode", value = "0" },
-]
-
-# NGIO's own defaults (include/GrassControl/Config.h).
+# NGIO's own defaults (include/GrassControl/Config.h), with grass on cliffs off. NGIO asks once, in a message box
+# that waits for a key, whether to show ray cast warnings, and saves the answer in this file. Sovngarde rebuilds
+# the file at every Play, so the answer goes in here: without it NGIO asked at every start (2026-12-05). The
+# values are what the tested runs had.
 [[option.choice]]
 id = "game"
 name = "Game default"
@@ -114,6 +109,9 @@ ini = [
   { file = "SKSE/Plugins/GrassControl.ini", section = "GrassConfig", key = "Overwrite-grass-distance", value = "-1" },
   { file = "SKSE/Plugins/GrassControl.ini", section = "GrassConfig", key = "Overwrite-grass-fade-range", value = "-1" },
   { file = "SKSE/Plugins/GrassControl.ini", section = "GrassConfig", key = "DynDOLOD-Grass-Mode", value = "0" },
+  { file = "SKSE/Plugins/GrassControl.ini", section = "RayCastConfig", key = "Grass-cliffs-enabled", value = "false" },
+  { file = "SKSE/Plugins/GrassControl.ini", section = "RayCastConfig", key = "Ray-cast-error-message", value = "true" },
+  { file = "SKSE/Plugins/GrassControl.ini", section = "Debug", key = "Asked-Enable-Raycast-Warning", value = "true" },
 ]
 
 # Tree Wind's tip: let 200 trees move in the wind instead of the game's 40 (every game preset has 40). Tree Wind

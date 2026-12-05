@@ -618,18 +618,21 @@ export function createMockBackend(): Backend {
     return state.vcVersion !== null && state.vcVersion.localeCompare(VC_MINIMUM, undefined, { numeric: true }) >= 0;
   }
 
+  /** Like ListOption::shown: an option with one choice is written, but the player has nothing to pick. */
+  const shown = (o: { choices: unknown[] }) => o.choices.length > 1;
+
   /**
    * Like listoptions::states: the installed list's options, or before an install the offered list's. The 0.2.1
    * list of the update scenarios had none.
    */
   function listOptions(): ListOptionState[] {
     if (state.listVersion !== null && state.listVersion !== modlistManifest.version) return [];
-    return modlistManifest.options.map((o) => ({
+    return modlistManifest.options.filter(shown).map((o) => ({
       id: o.id,
       name: o.name,
       why: o.why,
       default: o.default,
-      presets: o.presets,
+      presets: o.presets ?? {},
       choices: o.choices.map((c) => ({ id: c.id, name: c.name })),
       chosen: o.choices.some((c) => c.id === settings.listOptions[o.id]) ? settings.listOptions[o.id]! : null,
       unseen: state.optionsUnseen.includes(o.id),
@@ -651,7 +654,7 @@ export function createMockBackend(): Backend {
       downloadSize: pending.reduce((n, m) => n + m.size, 0),
       notesUrl: `https://github.com/ldallacqua/sovngarde/releases/tag/list-v${modlistManifest.version}`,
       // 0.2.1 had no options: every one is new.
-      optionsAdded: modlistManifest.options.map((o) => ({ id: o.id, name: o.name })),
+      optionsAdded: modlistManifest.options.filter(shown).map((o) => ({ id: o.id, name: o.name })),
       optionsChanged: [],
     };
   }
@@ -875,7 +878,7 @@ export function createMockBackend(): Backend {
         const picked = list.options.map((o) => `${o.id}: ${settings.listOptions[o.id] ?? o.default}`);
         if (picked.length > 0) log(step, "info", `List settings: ${picked.join(", ")}`);
         // Like modlist::changed_options: an update points at its new options; a first install at none.
-        if (state.listVersion !== null && state.listVersion !== list.version) state.optionsUnseen = list.options.map((o) => o.id);
+        if (state.listVersion !== null && state.listVersion !== list.version) state.optionsUnseen = list.options.filter(shown).map((o) => o.id);
         state.listVersion = list.version;
         return { status: "done", message: `${list.name} ${list.version} ready: ${pending.length} installed` };
       }
@@ -989,8 +992,8 @@ export function createMockBackend(): Backend {
     }
     if (id === "modlist-running") state.mods = modlistManifest.mods.slice(0, 2).map((mod) => mod.id);
     // Right after an update that brought settings: Game options haven't been opened yet.
-    if (id.endsWith("list-options-new")) state.optionsUnseen = modlistManifest.options.map((o) => o.id);
-    if (id === "game-list-options-custom") settings.listOptions = { "grass-distance": "game" };
+    if (id.endsWith("list-options-new")) state.optionsUnseen = modlistManifest.options.filter(shown).map((o) => o.id);
+    if (id === "game-list-options-custom") settings.listOptions = { "swaying-trees": "game" };
     if (state.sealed) state.quarantined = ["d3d11.dll", "enblocal.ini", "Data\\SKSE"];
     if (state.profile || done || id === "nexus-free") {
       if (stageIndex > STAGES.findIndex((entry) => entry.id === "nexus") || id === "nexus-done" || id === "nexus-free") {

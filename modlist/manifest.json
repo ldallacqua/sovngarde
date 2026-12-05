@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "name": "Sovngarde Starter",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "channel": "beta",
   "game": {
     "id": "skyrimse",
@@ -656,42 +656,9 @@
     {
       "id": "grass-distance",
       "name": "Grass distance",
-      "why": "How far away grass is drawn. Far grass fills the landscape and costs some frame rate.",
-      "default": "far",
-      "presets": {
-        "Low": "game"
-      },
+      "why": "How far away grass is drawn: the game's distance for now. Far grass needs a grass cache first.",
+      "default": "game",
       "choices": [
-        {
-          "id": "far",
-          "name": "Far",
-          "ini": [
-            {
-              "file": "SKSE/Plugins/GrassControl.ini",
-              "section": "GrassConfig",
-              "key": "Extend-grass-distance",
-              "value": "true"
-            },
-            {
-              "file": "SKSE/Plugins/GrassControl.ini",
-              "section": "GrassConfig",
-              "key": "Overwrite-grass-distance",
-              "value": "100000"
-            },
-            {
-              "file": "SKSE/Plugins/GrassControl.ini",
-              "section": "GrassConfig",
-              "key": "Overwrite-grass-fade-range",
-              "value": "0"
-            },
-            {
-              "file": "SKSE/Plugins/GrassControl.ini",
-              "section": "GrassConfig",
-              "key": "DynDOLOD-Grass-Mode",
-              "value": "0"
-            }
-          ]
-        },
         {
           "id": "game",
           "name": "Game default",
@@ -719,6 +686,24 @@
               "section": "GrassConfig",
               "key": "DynDOLOD-Grass-Mode",
               "value": "0"
+            },
+            {
+              "file": "SKSE/Plugins/GrassControl.ini",
+              "section": "RayCastConfig",
+              "key": "Grass-cliffs-enabled",
+              "value": "false"
+            },
+            {
+              "file": "SKSE/Plugins/GrassControl.ini",
+              "section": "RayCastConfig",
+              "key": "Ray-cast-error-message",
+              "value": "true"
+            },
+            {
+              "file": "SKSE/Plugins/GrassControl.ini",
+              "section": "Debug",
+              "key": "Asked-Enable-Raycast-Warning",
+              "value": "true"
             }
           ]
         }

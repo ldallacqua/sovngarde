@@ -85,6 +85,17 @@ fn skipped(message: impl Into<String>) -> Result<Outcome> {
     Ok(Outcome { status: StepStatus::Skipped, message: message.into() })
 }
 
+/// A copy in MO2's Overwrite hid one of the list's settings files, and [`listoptions::apply`] moved it away.
+fn log_overwrite_moves(ctx: &StepContext, applied: &listoptions::Applied) {
+    if let Some(backup) = &applied.overwrite_backup {
+        ctx.info(format!(
+            "Moved MO2/{} to {}: it hid the list's settings",
+            applied.moved_from_overwrite.join(", MO2/"),
+            backup.display()
+        ));
+    }
+}
+
 /// Run `steps` in order, stopping at the first failure.
 pub fn run_steps(
     steps: &[StepId],
@@ -439,7 +450,8 @@ fn step_modlist(settings: &Settings, layout: &Layout, ctx: &StepContext) -> Resu
         // (2026-12-02: the Anniversary plugins that 1.5.97's Skyrim.ccc doesn't list were left off).
         modlist::write_load_order(layout, &manifest.plugins)?;
         // That made every list plugin active: the options turn the optional mods that are off back off.
-        listoptions::apply(layout, MO2_PROFILE, &manifest.options, settings, settings.graphics_preset)?;
+        let applied = listoptions::apply(layout, MO2_PROFILE, &manifest.options, settings, settings.graphics_preset)?;
+        log_overwrite_moves(ctx, &applied);
         return skipped(format!(
             "{} {} is already installed ({} mods)",
             manifest.name,
@@ -459,6 +471,7 @@ fn step_modlist(settings: &Settings, layout: &Layout, ctx: &StepContext) -> Resu
     // The list's settings, so a game started from MO2 has them too. Play writes them again each time.
     let applied = listoptions::apply(layout, MO2_PROFILE, &manifest.options, settings, settings.graphics_preset)?;
     listoptions::raise(layout, MO2_PROFILE)?;
+    log_overwrite_moves(ctx, &applied);
     if !applied.choices.is_empty() {
         let picked: Vec<String> =
             applied.choices.iter().map(|(option, choice)| format!("{option}: {choice}")).collect();

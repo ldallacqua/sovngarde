@@ -1915,8 +1915,8 @@ export function sectionBlurb(language: Language, name: string, fallback: string 
 const listOptionsPt: Record<string, { name: string; why: string; choices: Record<string, string> }> = {
   "grass-distance": {
     name: "Distância da grama",
-    why: "Até onde a grama aparece. Grama longe preenche a paisagem e custa um pouco de FPS.",
-    choices: { far: "Longe", game: "Padrão do jogo" },
+    why: "Até onde a grama aparece: a distância do jogo, por enquanto. Grama longe precisa antes de um cache de grama.",
+    choices: { game: "Padrão do jogo" },
   },
   "swaying-trees": {
     name: "Árvores ao vento",

@@ -173,6 +173,72 @@ fn without_data_files_the_mod_goes() {
 }
 
 #[test]
+fn a_copy_in_overwrite_goes_to_the_backups() {
+    let (_dir, layout) = workspace();
+    // A start before the list mod existed left NGIO's file in Overwrite, where it wins over every mod.
+    let stale = layout.mo2().join("overwrite/SKSE/Plugins/GrassControl.ini");
+    std::fs::create_dir_all(stale.parent().unwrap()).unwrap();
+    std::fs::write(&stale, "[GrassConfig]\r\nExtend-grass-distance = false\r\n").unwrap();
+    let other = layout.mo2().join("overwrite/SKSE/Plugins/po3_Tweaks.ini");
+    std::fs::write(&other, "[Tweaks]\r\n").unwrap();
+
+    let applied = apply(&layout, "Default", &[grass(), trees()], &Settings::default(), GraphicsPreset::High).unwrap();
+    assert!(!stale.exists());
+    assert_eq!(applied.moved_from_overwrite, ["overwrite/SKSE/Plugins/GrassControl.ini"]);
+    assert!(applied.written.contains(&"overwrite/SKSE/Plugins/GrassControl.ini".to_string()));
+    let backup = applied.overwrite_backup.expect("a backup folder");
+    assert!(backup.starts_with(layout.backups().join("overwrite")), "{}", backup.display());
+    let kept = std::fs::read_to_string(backup.join("SKSE/Plugins/GrassControl.ini")).unwrap();
+    assert!(kept.contains("Extend-grass-distance = false"), "{kept}");
+    // The list's copy has the choices; files no option writes stay where they are.
+    let ours = read(&layout, "mods/Sovngarde List Settings/SKSE/Plugins/GrassControl.ini");
+    assert!(ours.contains("Extend-grass-distance=true"), "{ours}");
+    assert!(other.is_file());
+
+    // Nothing in Overwrite: nothing moves.
+    let again = apply(&layout, "Default", &[grass(), trees()], &Settings::default(), GraphicsPreset::High).unwrap();
+    assert!(again.moved_from_overwrite.is_empty() && again.overwrite_backup.is_none());
+    assert!(again.written.is_empty(), "{:?}", again.written);
+}
+
+#[test]
+fn an_option_with_one_choice_is_written_but_not_shown() {
+    let (_dir, layout) = workspace();
+    let mut fixed = grass();
+    fixed.choices.remove(0);
+    fixed.default = "game".into();
+    fixed.presets.clear();
+    assert!(!fixed.shown() && grass().shown());
+
+    // Written like any other, whatever the player once picked.
+    let mut settings = Settings::default();
+    settings.list_options.insert("grass-distance".into(), "far".into());
+    let applied = apply(&layout, "Default", &[fixed.clone()], &settings, GraphicsPreset::High).unwrap();
+    assert_eq!(applied.choices["grass-distance"], "game");
+    let ours = read(&layout, "mods/Sovngarde List Settings/SKSE/Plugins/GrassControl.ini");
+    assert!(ours.contains("Extend-grass-distance=false"), "{ours}");
+
+    // Game options don't show it, and an update that turns it into a fixed setting doesn't name it.
+    let mut offered = crate::manifest::bundled().unwrap();
+    offered.options = vec![fixed.clone(), trees()];
+    let shown = states(&layout, &settings, Some(&offered));
+    assert_eq!(shown.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["swaying-trees"]);
+    let (added, changed) = update_changes(&[grass()], &[fixed.clone()]);
+    assert!(added.is_empty() && changed.is_empty(), "{added:?} {changed:?}");
+    let previous = Lockfile {
+        name: "List".into(),
+        version: "0.3.1".into(),
+        installed_at: chrono::Utc::now(),
+        mods: vec![],
+        plugins: vec![],
+        updating_to: None,
+        options: vec![grass()],
+        options_unseen: vec!["grass-distance".into()],
+    };
+    assert!(modlist::changed_options(Some(&previous), &[fixed]).is_empty());
+}
+
+#[test]
 fn a_missing_profile_ini_is_left_for_the_ini_step() {
     let (_dir, layout) = workspace();
     std::fs::remove_file(layout.mo2().join("profiles/Default/SkyrimPrefs.ini")).unwrap();
