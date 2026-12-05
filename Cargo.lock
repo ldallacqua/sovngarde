@@ -4320,7 +4320,7 @@ dependencies = [
 
 [[package]]
 name = "sovngarde-cli"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "anyhow",
  "clap",
@@ -4331,7 +4331,7 @@ dependencies = [
 
 [[package]]
 name = "sovngarde-core"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "base64 0.23.1",
  "blake3",
@@ -4357,7 +4357,7 @@ dependencies = [
 
 [[package]]
 name = "sovngarde-desktop"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "serde",
  "serde_json",
@@ -4370,7 +4370,7 @@ dependencies = [
 
 [[package]]
 name = "sovngarde-loot"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "libloot",
  "serde",
@@ -4379,7 +4379,7 @@ dependencies = [
 
 [[package]]
 name = "sovngarde-setup"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "rfd",
  "serde",

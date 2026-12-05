@@ -2,7 +2,7 @@
   "name": "sovngarde",
   "private": true,
   "packageManager": "pnpm@10.34.7",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "A beautiful bridge between you, an AI, Mod Organizer 2 and Skyrim SE 1.5.97",
   "type": "module",
   "scripts": {
