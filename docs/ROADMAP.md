@@ -48,7 +48,7 @@ new sections made by `curate place`, `modlist lint`, `curate usage` and `curate 
 |---|---|---|
 | SFW/NSFW variants | No adult-only mods can go in. | `when = { nsfw = … }` (MANIFEST.md, "What the manifest can't say yet"). |
 | The first list that uses schema 2 | Sovngarde 0.1.4 reads links, our own files, hidden files and optional mods; 0.1.3 can't. | Release 0.1.4 before a list needs them. |
-| Bethesda's own dirty plugins | LOOT finds 44 dirty. Cleaning them is a list-wide decision. | A decision record, with the owner. |
+| Bethesda's own dirty plugins | LOOT finds 44 dirty. Cleaning them is a list-wide decision. | The owner decides on [0002](../modlist/decisions/0002-clean-official-plugins.md) (proposed): SSEEdit cleans them on the player's PC, into an MO2 mod. Then `curate clean` and the setup step. |
 | The list's own repository, `beta` and `stable` channels | One channel today. | MANIFEST.md, "Release". |
 
 ## Later
