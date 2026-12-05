@@ -1,0 +1,5 @@
+plugins:
+  - name: 'Lux Orbis.esp'
+    after:
+      - name: 'Lux Via - plugin.esp'
+        detail: 'Lux Via''s author: its light plugin loads near the bottom, but Orbis should win most conflicts (both edit Solitude''s vanilla lanterns). Without the rule, Lux Via - plugin.esp took 25 Orbis records (23 base objects) and 6 of Lux Orbis CS.esp; checked with curate records on 2026-12-05.'

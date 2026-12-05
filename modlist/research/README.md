@@ -15,3 +15,4 @@ The evidence behind the list's choices, one note per question. Part of the
 | [alternate-start.md](alternate-start.md) | Install Live Another Life and its requirements on 1.5.97 | 2026-12-02 |
 | [community-shaders.md](community-shaders.md) | Community Shaders 2.0 with its recommended features, Display Tweaks and the base plugins | 2026-12-02 |
 | [crash-logger.md](crash-logger.md) | Which crash logger and file, on 1.5.97 | 2026-12-04 |
+| [lighting.md](lighting.md) | The lighting mods Community Shaders lists use most: Lux with Lux CS, installed in the lab | 2026-12-05 |
