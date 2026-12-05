@@ -159,6 +159,7 @@ pub struct ModlistStatus {
     pub download_size: u64,
     /// List version recorded in the lockfile.
     pub installed_version: Option<String>,
+    /// The lockfile matches the list, every mod is installed, and Bethesda's plugins are cleaned as the list says.
     pub up_to_date: bool,
 }
 
@@ -245,7 +246,8 @@ pub fn status(layout: &Layout, manifest: &Manifest) -> ModlistStatus {
     let up_to_date = lock
         .as_ref()
         .is_some_and(|l| l.name == manifest.name && l.version == manifest.version && l.plugins == manifest.plugins)
-        && mods.iter().all(|m| m.state == ModState::Installed);
+        && mods.iter().all(|m| m.state == ModState::Installed)
+        && crate::clean::is_current(layout, manifest.clean.as_ref());
     ModlistStatus {
         name: manifest.name.clone(),
         version: manifest.version.clone(),
@@ -294,6 +296,9 @@ pub fn install(ctx: &StepContext, layout: &Layout, manifest: &Manifest, api_key:
         ctx.info(format!("Removed {} (no longer in the list)", old.folder));
         report.removed += 1;
     }
+
+    // Bethesda's dirty plugins, cleaned into their own mod (decision 0002). Problems are warnings.
+    crate::clean::apply(ctx, layout, manifest.clean.as_ref(), &layout.profile())?;
 
     let total = manifest.mods.len();
     for (i, m) in manifest.mods.iter().enumerate() {
@@ -1200,6 +1205,7 @@ mod tests {
         let mut manifest = manifest::bundled().unwrap();
         manifest.min_app_version = manifest::SCHEMA_2_MIN_APP.into();
         manifest.schema = 2;
+        manifest.clean = None;
         manifest.sections.clear();
         manifest.plugins = vec!["Tool.esp".into(), "Patch.esp".into()];
         manifest.options.clear();

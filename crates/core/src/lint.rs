@@ -136,6 +136,18 @@ fn check_manifest(lint: &mut Lint, list: &Path, sources: &Sources) -> Option<Man
             ),
         );
     }
+    if let Some(clean) = manifest.clean.as_ref().filter(|c| c.sseedit != crate::constants::SSEEDIT_VERSION) {
+        lint.add(
+            Severity::Error,
+            "clean",
+            format!(
+                "[clean] was made with SSEEdit {}, but this app runs {}: players' cleaned plugins wouldn't match its \
+                 hashes. Run `sovngarde curate clean --write` again.",
+                clean.sseedit,
+                crate::constants::SSEEDIT_VERSION
+            ),
+        );
+    }
     Some(manifest)
 }
 

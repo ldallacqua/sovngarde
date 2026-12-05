@@ -36,6 +36,7 @@
 //! | [`lab`]       | Curation lab: trial installs in the `Curation` profile, LOOT sorting |
 //! | [`conflicts`] | Curation lab: files and records two mods both change, without a program |
 //! | [`sseedit`]   | Curation lab: SSEEdit installed and run without a click, record by record |
+//! | [`clean`]     | Bethesda's dirty plugins cleaned with SSEEdit, on the player's PC and in the lab |
 //! | [`promote`]   | Curation lab to list: the load order into modlist.toml, the lab against the install |
 //! | [`coverage`]  | Curation lab: the game's textures and meshes the mods replace, by folder |
 //! | [`usage`]     | Curator research: the Wabbajack lists that use a mod, and their files |
@@ -49,6 +50,7 @@
 pub mod archive;
 pub mod bsa;
 pub mod builds;
+pub mod clean;
 pub mod compat;
 pub mod conflicts;
 pub mod constants;

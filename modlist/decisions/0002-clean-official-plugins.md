@@ -1,6 +1,6 @@
 # 0002. Clean Bethesda's dirty plugins on the player's PC, with SSEEdit, into an MO2 mod
 
-- **Status:** proposed
+- **Status:** accepted (2026-12-05)
 - **Date:** 2026-12-05
 - **Summary:** The setup cleans the official plugins that LOOT flags as dirty with the pinned SSEEdit's Quick Auto
   Clean, on copies, checks each result against the hash the curator recorded, and puts the cleaned copies in an MO2
@@ -45,9 +45,10 @@ The owner asked on 2026-12-05 that the setup clean these plugins by itself, so t
 
 ## Decision
 
-Proposed: SSEEdit on the player's PC, into an MO2 mod. It is the only option that cleans without shipping
-Bethesda's bytes and without touching the Stock Game. The lab run below shows that the same SSEEdit gives the same
-bytes every time, so each result can be checked by hash. The owner decides.
+SSEEdit on the player's PC, into an MO2 mod. It is the only option that cleans without shipping Bethesda's bytes
+and without touching the Stock Game. The lab run below shows that the same SSEEdit gives the same bytes every time,
+so each result can be checked by hash. The owner said yes on 2026-12-05 ("pode fazer todo o resto"). Built in
+`crates/core/src/clean.rs`; the format is "Cleaning" in [docs/MODLIST.md](../../docs/MODLIST.md).
 
 ## Consequences
 
@@ -57,19 +58,21 @@ bytes every time, so each result can be checked by hash. The owner decides.
 - **The manifest:** `modlist.toml` names the plugins to clean, the SSEEdit version, and for each plugin its hash
   before and after. `curate clean` (new) runs the cleaning in the lab and writes them. It leaves out a plugin
   SSEEdit doesn't change (today `cceejsse005-cave.esm`). The hashes hold for one SSEEdit build only: pinning
-  another means cleaning again in the lab. The field needs manifest schema 2 (Sovngarde 0.1.4).
+  another means cleaning again in the lab (`modlist lint` fails until then). The field needs manifest schema 3
+  (Sovngarde 0.1.5).
 - **The installer:** the `modlist` step, before the mods:
   1. Downloads the pinned SSEEdit into `Tools\SSEEdit`, if it isn't there.
   2. Copies the plugins and their masters into a work folder (the Stock Game is only read).
   3. Runs Quick Auto Clean on each plugin, in load order, minimized, with every dialog handled by code: the
-     64-bit question and the developer's message are answered in SSEEdit's settings first, and a fallback closes
-     the message if it shows. About 6 to 8 minutes for the 44 plugins on the lab PC.
+     64-bit question, the "Tip" window (`[Options] ShowTip=0`) and the developer's message are answered in
+     SSEEdit's settings first, and a fallback closes the message if it shows. About 6 to 8 minutes for the 44 plugins on the lab PC.
   4. Keeps a result only when its hash matches. A plugin whose original hash doesn't match (Bethesda updated it)
      stays as it is, and the step says so.
   5. Puts the cleaned copies in the MO2 mod "Sovngarde Clean Masters", at the lowest priority, so every list mod
      loads over it. Skipped when the mod already holds the expected hashes.
 
-  The Mod list stage shows a row per plugin with progress. SSEEdit stops being curator-only.
+  The Mod list stage shows the step's progress, one message per plugin. SSEEdit stops being curator-only.
+  Problems are warnings: a plugin that can't be cleaned stays as it is, and the install goes on.
 - **The release and the release candidate:** the mod is on per profile. `curate clean` turns it on in `Curation`
   first; the owner tests with "Play release candidate" and the startup and in-world tests; the list version that
   names it reaches players with its `list-v*` tag. A later version that drops cleaning removes the mod like any mod

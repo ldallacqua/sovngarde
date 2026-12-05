@@ -22,8 +22,8 @@ use crate::settings;
 use crate::workspace::Layout;
 use crate::{Error, Result};
 use crate::{
-    conflicts, context, coverage, curate, gametest, graphics, lab, launch, lint, manifest, mo2, promote, snapshot,
-    sseedit, status, tweaks, usage,
+    clean, conflicts, context, coverage, curate, gametest, graphics, lab, launch, lint, manifest, mo2, promote,
+    snapshot, sseedit, status, tweaks, usage,
 };
 
 const SUPPORTED_PROTOCOLS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -45,7 +45,8 @@ that use a mod, curate_coverage for the game's textures and meshes the lab's mod
 file for the lab, from Nexus or a link, only after the owner's yes on its exact size). The research tools read Nexus \
 without an API key and download no mod. Their flags are leads, not verdicts. curate_install and curate_sort set up the Curation profile for \
 the owner's in-game test; ask them to close MO2 first. curate_conflicts and curate_records (SSEEdit, no click) review \
-conflicts; curate_sseedit installs SSEEdit after the owner's yes on its size. curate_order puts the lab's load \
+conflicts; curate_sseedit installs SSEEdit after the owner's yes on its size; curate_clean cleans Bethesda's dirty \
+plugins with it. curate_order puts the lab's load \
 order into modlist.toml and curate_diff checks the one-click install against the lab; curate_place makes a section \
 the lab lacks. modlist_lint runs the list health checks before a release. The owner launches the game, \
 with the app's \"Play release candidate\" button.";
@@ -413,6 +414,21 @@ fn tool_definitions() -> Vec<Value> {
             json!({
                 "mods": focus_schema(),
                 "all": { "type": "boolean", "description": "Check the plugins of every mod instead" }
+            }),
+            &[],
+        ),
+        tool(
+            "curate_clean",
+            "Clean Bethesda's dirty plugins (base game, Creation Club) with SSEEdit's Quick Auto Clean, as decision \
+             0002 says: into the mod \"Sovngarde Clean Masters\" at the bottom of Curation, from the Stock Game's \
+             files, which stay as they are. Without plugins, cleans the ones LOOT finds dirty. Reports each plugin's \
+             counts and hashes, and what LOOT still flags after. With write: true, puts the hashes into modlist.toml \
+             as [clean], which the player's modlist step repeats. SSEEdit runs minimized, nothing to click, about 6 \
+             minutes for the base game. It needs curate_sseedit first, and MO2 closed.",
+            json!({
+                "plugins": { "type": "array", "items": { "type": "string" }, "description": "Plugins to clean; default: the ones LOOT finds dirty" },
+                "write": { "type": "boolean", "description": "Write the hashes into modlist.toml as [clean]" },
+                "list": list_schema()
             }),
             &[],
         ),
@@ -804,6 +820,20 @@ fn run_tool(workspace: &Option<PathBuf>, name: &str, args: &Value) -> Result<Val
         }
         "curate_records" => {
             serde_json::to_value(sseedit::records(&StepContext::detached(StepId::Modlist), &layout, &focus_arg(args))?)?
+        }
+        "curate_clean" => {
+            let plugins: Vec<String> = args
+                .get("plugins")
+                .and_then(Value::as_array)
+                .map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect())
+                .unwrap_or_default();
+            serde_json::to_value(clean::curate(
+                &StepContext::detached(StepId::Modlist),
+                &layout,
+                &list_dir_arg(args),
+                &plugins,
+                args.get("write").and_then(Value::as_bool).unwrap_or(false),
+            )?)?
         }
         "curate_place" => {
             let to = if let Some(m) = args.get("after").and_then(Value::as_str) {

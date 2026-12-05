@@ -50,6 +50,7 @@ cargo run -p sovngarde-cli -- curate info 272   # research a mod on Nexus (no ke
 cargo build -p sovngarde-loot                   # once, for `curate sort` (curator-only, GPL)
 cargo run -p sovngarde-cli -- curate conflicts  # what the lab's trial mods share with other mods
 cargo run -p sovngarde-cli -- curate records    # what their records lose, through SSEEdit (`curate sseedit` installs it)
+cargo run -p sovngarde-cli -- curate clean      # clean Bethesda's dirty plugins with SSEEdit (`--write` records them)
 cargo run -p sovngarde-cli -- curate order      # the lab's load order against modlist.toml (`--write` copies it)
 cargo run -p sovngarde-cli -- curate diff       # the lab against the one-click install (`--record` first)
 cargo run -p sovngarde-cli -- curate usage 272  # the Wabbajack lists that use a mod, and the files they pin

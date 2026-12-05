@@ -38,7 +38,7 @@ A single mod that passes every criterion needs no record. Its TOML comments and 
 | # | Decision | Status |
 |---|---|---|
 | [0001](0001-ussep-version.md) | Pin USSEP 4.2.5b, the last version for Skyrim SE 1.5.97 | accepted |
-| [0002](0002-clean-official-plugins.md) | Clean Bethesda's dirty plugins on the player's PC, with SSEEdit, into an MO2 mod | proposed |
+| [0002](0002-clean-official-plugins.md) | Clean Bethesda's dirty plugins on the player's PC, with SSEEdit, into an MO2 mod | accepted |
 
 ## Decided before this folder existed
 

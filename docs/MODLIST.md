@@ -201,12 +201,16 @@ Fields of the published JSON:
 - `options[]`: the list's settings ("Options" below)
 - `files[]`: the list's own files, sorted by `path` (`<folder>/<path in the mod>`), each with `size`, `blake3` and
   `data` (base64)
+- `clean` (optional): Bethesda's plugins to clean, `{ sseedit, plugins: [{ plugin, before, after }] }`
+  ("Cleaning" below)
 - Planned: mods that apply only for a player choice (for example `when = { nsfw = true }` for CBBE, `false` for
   NeverNude), and `ini` (tweak ids)
 
 **Schema 2.** A list with a link, the list's own files, hidden files or optional mods is `schema` 2 and needs
 Sovngarde 0.1.4 (`minAppVersion`). `modlist build` writes schema 1 for a list that uses none of them, so older
 apps keep reading it.
+
+**Schema 3.** A list with `clean` is `schema` 3 and needs Sovngarde 0.1.5.
 
 A `plain` install copies the archive's data folder into `MO2/mods/<name>/`. Two optional fields:
 
@@ -290,6 +294,37 @@ hide = ["textures/effects/fxfluidstreams.dds", "docs/", "meshes/**/*.bak"]
 - Every pattern must hide a file. One that hides nothing means the archive changed: the install fails and says so.
 - Players' installs leave the files out. The lab renames them to `<name>.mohidden`, as MO2 hides a file, so
   `curate conflicts` and `curate diff` skip them too.
+
+### Cleaning (built 2026-12-05)
+
+`[clean]` in `modlist.toml` names Bethesda's dirty plugins, cleaned on the player's PC
+([decision 0002](../modlist/decisions/0002-clean-official-plugins.md)):
+
+```toml
+[clean]
+sseedit = "4.1.5f"
+plugins = [
+  { plugin = "Update.esm", before = "<BLAKE3 of the Stock Game's file>", after = "<BLAKE3 of the cleaned copy>" },
+]
+```
+
+- Only Bethesda's plugins: the base game's and the Creation Club's. A mod's plugin is a separate decision.
+- **The curator** runs `curate clean --write` (curation/CONFLICTS.md, "Cleaning"). It cleans in the lab and writes
+  the table. A plugin SSEEdit leaves as it was is left out.
+- **The `modlist` step,** before the mods: it downloads the pinned SSEEdit into `Tools\SSEEdit` (xEdit's GitHub
+  release, 31 MB, size and BLAKE3 checked) if it isn't there. It copies the Stock Game's plugins into
+  `.sovngarde\clean\Data`, hard-links its BSAs, and runs SSEEdit's Quick Auto Clean on each plugin, in load order,
+  minimized, nothing to click. A copy counts only when its BLAKE3 is `after`. The copies go into the mod
+  "Sovngarde Clean Masters", at the lowest priority, so every list mod loads over it. The Stock Game is only read.
+  About 6 minutes for the four masters and the Creation Club plugins.
+- It is skipped when the mod already holds the copies (`.sovngarde\clean.json`). A list without `[clean]` takes
+  the mod away. The list counts as installed only when the cleaning is the list's, so a deleted copy comes back at
+  the next setup.
+- A plugin whose Stock Game file isn't `before` (Bethesda updated it), or whose result isn't `after`, stays as it
+  is, with a warning. Cleaning never stops the install: the game runs with dirty plugins, as it did before. A
+  plugin left that way isn't tried again until the list changes.
+- The hashes hold for one SSEEdit build. An app that pins another SSEEdit leaves the plugins as they are, and
+  `modlist lint` fails until the curator cleans again with that build.
 
 ### List updates (built 2026-12-04)
 

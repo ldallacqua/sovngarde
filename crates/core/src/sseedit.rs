@@ -1,5 +1,5 @@
-//! SSEEdit (xEdit) for the curation lab. Curator-only: players never get it, and it never goes in
-//! a profile or the list. The process: docs/curation/CONFLICTS.md.
+//! SSEEdit (xEdit) for the curation lab, and for cleaning Bethesda's plugins on the player's PC
+//! ([`crate::clean`]). It never goes in a profile or the list. The process: docs/curation/CONFLICTS.md.
 //!
 //! | Function | What it does |
 //! |---|---|
@@ -26,6 +26,7 @@ use crate::constants::{SSEEDIT_BLAKE3, SSEEDIT_DIR, SSEEDIT_EXE, SSEEDIT_SIZE, S
 use crate::curate::{Flag, info_flag, warn_flag};
 use crate::error::IoContext;
 use crate::events::StepContext;
+use crate::ini::IniDocument;
 use crate::workspace::Layout;
 use crate::{Error, Result, archive, download, lab, launch, modlist, plugin};
 
@@ -223,7 +224,7 @@ fn arguments(view: &View) -> Vec<String> {
     args
 }
 
-fn command(exe: &Path, args: &[String]) -> Command {
+pub(crate) fn command(exe: &Path, args: &[String]) -> Command {
     let mut command = Command::new(exe);
     if let Some(dir) = exe.parent() {
         command.current_dir(dir);
@@ -245,32 +246,27 @@ fn command(exe: &Path, args: &[String]) -> Command {
     command
 }
 
-/// SSEEdit's settings for the view (its name follows `plugins.txt`). On its first start, the
-/// 64-bit build asks whether to go on rather than use the 32-bit one, and saves the "yes" here.
-/// The 64-bit build is the one a whole list needs (the 32-bit one runs out of memory), so the
-/// answer is written beforehand. Everything else in the file is SSEEdit's.
-fn answer_first_start(view: &View) -> Result<()> {
+/// SSEEdit's settings that keep its windows from waiting on a click, written before it starts:
+/// - `[Init] First64Start=0`: on its first start the 64-bit build asks whether to go on rather
+///   than use the 32-bit one. The 64-bit build is the one a whole list needs (the 32-bit one runs
+///   out of memory).
+/// - `[Options] ShowTip=0`: no "Tip" window in front at each start.
+pub(crate) const QUIET_SETTINGS: [(&str, &str, &str); 2] = [("Init", "First64Start", "0"), ("Options", "ShowTip", "0")];
+
+/// [`QUIET_SETTINGS`] in the view's settings file (its name follows `plugins.txt`). Everything
+/// else in the file is SSEEdit's.
+fn quiet_settings(view: &View) -> Result<()> {
     let path = view.root.join("plugins.sseviewsettings");
     let text = std::fs::read(&path).map(|raw| decode(&raw)).unwrap_or_default();
-    if text.lines().any(|l| l.trim().to_ascii_lowercase().starts_with("first64start=")) {
+    let mut doc = IniDocument::parse(&text);
+    for (section, key, value) in QUIET_SETTINGS {
+        doc.set(section, key, value);
+    }
+    let quiet = doc.to_string();
+    if quiet == text {
         return Ok(());
     }
-    let text = if text.lines().any(|l| l.trim().eq_ignore_ascii_case("[Init]")) {
-        text.lines()
-            .flat_map(|l| {
-                let mut out = vec![l.to_string()];
-                if l.trim().eq_ignore_ascii_case("[Init]") {
-                    out.push("First64Start=0".into());
-                }
-                out
-            })
-            .collect::<Vec<_>>()
-            .join("\r\n")
-            + "\r\n"
-    } else {
-        format!("{text}\r\n[Init]\r\nFirst64Start=0\r\n").trim_start().to_string()
-    };
-    std::fs::write(&path, text).at(&path)
+    std::fs::write(&path, quiet).at(&path)
 }
 
 /// Start SSEEdit with its window on `Curation`, every active plugin loaded. Saving there would
@@ -278,7 +274,7 @@ fn answer_first_start(view: &View) -> Result<()> {
 pub fn open(layout: &Layout) -> Result<PathBuf> {
     let exe = exe(layout)?;
     let view = build_view(layout)?;
-    answer_first_start(&view)?;
+    quiet_settings(&view)?;
     // In its normal mode SSEEdit honours `-autoload`: no plugin dialog.
     let mut args = arguments(&view);
     args.insert(1, "-autoload".into());
@@ -379,6 +375,7 @@ pub fn records(ctx: &StepContext, layout: &Layout, focus: &Focus) -> Result<Reco
         ));
     }
     let view = build_view(layout)?;
+    quiet_settings(&view)?;
     let out = view.root.join("records.tsv");
     let marker = started_marker(&out);
     for old in [&out, &marker] {
@@ -759,8 +756,8 @@ fn log_tail(path: &Path) -> String {
 mod win {
     use windows_sys::Win32::Foundation::{HWND, LPARAM};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        BM_CLICK, EnumChildWindows, EnumWindows, GetClassNameW, GetWindowTextW, GetWindowThreadProcessId, PostMessageW,
-        WM_CLOSE,
+        BM_CLICK, BM_GETCHECK, EnumChildWindows, EnumWindows, GetClassNameW, GetWindowTextW, GetWindowThreadProcessId,
+        PostMessageW, SendMessageW, WM_CLOSE,
     };
     use windows_sys::core::BOOL;
 
@@ -833,6 +830,45 @@ mod win {
         }
     }
 
+    /// Close the developer message, if it's up: tick "Don't show again for a while", press Close, and close the
+    /// window as its X button does (a posted click can land before the dialog takes input; the caller retries).
+    /// True when the message was there.
+    pub fn close_developer_message(pid: u32) -> bool {
+        struct Found {
+            tick: HWND,
+            close: HWND,
+        }
+        unsafe extern "system" fn visit(hwnd: HWND, lparam: LPARAM) -> BOOL {
+            // SAFETY: `lparam` is the `Found` passed to EnumChildWindows below, alive for the call.
+            let found = unsafe { &mut *(lparam as *mut Found) };
+            let text = title(hwnd);
+            if text.contains("show again for a while") {
+                found.tick = hwnd;
+            }
+            if class(hwnd) == "TButton" && text == "Close" {
+                found.close = hwnd;
+            }
+            1
+        }
+        let dialogs = windows_of(pid, "TfrmDeveloperMessage");
+        for &dialog in &dialogs {
+            let mut found = Found { tick: std::ptr::null_mut(), close: std::ptr::null_mut() };
+            // SAFETY: the callback writes only into `found`.
+            unsafe { EnumChildWindows(dialog, Some(visit), &mut found as *mut Found as LPARAM) };
+            // SAFETY: messages to window handles of another process; a handle that just closed is ignored.
+            unsafe {
+                if !found.tick.is_null() && SendMessageW(found.tick, BM_GETCHECK, 0, 0) == 0 {
+                    SendMessageW(found.tick, BM_CLICK, 0, 0);
+                }
+                if !found.close.is_null() {
+                    PostMessageW(found.close, BM_CLICK, 0, 0);
+                }
+                PostMessageW(dialog, WM_CLOSE, 0, 0);
+            }
+        }
+        !dialogs.is_empty()
+    }
+
     /// Windows gives a new process every inheritable handle of its parent, whatever its own
     /// standard handles are. Ours can be a pipe from a shell or an MCP client: SSEEdit would keep
     /// it open as long as it runs. Rust's `Stdio::inherit` duplicates the handle it hands on, so
@@ -857,6 +893,14 @@ mod win {
         false
     }
     pub fn close(_: u32) {}
+    pub fn close_developer_message(_: u32) -> bool {
+        false
+    }
+}
+
+/// Close SSEEdit's developer message for process `pid`, if it shows. True when it was up.
+pub(crate) fn close_developer_message(pid: u32) -> bool {
+    win::close_developer_message(pid)
 }
 
 #[cfg(test)]
@@ -910,18 +954,26 @@ mod tests {
     }
 
     #[test]
-    fn answers_the_first_64_bit_start_once_and_keeps_the_rest() {
+    fn answers_the_first_64_bit_start_and_the_tip_and_keeps_the_rest() {
         let dir = tempfile::tempdir().unwrap();
         let view = View { root: dir.path().to_path_buf(), profile: dir.path().to_path_buf() };
         let path = dir.path().join("plugins.sseviewsettings");
-        answer_first_start(&view).unwrap();
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "[Init]\r\nFirst64Start=0\r\n");
+        quiet_settings(&view).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "[Init]\r\nFirst64Start=0\r\n\r\n[Options]\r\nShowTip=0\r\n"
+        );
 
-        std::fs::write(&path, "[frmMain]\r\nLeft=881\r\n\r\n[Init]\r\nFirstStart=1\r\n").unwrap();
-        answer_first_start(&view).unwrap();
+        // The owner ticked "Show tip" again in SSEEdit's window: the tip stays off for Sovngarde's runs.
+        std::fs::write(&path, "[frmMain]\r\nLeft=881\r\n\r\n[Init]\r\nFirstStart=1\r\n\r\n[Options]\r\nShowTip=1\r\n")
+            .unwrap();
+        quiet_settings(&view).unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
-        assert_eq!(text, "[frmMain]\r\nLeft=881\r\n\r\n[Init]\r\nFirst64Start=0\r\nFirstStart=1\r\n");
-        answer_first_start(&view).unwrap();
+        assert_eq!(
+            text,
+            "[frmMain]\r\nLeft=881\r\n\r\n[Init]\r\nFirstStart=1\r\nFirst64Start=0\r\n\r\n[Options]\r\nShowTip=0\r\n"
+        );
+        quiet_settings(&view).unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
     }
 

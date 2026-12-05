@@ -28,7 +28,8 @@
   (`sovngarde curate …`; `sovngarde-loot`, curator-only, GPL), with the list's own rules
   (`modlist/loot/userlist.yaml`) and a second sort that must change nothing; placing a mod in the lab (`curate
   place`); file and record overlap reports (`curate conflicts`); SSEEdit's record comparison without a click
-  (`curate sseedit`, `curate records`); the lab's order into `modlist.toml` (`curate order`); and the lab against
+  (`curate sseedit`, `curate records`); Bethesda's dirty plugins cleaned with SSEEdit, in the lab and on players'
+  PCs (`curate clean`, [0002](../modlist/decisions/0002-clean-official-plugins.md)); the lab's order into `modlist.toml` (`curate order`); and the lab against
   the one-click install (`curate diff`); the Wabbajack lists that use a mod (`curate usage`); vanilla asset coverage
   (`curate coverage`); and the list health checks (`modlist lint`). The process they serve: [curation/README.md](curation/README.md)
   ("Tools"). Players' machines never run LOOT. What's still missing: "Curator gaps" below.
@@ -43,12 +44,12 @@ one-click install, the Anniversary plugins' order in the lab, LOOT messages Root
 that keeps LOOT's masterlist branch on libloot's version. Then: the list's own files in the manifest (`files[]`,
 `bundled` mods), files from links (`url`), hidden files (`hide`), optional mods (an option's choice turns them on),
 new sections made by `curate place`, `modlist lint`, `curate usage` and `curate coverage`. Sovngarde 0.1.4,
-which reads lists that use them (schema 2), is out.
+which reads lists that use them (schema 2), is out. Then: Bethesda's dirty plugins, cleaned on the player's PC
+(`curate clean`, `[clean]`, schema 3, Sovngarde 0.1.5).
 
 | Gap | Why it matters | Next step |
 |---|---|---|
 | SFW/NSFW variants | No adult-only mods can go in. | `when = { nsfw = … }` (MANIFEST.md, "What the manifest can't say yet"). |
-| Bethesda's own dirty plugins | LOOT finds 44 dirty. Cleaning them is a list-wide decision. | The owner decides on [0002](../modlist/decisions/0002-clean-official-plugins.md) (proposed): SSEEdit cleans them on the player's PC, into an MO2 mod. Then `curate clean` and the setup step. |
 | The list's own repository, `beta` and `stable` channels | One channel today. | MANIFEST.md, "Release". |
 
 ## Later

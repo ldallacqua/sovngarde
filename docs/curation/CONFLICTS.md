@@ -110,8 +110,7 @@ the lab, checks the result, and the order is pinned in the manifest (see "Load o
    in priority order, then Overwrite), with a fresh masterlist and the list's own rules, and writes `Curation`'s load
    order. The Anniversary plugins the game doesn't load by itself go first, by name, as the `modlist` step writes them
    for players. It lists LOOT's notes, the list's rules that apply, the installed plugins left off, and how many of
-   Bethesda's own plugins LOOT finds dirty (a decision for the whole list, not for one mod: see
-   [0002](../../modlist/decisions/0002-clean-official-plugins.md), proposed).
+   Bethesda's own plugins LOOT finds dirty (`curate clean` cleans them: "Cleaning" below).
 2. **Read what moved.** If LOOT moved plugins you didn't touch, find out why (often a masterlist update) before
    accepting it.
 3. **Record every exception as LOOT metadata,** never as a drag:
@@ -153,14 +152,22 @@ In the lab, Root Builder copies mods' `Root/` files there only while the game ru
   especially for Creation Club plugins on 1.5.97.
 - **Deleted navmeshes in a mod are real defects.** They can crash the game. Tell the author, or don't ship the mod.
   In the official masters they are known issues, left alone.
-- **Cleaning changes a third-party file, and Sovngarde doesn't ship changed copies** (reference, never
+- **Bethesda's own plugins are cleaned on the player's PC** ([0002](../../modlist/decisions/0002-clean-official-plugins.md)).
+  With MO2 closed, `curate clean` cleans the ones LOOT finds dirty with SSEEdit's Quick Auto Clean, from the Stock
+  Game's files, into the mod "Sovngarde Clean Masters" at the bottom of `Curation`. SSEEdit runs minimized, one
+  plugin at a time, nothing to click: about 6 minutes. It prints each plugin's counts, and then what LOOT still
+  flags (a plugin SSEEdit leaves as it was, today `cceejsse005-cave.esm`). `--write` puts the hashes into
+  `modlist.toml` as `[clean]`; the `modlist` step repeats the cleaning for players ("Cleaning" in
+  [../MODLIST.md](../MODLIST.md)). `--plugin <name>` cleans only those. Then `modlist build --hash`, the owner's
+  test with "Play release candidate", and a changelog line on saves.
+- **A mod's plugin changes a third-party file, and Sovngarde doesn't ship changed copies** (reference, never
   redistribute). So, in order:
   1. a version the author already cleaned;
   2. leave it, when the report is only ITMs that don't hide anything the list needs (ITMs are often harmless);
-  3. a decision record, when a plugin truly needs cleaning (options: ask the author, or teach the installer to clean
-     it on the player's machine, which isn't built).
-- In the lab, clean only a backup copy, one plugin at a time, with nothing else loaded (SSEEdit's Quick Auto
-  Clean). That tells you whether cleaning matters. It doesn't go into the list.
+  3. a decision record, when a plugin truly needs cleaning (options: ask the author, or extend the `modlist`
+     step's cleaning to that plugin, as 0002 did for Bethesda's).
+- In the lab, clean a mod's plugin only as a backup copy, one plugin at a time, with nothing else loaded (SSEEdit's
+  Quick Auto Clean). That tells you whether cleaning matters. It doesn't go into the list.
 
 ## 5. Plugin budget
 

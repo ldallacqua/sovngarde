@@ -19,11 +19,13 @@ use crate::error::IoContext;
 use crate::{Error, Result};
 
 /// The newest version of the published JSON format this app reads. An app refuses manifests with a newer one.
-/// [`build`] writes the oldest schema that can say what the list needs: 1, or 2 for the list's own files, sources
-/// outside Nexus, hidden files and optional mods.
-pub const SCHEMA_VERSION: u32 = 2;
+/// [`build`] writes the oldest schema that can say what the list needs: 1, 2 for the list's own files, sources
+/// outside Nexus, hidden files and optional mods, or 3 for cleaning Bethesda's plugins (`clean`).
+pub const SCHEMA_VERSION: u32 = 3;
 /// The first Sovngarde that reads schema 2. A list that needs it must ask for it in `min_app_version`.
 pub const SCHEMA_2_MIN_APP: &str = "0.1.4";
+/// The first Sovngarde that reads schema 3 (`clean`).
+pub const SCHEMA_3_MIN_APP: &str = "0.1.5";
 /// The sources' folder of the list's own files.
 pub const FILES_DIR: &str = "files";
 /// The list's own files, all together, ship inside the manifest: keep them small.
@@ -299,7 +301,30 @@ pub struct ListSource {
     /// `[[option]]`: the settings the list makes, which the player can change.
     #[serde(default, rename = "option")]
     pub options: Vec<ListOption>,
+    /// `[clean]`: Bethesda's plugins the setup cleans on the player's PC.
+    #[serde(default)]
+    pub clean: Option<Clean>,
     pub game: GameTarget,
+}
+
+/// Bethesda's own plugins that the setup cleans on the player's PC with the pinned SSEEdit, into the MO2 mod
+/// [`crate::clean::MOD_NAME`] (decision 0002). The same shape in `modlist.toml` and in `manifest.json`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Clean {
+    /// The SSEEdit version that made the hashes. Another build writes other bytes.
+    pub sseedit: String,
+    /// In the order they are cleaned: load order, so each plugin is cleaned after its masters.
+    pub plugins: Vec<CleanPlugin>,
+}
+
+/// One plugin to clean, with the BLAKE3 of the original and of the cleaned copy.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CleanPlugin {
+    pub plugin: String,
+    pub before: String,
+    pub after: String,
 }
 
 /// A named run of mods, written to MO2 as a separator (`<name>_separator`) under them, so MO2 and the
@@ -451,6 +476,9 @@ pub struct Manifest {
     /// covers them. Sorted by path.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<ListFile>,
+    /// Bethesda's plugins the setup cleans (schema 3).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clean: Option<Clean>,
 }
 
 /// One of the list's own files, in the manifest.
@@ -552,6 +580,11 @@ impl Manifest {
         !self.files.is_empty()
             || self.mods.iter().any(|m| m.source.is_new() || !m.install.hide().is_empty())
             || self.options.iter().any(|o| !o.mods().is_empty())
+    }
+
+    /// The list cleans Bethesda's plugins, which only schema 3 can say.
+    pub fn needs_schema_3(&self) -> bool {
+        self.clean.is_some()
     }
 
     /// The option that turns the mod `id` on and off, when it is optional.
@@ -673,8 +706,11 @@ pub fn build(
         plugins: list.plugins.clone(),
         options: list.options.clone(),
         files,
+        clean: list.clean.clone(),
     };
-    if manifest.needs_schema_2() {
+    if manifest.needs_schema_3() {
+        manifest.schema = 3;
+    } else if manifest.needs_schema_2() {
         manifest.schema = 2;
     }
     validate(&manifest)?;
@@ -710,6 +746,9 @@ pub fn matches_sources(manifest: &Manifest, sources: &Sources) -> Result<()> {
     }
     if manifest.options != list.options {
         return stale("options");
+    }
+    if manifest.clean != list.clean {
+        return stale("clean");
     }
     if manifest.mods.len() != sources.mods.len() {
         return stale("mods");
@@ -755,6 +794,19 @@ fn validate(manifest: &Manifest) -> Result<()> {
                  sources, hidden files or optional mods"
             )));
         }
+    }
+    if manifest.needs_schema_3() {
+        if manifest.schema < 3 {
+            return Err(invalid("cleaning Bethesda's plugins (`clean`) needs schema 3".into()));
+        }
+        if crate::update::compare_versions(&manifest.min_app_version, SCHEMA_3_MIN_APP).is_lt() {
+            return Err(invalid(format!(
+                "min_app_version must be {SCHEMA_3_MIN_APP} or newer: older apps can't clean Bethesda's plugins"
+            )));
+        }
+    }
+    if let Some(clean) = &manifest.clean {
+        validate_clean(clean)?;
     }
     validate_files(manifest)?;
     let mut ids = HashSet::new();
@@ -953,6 +1005,35 @@ pub fn validate_hide(id: &str, patterns: &[String]) -> Result<()> {
     Ok(())
 }
 
+/// The plugins are Bethesda's own (the base game's masters, Creation Club), each once, with two different hashes.
+fn validate_clean(clean: &Clean) -> Result<()> {
+    if clean.sseedit.trim().is_empty() {
+        return Err(invalid("clean: name the SSEEdit version that made the hashes".into()));
+    }
+    if clean.plugins.is_empty() {
+        return Err(invalid("clean: no plugin to clean; leave `[clean]` out instead".into()));
+    }
+    let mut seen = HashSet::new();
+    for p in &clean.plugins {
+        let lower = p.plugin.to_ascii_lowercase();
+        let official = crate::modlist::BASE_MASTERS.iter().any(|m| m.eq_ignore_ascii_case(&p.plugin))
+            || (crate::game::is_plugin_name(&lower) && crate::game::is_creation_club_file(&lower));
+        if !official || !is_safe_name(&p.plugin) {
+            return Err(invalid(format!("clean: {} isn't one of Bethesda's plugins", p.plugin)));
+        }
+        if !seen.insert(lower) {
+            return Err(invalid(format!("clean: {} appears twice", p.plugin)));
+        }
+        if !is_hash(&p.before) || !is_hash(&p.after) {
+            return Err(invalid(format!("clean: {} needs a BLAKE3 before and after", p.plugin)));
+        }
+        if p.before == p.after {
+            return Err(invalid(format!("clean: SSEEdit leaves {} as it is; leave it out", p.plugin)));
+        }
+    }
+    Ok(())
+}
+
 fn is_hash(hash: &str) -> bool {
     hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit())
 }
@@ -1125,7 +1206,14 @@ mod tests {
         let manifest = bundled().unwrap();
         let sources = load_sources(&repo_modlist()).unwrap();
         matches_sources(&manifest, &sources).unwrap();
-        assert_eq!(manifest.schema, if manifest.needs_schema_2() { 2 } else { 1 });
+        let schema = if manifest.needs_schema_3() {
+            3
+        } else if manifest.needs_schema_2() {
+            2
+        } else {
+            1
+        };
+        assert_eq!(manifest.schema, schema);
         assert_eq!(manifest.game.version, "1.5.97");
         // The bundled file is in canonical form.
         assert_eq!(to_json(&manifest).unwrap().replace("\r\n", "\n"), BUNDLED_JSON.replace("\r\n", "\n"));
@@ -1457,6 +1545,50 @@ edition = "anniversary"
         std::fs::create_dir_all(dir.path().join("files/stray")).unwrap();
         std::fs::write(dir.path().join("files/stray/x.ini"), "").unwrap();
         assert!(load_sources(dir.path()).unwrap_err().to_string().contains("files/stray/x.ini"));
+    }
+
+    #[test]
+    fn cleaning_needs_schema_3_and_bethesdas_plugins() {
+        let dir = tempfile::tempdir().unwrap();
+        schema_2_list(dir.path());
+        let path = dir.path().join("modlist.toml");
+        let text = std::fs::read_to_string(&path)
+            .unwrap()
+            .replace("min_app_version = \"0.1.4\"", "min_app_version = \"0.1.5\"");
+        let clean = format!(
+            "[clean]\nsseedit = \"4.1.5f\"\nplugins = [\n  {{ plugin = \"Update.esm\", before = \"{}\", after = \"{}\" }},\n]\n\n[game]",
+            "a".repeat(64),
+            "b".repeat(64)
+        );
+        std::fs::write(&path, text.replace("[game]", &clean)).unwrap();
+        let sources = load_sources(dir.path()).unwrap();
+        let (built, _) = build(&sources, None, &mut resolve_test).unwrap();
+        assert_eq!(built.schema, 3);
+        assert_eq!(built.clean.as_ref().map(|c| c.plugins[0].plugin.as_str()), Some("Update.esm"));
+        matches_sources(&built, &sources).unwrap();
+        let json = to_json(&built).unwrap();
+        assert!(json.contains("\"clean\": {"));
+        assert_eq!(parse(&json).unwrap(), built);
+
+        let mut old_app = built.clone();
+        old_app.min_app_version = "0.1.4".into();
+        assert!(parse(&to_json(&old_app).unwrap()).unwrap_err().to_string().contains("0.1.5"));
+        let mut old_schema = built.clone();
+        old_schema.schema = 2;
+        assert!(parse(&to_json(&old_schema).unwrap()).unwrap_err().to_string().contains("schema 3"));
+        let mut not_bethesda = built.clone();
+        not_bethesda.clean.as_mut().unwrap().plugins[0].plugin = "Lux.esp".into();
+        assert!(parse(&to_json(&not_bethesda).unwrap()).unwrap_err().to_string().contains("Bethesda"));
+        let mut unchanged = built.clone();
+        unchanged.clean.as_mut().unwrap().plugins[0].after = "a".repeat(64);
+        assert!(parse(&to_json(&unchanged).unwrap()).unwrap_err().to_string().contains("leave it out"));
+        let mut twice = built.clone();
+        let first = twice.clean.as_ref().unwrap().plugins[0].clone();
+        twice.clean.as_mut().unwrap().plugins.push(CleanPlugin { plugin: "update.ESM".into(), ..first });
+        assert!(parse(&to_json(&twice).unwrap()).unwrap_err().to_string().contains("twice"));
+        let mut stale = sources.clone();
+        stale.list.clean = None;
+        assert!(matches_sources(&built, &stale).unwrap_err().to_string().contains("clean"));
     }
 
     #[test]

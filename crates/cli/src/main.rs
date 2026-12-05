@@ -17,8 +17,8 @@ use sovngarde_core::pipeline::{self, RunOptions};
 use sovngarde_core::settings::{self, Settings};
 use sovngarde_core::workspace::Layout;
 use sovngarde_core::{
-    conflicts, context, coverage, curate, gametest, graphics, hardware, lab, launch, lint, listfeed, listoptions, mo2,
-    modlist, nexus, promote, snapshot, sseedit, status, tweaks, usage,
+    clean, conflicts, context, coverage, curate, gametest, graphics, hardware, lab, launch, lint, listfeed,
+    listoptions, mo2, modlist, nexus, promote, snapshot, sseedit, status, tweaks, usage,
 };
 
 #[derive(Parser)]
@@ -365,6 +365,22 @@ enum CurateAction {
         /// Check the plugins of every mod.
         #[arg(long, conflicts_with = "mods")]
         all: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Clean Bethesda's dirty plugins with SSEEdit's Quick Auto Clean, into the mod "Sovngarde Clean Masters"
+    /// at the bottom of Curation, and record their hashes (decision 0002). SSEEdit runs minimized, one plugin
+    /// at a time, nothing to click (Update.esm takes about two minutes). MO2 must be closed.
+    Clean {
+        /// Clean this plugin. Repeat for several. Default: the ones LOOT finds dirty.
+        #[arg(long = "plugin", value_name = "PLUGIN")]
+        plugins: Vec<String>,
+        /// Write the cleaned plugins' hashes into modlist.toml as `[clean]`.
+        #[arg(long)]
+        write: bool,
+        /// The list's folder (with modlist.toml).
+        #[arg(long, default_value = "modlist")]
+        list: PathBuf,
         #[arg(long)]
         json: bool,
     },
@@ -1397,6 +1413,38 @@ fn run_curate(action: CurateAction, layout: &Layout) -> Result<()> {
                 return print_json(&got);
             }
             print_records(&got);
+        }
+        CurateAction::Clean { plugins, write, list, json } => {
+            let ctx = StepContext::new(StepId::Modlist, Arc::new(TerminalReporter), Arc::new(AtomicBool::new(false)));
+            let got = clean::curate(&ctx, layout, &list, &plugins, write)?;
+            if json {
+                return print_json(&got);
+            }
+            println!("SSEEdit {} cleaned {} plugins in {} s:", got.lab.sseedit, got.lab.cleaned.len(), got.lab.seconds);
+            for c in &got.lab.cleaned {
+                let navmeshes =
+                    if c.navmeshes > 0 { format!(", {} deleted navmeshes left", c.navmeshes) } else { String::new() };
+                println!(
+                    "  {}: {} identical to master removed, {} undeleted{navmeshes}",
+                    c.plugin, c.removed, c.undeleted
+                );
+            }
+            if !got.lab.unchanged.is_empty() {
+                println!("Left as they were: {}", got.lab.unchanged.join(", "));
+            }
+            if !got.lab.cleaned.is_empty() {
+                println!("The copies are in the mod \"{}\", at the bottom of {LAB_PROFILE}.", clean::MOD_NAME);
+            }
+            match &got.still_dirty {
+                Some(d) if !d.is_empty() => println!("LOOT still finds dirty: {}", d.join(", ")),
+                Some(_) => println!("LOOT finds none of Bethesda's plugins dirty now."),
+                None => {}
+            }
+            if got.written {
+                println!("modlist.toml's [clean] lists them. Next: `sovngarde modlist build --hash`.");
+            } else if !got.lab.cleaned.is_empty() {
+                println!("Add --write to put their hashes into modlist.toml.");
+            }
         }
         CurateAction::Place { name, after, before, section, after_section, before_section, list, json } => {
             let to = match (after, before, section) {

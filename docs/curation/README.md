@@ -198,6 +198,7 @@ the lab and need MO2 closed. `conflicts`, `records`, `diff` and `coverage` only 
 | `curate conflicts` | The files and records the trial mods share with other mods in `Curation`, pair by pair: who wins, how many, what kind, examples, and flags (scripts, SKSE plugins, menus, BSAs that don't load, a full Overwrite). `--mod <name>` (repeat it) checks those mods; `--all` checks every mod; `--paths` lists every path. Seconds, no SSEEdit. |
 | `curate sseedit` | Without `--yes`: SSEEdit's pinned release, its size and its folder. With `--yes`: downloads it from xEdit's GitHub release, checks size and BLAKE3, and unpacks it into `Tools\SSEEdit`. `--open` starts it with its window on `Curation`, every plugin loaded, for a look by hand. |
 | `curate records` | Runs SSEEdit without a click on `Curation` and lists each record where a plugin's change loses to a later plugin, with the fields it loses, per record and per plugin. Flags lost scripts, keywords, leveled list entries, navmeshes and other changes that matter, critical conflicts, and winners that undo every change. Same `--mod` and `--all`. About 15 seconds. |
+| `curate clean` | Cleans Bethesda's dirty plugins with SSEEdit's Quick Auto Clean, from the Stock Game's files, into the mod "Sovngarde Clean Masters" at the bottom of `Curation`, and reports each plugin's counts and hashes, then what LOOT still flags. Default: the plugins LOOT finds dirty; `--plugin <name>` (repeat it) names them. `--write` puts the hashes into `modlist.toml` as `[clean]`. SSEEdit runs minimized, nothing to click, about 6 minutes. MO2 must be closed. |
 | `curate order` | Compares `Curation`'s load order with `plugins = [...]` in `modlist.toml`: new, gone and moved plugins, and active plugins left out because their mod has no `mods/<id>.toml` yet. `--write` puts the lab's order there, comments kept. |
 | `curate diff` | Compares `Curation` with the one-click install (`Default`): enabled mods in MO2 order, active plugins in load order, trial mods left, and each mod's files against the record `--record` takes before the Mod list stage. Reads files only. |
 | `curate coverage` | How many of the game's textures and meshes `Curation`'s mods replace (`Default` without a lab), by folder (`--depth`, `--under textures/architecture`). `--mod <name>` (repeat it; enabled or not) or `--file <mod> <file>` (from Nexus's index, nothing downloaded): how many those replace, and how many no other enabled mod does. Counts files, not looks. |
@@ -206,8 +207,8 @@ Over MCP the same tools are `curate_search`, `curate_info`, `curate_files`, `cur
 `curate_preview`, `curate_usage`, `curate_get` (its `confirmSize` takes the place of `--yes`: the size in bytes the
 owner said yes to; `url` for a link), `curate_fomod`, `curate_install` (both take `choices`; `install` also `url`,
 `bundled` and `hide`), `curate_place` (`afterSection`, `beforeSection`), `curate_sort` (takes `list`),
-`curate_conflicts`, `curate_sseedit` (`confirmSize` installs, `open` opens), `curate_records`, `curate_order` (takes
-`list` and `write`), `curate_diff` (takes `record`), `curate_coverage` and `modlist_lint`.
+`curate_conflicts`, `curate_sseedit` (`confirmSize` installs, `open` opens), `curate_records`, `curate_clean` (takes
+`plugins`, `write` and `list`), `curate_order` (takes `list` and `write`), `curate_diff` (takes `record`), `curate_coverage` and `modlist_lint`.
 
 **Flags are leads, not verdicts.** A `warn` flag is something to check before the mod can go in. An `info` flag is a
 fact worth knowing. The flags look for:
@@ -239,6 +240,7 @@ What the commands print from Nexus (versions, requirements, file lists, descript
 | Plugin headers: masters, ESL flag, form version | `curate install` | Exists. Record counts: `curate conflicts` |
 | Which records two plugins both change | `curate conflicts` | Exists |
 | Record conflicts: what a plugin's change loses | `curate records` (SSEEdit, no click); `curate sseedit --open` to look by hand | Exists |
+| Clean Bethesda's dirty plugins | `curate clean --write`; the `modlist` step repeats it for players | Exists ([0002](../../modlist/decisions/0002-clean-official-plugins.md)) |
 | Load order suggestion | `curate sort` (LOOT's library, through `sovngarde-loot`, with the list's rules) | Exists. Players' machines never run LOOT ("Load order" in [../MODLIST.md](../MODLIST.md)) |
 | The lab's load order into the manifest | `curate order --write` | Exists |
 | Compare the lab with the one-click install | `curate diff --record`, the Mod list stage, then `curate diff` ([MANIFEST.md](MANIFEST.md)) | Exists |
