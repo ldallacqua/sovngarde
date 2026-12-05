@@ -4,6 +4,61 @@ Each version says whether it's safe for an existing save. Changes are marked **A
 **Removed**, **Fixed** or **Changed** (settings), with the review's results under each one. How to write an entry:
 "Write the changelog" in [../docs/curation/MANIFEST.md](../docs/curation/MANIFEST.md).
 
+## 0.4.0 (2026-12-05): new game required
+
+Lighting made for Community Shaders: Lux for interiors, Lux Orbis for towns, Lux Via for roads, Lux CS, CS Light
+and Embers XD. 16 new files, 2.65 GB; the list is now 3.21 GB. Bethesda's dirty plugins are now cleaned on the
+player's PC. The manifest says `savesFrom = "0.4.0"`. Research:
+[lighting.md](research/lighting.md).
+
+- **Added, new Lighting section** (between Shaders and Interface): Lux Via 2.2
+  ([Nexus 63588](https://www.nexusmods.com/skyrimspecialedition/mods/63588), file 490662) with its meshes update,
+  plugin update and resources plugin update, and its patch hub ([Nexus 116722](https://www.nexusmods.com/skyrimspecialedition/mods/116722),
+  file 490655); Lux 7.0 ([Nexus 43158](https://www.nexusmods.com/skyrimspecialedition/mods/43158), file 649989) with
+  its 7.1 plugin update and its patch hub 7.2 ([Nexus 113002](https://www.nexusmods.com/skyrimspecialedition/mods/113002),
+  file 810478); Lux Orbis 4.5 ([Nexus 56095](https://www.nexusmods.com/skyrimspecialedition/mods/56095), file
+  567228) and its patch hub 4.7 ([Nexus 114169](https://www.nexusmods.com/skyrimspecialedition/mods/114169), file
+  695720); Lux CS 2.6.0 ([Nexus 153919](https://www.nexusmods.com/skyrimspecialedition/mods/153919), file 785223);
+  CS Light 2.0.1 ([Nexus 138443](https://www.nexusmods.com/skyrimspecialedition/mods/138443), file 756910); First
+  person magic hand light fix 1.0.0 ([Nexus 142757](https://www.nexusmods.com/skyrimspecialedition/mods/142757),
+  file 598605); Embers XD 3.3.0 ([Nexus 37085](https://www.nexusmods.com/skyrimspecialedition/mods/37085), file
+  821729). Why: the lighting Community Shaders lists use most; Lux CS is the only way to convert Lux to it.
+  - **Files:** each update sits right above its main file. Lux CS 2.6.0 is older than Community Shaders 2.0.
+  - **Installer:** FOMODs with the lab's recorded choices, in each mod file. Lux Orbis hides its 109
+    vanilla-path meshes (`hide`), as Lux CS's page says. The taste choices: CS Light's dim potions and regular soul
+    gems, Lux CS's Default templates, Embers XD's Community Shaders flames with subtle smoke.
+  - **Conflicts:** Lux Via's light plugin wins over 7 USSEP navmeshes and 1 of HearthFires around the bridges it
+    rebuilt, on purpose. Lux Orbis CS wins over Lux Orbis on 479 references. Lux's Farmer patch wins over Embers
+    XD's Goldenhills Plantation patch on 4 fires. Embers XD wins over Particle Patch on 14 fire meshes, and the hand
+    light fix on 16 hand meshes. Details in each mod file.
+- **Added to Foundation:** Light Placer 5.2.0 ([Nexus 127557](https://www.nexusmods.com/skyrimspecialedition/mods/127557),
+  file 845452), its 1.5.97 DLL. **Added to Shaders:** ISL Helper SKSE 1.0.6
+  ([Nexus 179132](https://www.nexusmods.com/skyrimspecialedition/mods/179132), file 804622). Why: Lux CS and CS
+  Light place lights with Light Placer, and ISL Helper gives every light inverse square falloff.
+- **Changed, particles** (`particles`, a setting the list always makes): `iMaxDesired = 10000` under
+  `[Particles]` in SkyrimPrefs.ini, as Embers XD asks. Every game preset has 750.
+- **Load order:** LOOT (masterlist v0.29) with the list's first rule: `Lux Orbis.esp` after `Lux Via -
+  plugin.esp`, as Lux Via's author asks (`modlist/loot/userlist.yaml`). A second sort changes nothing.
+- **Plugins:** 58 of the list's own: 5 full and 53 light, after the base game and the Anniversary plugins.
+- **Changed, Bethesda's plugins are cleaned** ([decision 0002](decisions/0002-clean-official-plugins.md)): the
+  `modlist` step cleans 43 of the 44 official plugins LOOT finds dirty (the four masters and 39 Creation Club
+  plugins) with SSEEdit 4.1.5f's Quick Auto Clean, on the player's PC, into the mod "Sovngarde Clean Masters" at the
+  lowest priority. The Stock Game stays as it is. About 8 minutes, once. SSEEdit (31 MB) comes from xEdit's GitHub
+  release.
+  - **What it changes:** it removes records identical to their master (`Update.esm` 334, `Dawnguard.esm` 766,
+    `HearthFires.esm` 221, `Dragonborn.esm` 82, a Creation Club plugin 0 to 117) and turns deleted references into
+    disabled ones (`Update.esm` 92, `Dawnguard.esm` 82). Deleted navmeshes stay: SSEEdit can't fix them.
+  - **LOOT:** with the cleaned copies, it flags only `cceejsse005-cave.esm`, which SSEEdit leaves as it is.
+  - **Checked:** each copy counts only when its BLAKE3 is the one in `[clean]`. Two lab runs wrote the same bytes.
+    The in-world test passed on the release candidate with the cleaned copies: 16 of 16 stops, save and load, no
+    crash log.
+- **Needs:** Sovngarde 0.1.5 or newer (`minAppVersion`), which cleans Bethesda's plugins (manifest schema 3).
+- **Saves:** a new game. Lux, Lux Orbis and Lux Via add references and change cells, which a running save may have
+  stored, and no old save was tested with them.
+- **Not tested:** the look by eye (the owner left it to the curator), Lux CS without Community Shaders' HDR, an
+  existing save. CS Light 2.0.2 came out on 2026-12-05, after the lab work; the list keeps the tested 2.0.1, which
+  Nexus has archived (still downloadable by id).
+
 ## 0.3.2 (2026-12-05): safe for saves from 0.2.0 on
 
 Fixes the freeze at Riverwood bridge. No mod changes. The manifest still says `savesFrom = "0.2.0"`. Research:

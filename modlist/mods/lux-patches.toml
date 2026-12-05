@@ -1,0 +1,518 @@
+name = "Lux - Patch Hub"
+why = "Lux's patches for Live Another Life and 22 Anniversary creations."
+
+[source]
+# 7.2. Its installer picks patches for what's installed: Live Another Life and the 22 creations it detects.
+nexus = { mod = 113002, file = 810478 }
+
+[install]
+kind = "fomod"
+
+# The lab's choices, as recorded (2026-12-05). Every shown group needs an answer; 97 answer nothing.
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "4thUnknown"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Ak0d"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "AndrealphusVIII"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Anduniel"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Arthmoor"
+select = ["Alternate Start - Live Another Life"]
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Aureoy"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Buzzfeed"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "ClefJ Overhauls"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Cooleoj - Dungeons Revisited"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Craftian"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Cynndal"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "DanielKelly1978"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Dovahkiinathay"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Easierrider"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Elianora"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Everglaid"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "FrankFamily"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Haem Projects"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Jkrojmal"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "JPSteel2 (COTN)"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Knight Life"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Kojak747"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Lele"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Lesi123"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Lupus"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Mandragorasprouts"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Mnikjom"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Nerd of Prey"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "PoptartJuniper"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "PrivateEye"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "RedBag"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Ryn"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "SarthesArai"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Schlitzohr"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "SlimSire"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Snozz2004"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Sokkvabekk"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Surjamte"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Symonson"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Thay S"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "TheLootist"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Undriel"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Vicn"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "VenjHammet dungeons"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "wSkeever"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Xfreakish"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "YsCordelan"
+select = []
+
+[[install.choices]]
+step = "Player Houses"
+group = "Elysium Estate"
+select = []
+
+[[install.choices]]
+step = "Player Houses"
+group = "Winter Cove"
+select = []
+
+[[install.choices]]
+step = "Player Houses"
+group = "Player Houses"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Dawnstar"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Dragon Bridge"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Falkreath"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Markarth"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Morthal"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Raven Rock"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Riften"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Riverwood"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Skaal"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Solitude"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Whiterun"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Windhelm"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Winterhold"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "College of Winterhold"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Great Villages and Towns"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Expanded Cities and Towns (ETaC)"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Inside and outside overhauls"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Bards College"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Others Guilds and Sanctuaries"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Minor Locations Content"
+select = []
+
+[[install.choices]]
+step = "Playable content"
+group = "Creation Club Content"
+select = ["Be a Farmer", "Bittercup", "Bloodchill Manor", "Dawnfang", "Dead Mans Dread", "Elite Crossbows", "Fishing", "Forgotten Seasons", "Ghosts of the Tribunal", "Goblins", "Goldbrand", "Hendraheim", "Nchuanthumz Dwarven Home", "Necrohouse", "Pets of Skyrim", "Saints and Seducers", "Shadowfoot Sanctum", "Staff of Hasedoki", "The Cause", "Tundra Homestead", "Umbra", "Vigil Enforcer"]
+
+[[install.choices]]
+step = "Playable content"
+group = "Dungeon Mods"
+select = []
+
+[[install.choices]]
+step = "Playable content"
+group = "Quest mods"
+select = []
+
+[[install.choices]]
+step = "Playable content"
+group = "Legacy of the Dragonborn"
+select = []
+
+[[install.choices]]
+step = "Playable content"
+group = "New World mods"
+select = []
+
+[[install.choices]]
+step = "Playable content"
+group = "Alternate Vanilla Content"
+select = []
+
+[[install.choices]]
+step = "Playable content"
+group = "New Gameplay Content"
+select = []
+
+[[install.choices]]
+step = "Playable content"
+group = "NPCs"
+select = []
+
+[[install.choices]]
+step = "Playable content"
+group = "Follower mods"
+select = []
+
+[[install.choices]]
+step = "Playable content"
+group = "Sounds and VFX"
+select = []
+
+[[install.choices]]
+step = "Playable content"
+group = "Weapons"
+select = []
+
+[[install.choices]]
+step = "Non automated patches"
+group = "Astronomer's Attic or Loft"
+select = []
+
+[[install.choices]]
+step = "Non automated patches"
+group = "Books of skyrim"
+select = []
+
+[[install.choices]]
+step = "Non automated patches"
+group = "CC content optional versions"
+select = []
+
+[[install.choices]]
+step = "Non automated patches"
+group = "COTN - Morthal Where's Wares"
+select = []
+
+[[install.choices]]
+step = "Non automated patches"
+group = "DeserterX's Crimson Blood Armor"
+select = []
+
+[[install.choices]]
+step = "Non automated patches"
+group = "Flat Maps Framework"
+select = []
+
+[[install.choices]]
+step = "Non automated patches"
+group = "Flying Knight Tavern + Keep it Clean"
+select = []
+
+[[install.choices]]
+step = "Non automated patches"
+group = "Lost Heritage"
+select = []
+
+[[install.choices]]
+step = "Non automated patches"
+group = "Myrwatch"
+select = []
+
+[[install.choices]]
+step = "Non automated patches"
+group = "Old Hroldan Ruins"
+select = []
+
+[[install.choices]]
+step = "Non automated patches"
+group = "Simple Player Homes Improvements bath version"
+select = []
+
+[[install.choices]]
+step = "Non automated patches"
+group = "Skyrim Project Optimization"
+select = []
+
+[[install.choices]]
+step = "Non automated patches"
+group = "Solitude"
+select = []
+
+[[install.choices]]
+step = "Non automated patches"
+group = "The Gray Cowl of Nocturnal"
+select = []
+
+[[install.choices]]
+step = "Non automated patches"
+group = "Tissendel's Dev Aveza Airship"
+select = []
+
+[[install.choices]]
+step = "Non automated patches"
+group = "Vigilant original weathers"
+select = []
+
+[[install.choices]]
+step = "Non automated patches"
+group = "Windhelm Lighthouse"
+select = []
+
+[[install.choices]]
+step = "Non automated patches"
+group = "Solitude Temple Frescoes 2019"
+select = []
+
+# Plugins: 23 light plugins.
+# Conflicts (curate records, 2026-12-05, list 0.4.0): 28 records lose a change, all on purpose but one.
+#   - The creations' cells take Lux's lighting, templates and image spaces (Bittercup, Umbra, Goldbrand and 8 more).
+#   - The Fish patch replaces 6 of Lux.esp's HearthFires lights, and the Live Another Life and Hasedoki patches 1
+#     each: the author's patches, carrying Lux into the creations' changes.
+#   - The Farmer patch wins over Embers XD's Goldenhills Plantation patch on 4 fires (position, model, enable
+#     parent): those 4 keep Lux's version, not Embers XD's. Small; no rule.
+#   - SSEEdit marks the Farmer patch's Goldenhills farmhouse cell critical, but no other plugin loses anything there.
+# Load order: after Lux.esp and the creations (LOOT, no rule needed).
+# Save safety: new game required. It adds references and changes cells, which a running save may have stored;
+#   not tested on an old save.

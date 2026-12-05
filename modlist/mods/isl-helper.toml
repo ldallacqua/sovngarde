@@ -1,0 +1,15 @@
+name = "ISL Helper SKSE"
+why = "Makes every light fade with distance the way real light does, as the game loads it."
+
+[source]
+# 1.0.6. One DLL for every game version; it exports SKSEPlugin_Query, so 1.5.97 loads it.
+nexus = { mod = 179132, file = 804622 }
+
+[install]
+kind = "plain"
+
+# Requires: community-shaders (inverse square lighting is in its core since 2.0), address-library.
+# Conflicts (checked 2026-12-05, list 0.4.0): no file in common with any other mod.
+# Load order: no plugin. Placement: last of Shaders.
+# Tested: SKSE_ISL.log on 2026-12-05 converted 910 lights and skipped the ones Light Placer and magic place.
+# Save safety: safe for an existing save (an SKSE plugin; it adds no records).

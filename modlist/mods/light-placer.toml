@@ -1,0 +1,20 @@
+name = "Light Placer"
+why = "Puts lights on models from simple files. Lux CS and CS Light use it to light candles, gems and magic."
+
+[source]
+# 5.2.0. Its installer has a DLL per game version.
+nexus = { mod = 127557, file = 845452 }
+
+[install]
+kind = "fomod"
+
+[[install.choices]]
+step = "Main"
+group = "DLL"
+select = ["SSE v1.5.97 (\"Special Edition\")"]
+
+# Requires: address-library (in the list). SKSE plugin, built for 1.5.97 (skse64.log: loaded correctly, 2026-12-05).
+# Conflicts (checked 2026-12-05, list 0.4.0): no file in common with any other mod.
+# Load order: no plugin. Placement: last of Foundation; the mods that use it come later.
+# Settings: none changed.
+# Save safety: safe for an existing save (an SKSE plugin; it adds no records).

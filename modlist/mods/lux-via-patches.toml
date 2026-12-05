@@ -1,0 +1,92 @@
+name = "Lux via - Patch Hub"
+why = "Lux Via's patch for the Be a Farmer creation."
+
+[source]
+# 2.2. Its installer picks patches for what's installed; only CC Farming applies to the list.
+nexus = { mod = 116722, file = 490655 }
+
+[install]
+kind = "fomod"
+
+# The lab's choices, as recorded (2026-12-05). Every shown group needs an answer; 14 answer nothing.
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Arthmoor"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Elianora"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Ryn"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Schlitzohr"
+select = []
+
+[[install.choices]]
+step = "Compatibility Patches"
+group = "Player Houses Patches"
+select = ["CC Farming"]
+
+[[install.choices]]
+step = "Compatibility Patches"
+group = "Towns Patches"
+select = []
+
+[[install.choices]]
+step = "Compatibility Patches"
+group = "Minor Locations Content"
+select = []
+
+[[install.choices]]
+step = "Compatibility Patches"
+group = "Road Signs Patches"
+select = []
+
+[[install.choices]]
+step = "Compatibility Patches"
+group = "Bridges Patches"
+select = []
+
+[[install.choices]]
+step = "Compatibility Patches"
+group = "Misc patches"
+select = []
+
+[[install.choices]]
+step = "Non-automated Patches"
+group = "Dark's Whiterun Market"
+select = []
+
+[[install.choices]]
+step = "Non-automated Patches"
+group = "Lux Via + Orbis + CFTO"
+select = []
+
+[[install.choices]]
+step = "Non-automated Patches"
+group = "Riverwood Covered Bridge variant"
+select = []
+
+[[install.choices]]
+step = "Non-automated Patches"
+group = "Wyrmstooth Addon"
+select = []
+
+[[install.choices]]
+step = "Non-automated Patches"
+group = "Immersive Hold Borders mods"
+select = []
+
+# Plugin: Lux Via - CC Farming Patch.esp (light).
+# Conflicts (curate records, 2026-12-05, list 0.4.0): it takes no change from another plugin.
+# Load order: after Lux Via - plugin.esp (LOOT, no rule needed).
+# Save safety: new game required. It adds references and changes cells, which a running save may have stored;
+#   not tested on an old save.

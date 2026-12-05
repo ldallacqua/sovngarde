@@ -4,24 +4,79 @@
 # Format: docs/MODLIST.md ("Manifest format").
 
 name = "Sovngarde Starter"
-version = "0.3.2"
+version = "0.4.0"
 channel = "beta"
-# 0.1.3 reads the list's options ([[option]] below) and writes them at every Play. 0.1.2 checks the Visual C++
-# runtime that Community Shaders and Crash Logger need, and knows `saves_from`.
-min_app_version = "0.1.3"
+# 0.1.5 cleans Bethesda's plugins ([clean] below, manifest schema 3). 0.1.4 reads hidden files (Lux Orbis's
+# `hide`). 0.1.3 reads the list's options ([[option]] below) and writes them at every Play. 0.1.2 checks the Visual
+# C++ runtime that Community Shaders and Crash Logger need, and knows `saves_from`.
+min_app_version = "0.1.5"
 # Saves made with this version of the list or a newer one keep working. An older save needs a new game, and the
-# app says so before it updates (0.2.0 added USSEP and Live Another Life).
-saves_from = "0.2.0"
+# app says so before it updates (0.2.0 added USSEP and Live Another Life; 0.4.0 added the lighting mods, which
+# change cells a running save may have stored).
+saves_from = "0.4.0"
 
 # Load order of the list's own plugins. They load after the base game and every
 # Creation Club plugin in Skyrim.ccc. The curator sorts this list with LOOT when
 # the list changes; users always get exactly this order.
 plugins = [
   "Unofficial Skyrim Special Edition Patch.esp",
+  "Lux Orbis - Master plugin.esm",
+  "Lux - Resources.esp",
+  "Lux Via.esp",
+  "Lux - Master plugin.esm",
   "SkyUI_SE.esp",
   "Particle Patch.esp",
   "TerrainHelper.esp",
+  "Lux Via - plugin.esp",
+  "Lux Orbis.esp",
+  "Lux Orbis CS.esp",
+  "Lux Orbis - Saints and Seducers patch.esp",
+  "Lux Orbis - CC Fish patch.esp",
+  "Lux Orbis - Tundra Homestead patch.esp",
+  "Lux Orbis - USSEP patch.esp",
+  "Lux Orbis - Farming CC patch.esp",
+  "Embers XD.esp",
+  "Lux Orbis - Embers XD patch.esp",
+  "Lux Orbis - Arms of Chaos CC.esp",
+  "Lux Orbis - Bow of Shadow CC.esp",
+  "Lux Orbis - Lord's Mail CC.esp",
+  "Lux Orbis - Saturalia CC.esp",
+  "Lux Orbis - Spell Knight Armor CC.esp",
+  "Lux Via - CC Farming Patch.esp",
+  "Lux Orbis - Goblins CC.esp",
+  "Embers XD - Patch - Goldenhills Plantation.esp",
+  "Embers XD - Patch - Survival Mode.esp",
   "Alternate Start - Live Another Life.esp",
+  "Lux Orbis - Alternate Start patch.esp",
+  "Lux.esp",
+  "Lux - USSEP patch.esp",
+  "Lux - Bittercup Patch.esp",
+  "Lux - Bloodchill Manor patch.esp",
+  "Lux - CC Fish patch.esp",
+  "Lux - Dawnfang CC.esp",
+  "Lux - Dead Mans Dread Patch.esp",
+  "Lux - Elite Crossbows.esp",
+  "Lux - Farmer patch.esp",
+  "Lux - Forgotten Seasons.esp",
+  "Lux - Ghosts of the Tribunal CC.esp",
+  "Lux - Goblins CC.esp",
+  "Lux - Goldbrand CC.esp",
+  "Lux - Hendraheim patch.esp",
+  "Lux - Live Another Life patch.esp",
+  "Lux - Nchuanthumz Dwarven Home patch.esp",
+  "Lux - Necrohouse patch.esp",
+  "Lux - Pets of Skyrim CC.esp",
+  "Lux - Saints and Seducers patch.esp",
+  "Lux - Shadowfoot Sanctum patch.esp",
+  "Lux - Staff of Hasedoki CC.esp",
+  "Lux - The Cause patch.esp",
+  "Lux - Tundra Homestead patch.esp",
+  "Lux - Umbra CC.esp",
+  "Lux - Vigil Enforcer CC.esp",
+  "Lux - HDR.esp",
+  "Lux CS - Bulbs.esp",
+  "Lux CS Templates - Default.esp",
+  "CS Light.esp",
 ]
 
 # Sections, then the mods in each: MO2 priority, lowest first. A later mod wins file conflicts.
@@ -39,6 +94,7 @@ mods = [
   "po3-tweaks",
   "display-tweaks",
   "crash-logger",
+  "light-placer",
 ]
 
 [[section]]
@@ -68,6 +124,29 @@ mods = [
   "cs-procedural-aurora",
   "cs-tree-wind",
   "ngio",
+  "isl-helper",
+]
+
+# Lux for interiors, Lux Orbis for towns, Lux Via for roads, with Lux CS for Community Shaders, CS Light and Embers
+# XD. Each update sits right above its main file. Research: research/lighting.md.
+[[section]]
+name = "Lighting"
+blurb = "Light for interiors, towns, roads and fires, made for Community Shaders."
+mods = [
+  "lux-via",
+  "lux-via-meshes-update",
+  "lux-via-plugin-update",
+  "lux-resources-update",
+  "lux-via-patches",
+  "lux",
+  "lux-plugin-update",
+  "lux-patches",
+  "lux-orbis",
+  "lux-orbis-patches",
+  "lux-cs",
+  "cs-light",
+  "magic-hand-light-fix",
+  "embers-xd",
 ]
 
 [[section]]
@@ -132,6 +211,70 @@ ini = [{ file = "SkyrimPrefs.ini", section = "Trees", key = "uiMaxSkinnedTreesTo
 id = "game"
 name = "Game default (40)"
 ini = [{ file = "SkyrimPrefs.ini", section = "Trees", key = "uiMaxSkinnedTreesToRender", value = "40" }]
+
+# Embers XD's page asks for 10000 particles at once; every game preset has 750, and fires lose their embers. Its own
+# Embers XD.ini sets the same; whether a plugin INI wins over SkyrimPrefs.ini isn't verified, so the list sets it.
+[[option]]
+id = "particles"
+name = "Particle limit"
+why = "How many particles the game draws at once. Embers XD's fires need many."
+default = "embers"
+
+[[option.choice]]
+id = "embers"
+name = "Embers XD (10000)"
+ini = [{ file = "SkyrimPrefs.ini", section = "Particles", key = "iMaxDesired", value = "10000" }]
+
+# Bethesda's dirty plugins, cleaned on the player's PC with SSEEdit's Quick Auto Clean into the mod "Sovngarde Clean
+# Masters" (decision 0002). Written by `sovngarde curate clean --write`: each plugin's BLAKE3 in the Stock Game, and
+# after SSEEdit 4.1.5f cleans it. cceejsse005-cave.esm is left out: SSEEdit doesn't change it.
+[clean]
+sseedit = "4.1.5f"
+plugins = [
+  { plugin = "Update.esm", before = "560924dc4e2610b8634bee692b4c4c19b0271e101ef44dfee14dbb8d7aff067b", after = "42f102f3b42e5351d021c7f5be520f5cdd62b86ba358c6e88bd01fe5382ff034" },
+  { plugin = "Dawnguard.esm", before = "f3e7214ff6d7dc48262d5077f3f0fd68a8872cdb9fbd5600fe6dd20be655d265", after = "e2f67c78170e14657b65179d1607175523730988556bc417d5d890c72bd4d954" },
+  { plugin = "HearthFires.esm", before = "b8d5d3f0426a2dfd43096923ba2671cd7cb54d73a698e4ce76180797c8ff69c1", after = "cab3a8ff101f3dcfde787a75c1e42f8a753165e670c195e98d474090fe74d0e0" },
+  { plugin = "Dragonborn.esm", before = "df0dd6969d95ed42abf24ba2f97ca6bf531d27abf0221aa8787499bb4fd50307", after = "cfb37489fea3fd2f9d263318577777aa39a18a549cbc90c5c237ef9e2d0c4572" },
+  { plugin = "ccBGSSSE003-Zombies.esl", before = "b1672125bcd8d06fe650eb25d3b04942dc7766f1e40a2ec6103c9a5eea777a92", after = "e94016772d25e3b1014115044e9cd94408dc4707b883a47756d130239bdc2043" },
+  { plugin = "ccBGSSSE004-RuinsEdge.esl", before = "6a35e811ccab8bab79a20edbc686a6946c36b300391b8eda311fabf061184040", after = "07637c1fa823ca176ecfab2d3033a5cb99978cbaaa2ec94d064e115952625fb3" },
+  { plugin = "ccQDRSSE001-SurvivalMode.esl", before = "f6f1a5e270722928244b4bba42cfbd47b2b2e0306d98670180efe8db2c56bd10", after = "2c25853937b6baf2a5c41db3d327f10841a31429b54e61ea41cee8cb93164666" },
+  { plugin = "ccTWBSSE001-PuzzleDungeon.esm", before = "79a8229a8c352cf188111f8a7e6e464bfb1106ea959019ffb4da3f7ed2fa4c6b", after = "f59a13642d352cf470e8b3992195848b072e29a8bf67a947eab7a59e269cfb57" },
+  { plugin = "ccEEJSSE001-Hstead.esm", before = "637176083c6a2c46ed1a0cca3cf2598c4963e210563e71e3ba663327d75be065", after = "43e084e544a99cbc9983f6621b352335a833b512494f88b90c7dfa43f89f283b" },
+  { plugin = "ccBGSSSE018-Shadowrend.esl", before = "5cd3224461315caa77f7e1005bc5ddcb514d24456f5534e76e7e07c8067fbb44", after = "fe856c77836545479d8a63487342aa65dbfa253f72989a74e5a13b0f689bc3f3" },
+  { plugin = "ccEDHSSE001-NorJewel.esl", before = "2fea89ebaf8bf2a2421ef64b36aea98d0dd7e662fe1ef0ac47fe81b081bf90ad", after = "1ebb4c787eb01559125fef1793f452e89e920dc4744406de0a67aee49f35439a" },
+  { plugin = "ccVSVSSE002-Pets.esl", before = "5a49b0781f965d8aef9ee21953da0ed1c0aa1bf7d9e3cc4484345f4c0b3c87b0", after = "80ec50f8adfc0e25372c48615ac74453b69c4b4bc4eb4a4ff36d997769723429" },
+  { plugin = "ccBGSSSE034-MntUni.esl", before = "91dd11d1baeeeca22329b689219af0bbbb949542bad794c8ced51713a04b234a", after = "ec07617fc1a32306c04bd8618c178a5ae75a1d6e2bd1aa69c466aad6ac9046b0" },
+  { plugin = "ccBGSSSE045-Hasedoki.esl", before = "67e5868461da45bc7ee008f52a34bb53b20ae6ddec2ff4f4d5162b4873062141", after = "1343808ae4b8f503f4d0b913cb49d31b3e3d7a4ebeb13db8bd2f357ed4a5efbe" },
+  { plugin = "ccBGSSSE008-Wraithguard.esl", before = "8fca290eab7fed33bad8055920d49e7e129dc753f5516bb2610f3c0ae2d68b73", after = "52c9c6a7f16e6152a892be06940c0f3932cce2d254def9e1a3ae63c1a824d97f" },
+  { plugin = "ccFFBSSE001-ImperialDragon.esl", before = "17cb0a401b7036218b029fd512395cc33fc718becd155ea43b9c5bddbe7a954a", after = "7aa44c12600dba61074809ebd506ab1abb24f7c2c59634f4b7590db9071fc10a" },
+  { plugin = "ccMTYSSE002-VE.esl", before = "8b53c6695f94ee6dfa01568d7a2fd7ed78fc64837aa4b636c29a98778e42e70e", after = "acf783b32ed6275c454404ac5432ec873e15fa3fe5dbe0f49da34b966fad4acf" },
+  { plugin = "ccBGSSSE043-CrossElv.esl", before = "a36da0b28475f3a0c2303d9bf1a3a2fe73710de37b300029f8a8726f252cff37", after = "0ce1e656f2ffde95e9fadd078f3b855f96e0d324f42ba35fca9ef49fa3db8968" },
+  { plugin = "ccBGSSSE016-Umbra.esm", before = "b722849ca357bd7516e58796c636f9b962f43cc7b8eb765c88cd12da858344c2", after = "51b6672f73c38edf0dc72bd65696a7c317d4d41d803ed6701856a3c397fe5625" },
+  { plugin = "ccBGSSSE031-AdvCyrus.esm", before = "7fdd1dda97d0c46016c52f5362c95730bf38fc005d51bc0455c9d07f4b2c4856", after = "1ff20018c90a7b8ea7dc2988ff117f760275c709bdd6c19adc96101c9a3c4dad" },
+  { plugin = "ccBGSSSE040-AdvObGobs.esl", before = "d72ca4bd4418c695e3cf4fe8b8bb108bfc9ed2b96048862700a62648821d7850", after = "2f5e7b2c0ebc7b614374d8591958d622c9367a95f74a651dcbe90a003fa135cd" },
+  { plugin = "ccBGSSSE050-BA_Daedric.esl", before = "95a4e94f3af9ba106348690ace489dc830b91fab6e37bcb27c5c29345637303d", after = "53ba03b538a1007bf9efdaf0503bb317c6c59a6d9c0cf07e02806511b5051818" },
+  { plugin = "ccBGSSSE059-BA_Dragonplate.esl", before = "a1b11baa84698f888639215ec7d5fcaad27b4fb5ebfa4836e579f05319af23e5", after = "892843246418a3e070a41aebb46f41cdde6ba47fd56c6a6f98d5159a917d22e1" },
+  { plugin = "ccBGSSSE061-BA_Dwarven.esl", before = "e86db7bc94fc5f07ee73c52ff3ae2bf01dfe0b6c1133b866ebf4051004262355", after = "0d5decc754d8026427663ad490d32c9349220545354347c6e3a4ed3c80b6fb51" },
+  { plugin = "ccPEWSSE002-ArmsOfChaos.esl", before = "f049e19729b55a15758e09858936d40aefe7f5972502c3039b5487e193ddeaa8", after = "d74a86ee32b599ec6573aef5ab2da4c527ff90aa44378dbcd34909c1d4009b74" },
+  { plugin = "ccBGSSSE041-NetchLeather.esl", before = "5b6a6d108337f5ca181542c7cbd63e12e426732ecc1e8e72a5d4461395535944", after = "b6d8878fbccfb44dc3bfe7c9b1ad53dc297722ab915e1eab1b7adfbb0ddabd7c" },
+  { plugin = "ccEDHSSE002-SplKntSet.esl", before = "a1c6ae1a2533aeb01af8d8af12ce0168713672d210360f628c15b3bbb3465112", after = "3f4adf32b9b60cb856a7bd31586abbd6914c248f7d665a86700f769fa11d40d8" },
+  { plugin = "ccBGSSSE062-BA_DwarvenMail.esl", before = "b152ba3f637836ce514d410c8c9a33691943ee678c7763f7470282c86b6fbde5", after = "08454e6b890ba47dd515cccb810c726209676895d525969ac8860e978c34a4da" },
+  { plugin = "ccBGSSSE060-BA_Dragonscale.esl", before = "548a0532e38cd51aded6153d5313bf50d800174f1205639e405c1c2d6cf77900", after = "1429521fa8d90febb5a7477179748ff2b94bff73bf0e50098bb57c75740b3e18" },
+  { plugin = "ccBGSSSE051-BA_DaedricMail.esl", before = "9421886462fec728456b046da7a4a51ca455076ca748d17df5adacba8767a43f", after = "7bdf0ae902e717632b4a0f118980b9ad39df0be2059c05dadaf13fad32d716b1" },
+  { plugin = "ccBGSSSE057-BA_Stalhrim.esl", before = "8a938ecbc062862de03b656f4066171f59bec4194f4614f2fe45699f6b61435a", after = "a58b1c70411b1e4c83b58133b075145e334bccc0ca071dc0814d5b4947e66a6a" },
+  { plugin = "ccVSVSSE003-NecroArts.esl", before = "df455d1394878752c6dd4c214c1997696024d98ce12382f93cfb95426bc40da1", after = "299f59b9ec15888e8f2255d5a1739d4718e76b0be2bac81a0296d243161e9d1d" },
+  { plugin = "ccBGSSSE025-AdvDSGS.esm", before = "042047da7f2c63bee7dc345a52bb9a99d14e25544e44771793d5d7921096c802", after = "9b77d538e1ebeb13edbdcfda517f347069db823e63fd2fa136ee4652d376edcf" },
+  { plugin = "ccRMSSSE001-NecroHouse.esl", before = "6162a54b645125059e1cedd6fb644ffe38e3fce3599f3df7f45e62e690229dc9", after = "50b8659e39b63b9eb66949b1e45e8f27706570db23e78c8690c40eed4e0fbfcf" },
+  { plugin = "ccEEJSSE004-Hall.esl", before = "21a6897a7f126c5679905f31b6000401d7c06017981d2e43481a8d8b51e97442", after = "f591916e126872a319264466ddb8db39734971d587ecbe40a3fe4435493f7717" },
+  { plugin = "ccasvsse001-almsivi.esm", before = "9c0e4c041d9f79c18b4624c52479d15f309637842771d6d66fd56a57890f7cd9", after = "541a78e63995108a8afb6a71c3aea876ab972a0219d88c6a346179df5949734a" },
+  { plugin = "ccbgssse001-fish.esm", before = "8a568d7a9eff904f5ce6ce3b70b43c2c795355696a840d4a2b58811af5fcdbe6", after = "1074d350ac6d316a8bc73168fc7aa8a0c5fe35e659e7a985ddb79513ce32840d" },
+  { plugin = "ccbgssse005-goldbrand.esl", before = "fee482b42999da02416c2069e17ec6d8decbf204cac70b9166e2e9ff3aac43f8", after = "5757de1a75c264828f282a7204308c0562a76a98b57358cb0e4bfcac73ec4846" },
+  { plugin = "ccbgssse038-bowofshadows.esl", before = "b28e153e900b6b652d9b38f9ee47a3489e5fa00cb21e471c075295e34c80e717", after = "441b05a3726388efeac32f304c47fa4a542549c5df8c07973527bdf3bf9ea54a" },
+  { plugin = "ccbgssse067-daedinv.esm", before = "efdc79acab8b938aa5394edb6df48ca7294d91490c4e0a58e463677dd7c4af4d", after = "ed789d6ed835e08411da1706750226e5f3c4448f9a3e05939def451baedac770" },
+  { plugin = "ccedhsse003-redguard.esl", before = "97ecb8d39b10d0873ed5ddcd1f350deb6941129da68750d727c441c17f3c3ba0", after = "1a9ba11bca2b8789b4afffc09d40a04b2d45219e6e66552e99af2f9858b783b3" },
+  { plugin = "cckrtsse001_altar.esl", before = "5155749bc44363fd1d953230e80e824135f6195c94c34d7c000083667f694104", after = "432895242425cbd560e084b832ef6dc939d5200d289e2975960ec7c8f8c9a197" },
+  { plugin = "ccvsvsse004-beafarmer.esl", before = "0372abe749e1cf2f5bcfd09f45fd8d6e58d0ec959c062fbe0ead50a104dde9ec", after = "ab4c24f63191ae45b08baafaf9ba06f2e28d493e6f219454682a3e80af809c44" },
+]
 
 [game]
 id = "skyrimse"

@@ -1,0 +1,14 @@
+name = "Lux Via - Main Plugin Update"
+why = "Lux Via's updated plugin."
+
+[source]
+# 2.2, the main plugin update. It replaces Lux Via.esp.
+nexus = { mod = 63588, file = 589787 }
+
+[install]
+kind = "plain"
+
+# Conflicts (checked 2026-12-05, list 0.4.0): replaces lux-via's Lux Via.esp, as meant.
+# Load order: Lux Via.esp loads early, with the masters (LOOT, no rule needed).
+# Save safety: new game required. It adds references and changes cells, which a running save may have stored;
+#   not tested on an old save.

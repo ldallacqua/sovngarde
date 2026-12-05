@@ -1,0 +1,106 @@
+name = "CS Light"
+why = "Gems, mushrooms, Dwemer lights and magic give off real light."
+
+[source]
+# 2.0.1.
+nexus = { mod = 138443, file = 756910 }
+
+[install]
+kind = "fomod"
+
+# The lab's choices, as recorded (2026-12-05). Every shown group needs an answer; 4 answer nothing.
+
+[[install.choices]]
+step = "Main lights"
+group = "Soulgems"
+select = ["Regular soulgems"]
+
+[[install.choices]]
+step = "Main lights"
+group = "Potions"
+select = ["Dim"]
+
+[[install.choices]]
+step = "Main lights"
+group = "College of Winterhold"
+select = ["College Lights"]
+
+[[install.choices]]
+step = "Main lights"
+group = "Solstheim"
+select = ["Solstheim", "Stahlrim", "Spiders"]
+
+[[install.choices]]
+step = "Main lights"
+group = "Afflicted"
+select = ["Goop"]
+
+[[install.choices]]
+step = "Main lights"
+group = "Ayleid"
+select = ["Ruins"]
+
+[[install.choices]]
+step = "Main lights"
+group = "Dawnguard DLC"
+select = ["Aetherial Artifacts", "Aetherium Shards", "Moon Crests", "Paragon Gems", "Caveworms"]
+
+[[install.choices]]
+step = "Main lights"
+group = "Dragonborn DLC"
+select = ["Staff Enchanters"]
+
+[[install.choices]]
+step = "Main lights"
+group = "Misc Effects and Lights"
+select = ["Misc Lights", "Misc Effects"]
+
+[[install.choices]]
+step = "Main lights"
+group = "Meridia"
+select = ["Meridia"]
+
+[[install.choices]]
+step = "Main lights"
+group = "Misc"
+select = ["Clutter", "Standing Stones", "Falmer lights", "Motes", "Wisps", "Dwarven Spiders", "Ebonmere", "Glowing Mushrooms", "Nirnroot", "Blackreach", "Torchbugs and Blissbugs", "Deathbell"]
+
+[[install.choices]]
+step = "Anniversary Edition"
+group = "Creations"
+select = ["Ghosts of the Tribunal", "Saints and Seducers"]
+
+[[install.choices]]
+step = "Mods"
+group = "Patches"
+select = []
+
+[[install.choices]]
+step = "Mods"
+group = "Patches - ISL"
+select = []
+
+[[install.choices]]
+step = "Magic effects ISL"
+group = "Projectiles and hand lights - inverse square lighting"
+select = ["CS Light"]
+
+[[install.choices]]
+step = "Magic effects ISL"
+group = "Light Placer Magic"
+select = []
+
+[[install.choices]]
+step = "Window Lights"
+group = "Interior"
+select = []
+
+# Requires: light-placer, community-shaders.
+# Plugin: CS Light.esp (light), the hand light plugin.
+# Choices: every option its installer recommends, regular soul gems and dim potions. Left out: Furniture (Lux CS
+#   has its own furniture lights), interior window lights (Lux has its own), the Light Placer magic add-ons, and
+#   patches for mods not in the list.
+# Conflicts (checked 2026-12-05, list 0.4.0): CS Light wins the magic hand light fade over Lux, Orbis and Via, as
+#   meant.
+# Load order: CS Light.esp last (LOOT, no rule needed).
+# Save safety: safe for an existing save (no scripts; it changes light values).

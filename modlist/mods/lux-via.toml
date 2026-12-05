@@ -1,0 +1,49 @@
+name = "Lux Via"
+why = "Lights the roads between towns and reworks bridges and crossroads."
+
+[source]
+# 2.2, the main file. Its updates (lux-via-meshes-update, lux-via-plugin-update, lux-resources-update) sit right above it.
+nexus = { mod = 63588, file = 490662 }
+
+[install]
+kind = "fomod"
+
+# The lab's choices, as recorded (2026-12-05). Every shown group needs an answer; 5 answer nothing.
+
+[[install.choices]]
+step = "Main plugin and resources"
+group = "Lux Resource Pack"
+select = ["Lux Resource Pack (No ENB light)"]
+
+[[install.choices]]
+step = "Main plugin and resources"
+group = "Lux Via Bridges Blended Roads options"
+select = []
+
+[[install.choices]]
+step = "Optional plugins"
+group = "Brighter lighting option"
+select = []
+
+[[install.choices]]
+step = "Optional plugins"
+group = "Lantern density option"
+select = []
+
+[[install.choices]]
+step = "Optional plugins"
+group = "Crucified Skeletons option"
+select = []
+
+[[install.choices]]
+step = "Optional plugins"
+group = "Animated Containers and Single pass snow shader crash fix"
+select = []
+
+# Requires: bees (some plugins have a 1.71 header).
+# Plugins: Lux - Resources.esp, Lux Via - plugin.esp (light), Lux Via.esp (full); 4 BSAs.
+# Conflicts (checked 2026-12-05, list 0.4.0): Lux Via - plugin.esp wins over 7 USSEP navmeshes and 1 of HearthFires,
+#   around the bridges it rebuilt; its author says their navigation had to be redone. On purpose.
+# Load order: the list's LOOT rule puts Lux Orbis.esp after Lux Via - plugin.esp, as Lux Via's author asks.
+# Save safety: new game required. It adds references and changes cells, which a running save may have stored;
+#   not tested on an old save.

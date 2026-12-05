@@ -1,0 +1,37 @@
+name = "Lux CS"
+why = "Tunes Lux and Lux Orbis for Community Shaders: light templates, bloom and bulbs."
+
+[source]
+# 2.6.0 (2026-08-04), older than Community Shaders 2.0; the in-world test passed with it on 2026-12-05.
+nexus = { mod = 153919, file = 785223 }
+
+[install]
+kind = "fomod"
+
+[[install.choices]]
+step = "Lux.CS"
+group = "Main"
+select = ["No Effect 11"]
+
+[[install.choices]]
+step = "Lux CS Patch"
+group = "Options"
+select = ["Lux Orbis Tweaks"]
+
+[[install.choices]]
+step = "Lighting Templates"
+group = "Templates"
+select = ["Default"]
+
+# Requires: lux, lux-orbis, light-placer, community-shaders.
+# Plugins: Lux - HDR.esp, Lux CS - Bulbs.esp, Lux CS Templates - Default.esp, Lux Orbis CS.esp (light).
+# Choices: No Effect 11 (the list has no Effects 11), the Lux Orbis tweaks, the Default templates (the other set
+#   is Bright).
+# Conflicts (checked 2026-12-05, list 0.4.0): Lux Orbis CS wins over Lux Orbis on 479 references, mostly
+#   position. On 38 records it equals vanilla, so it undoes Orbis there, and on 2 cells it puts back the water type
+#   Update.esm and USSEP fixed. It is the author's patch; whether the 38 are on purpose isn't verified.
+# Load order: its templates, bulbs and HDR plugins after Lux.esp and every Lux patch, as their author asks (LOOT).
+# Settings: Lux - HDR.ini, a plugin INI (bUseFilmicCurve=1, fFilmicWhiteScale=10 under [Display]), travels with
+#   the mod. The list leaves Community Shaders' HDR off; how it looks with Post Processing isn't verified.
+# Save safety: new game required. It adds references and changes cells, which a running save may have stored;
+#   not tested on an old save.

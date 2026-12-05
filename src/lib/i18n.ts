@@ -1896,6 +1896,22 @@ const modDescriptionsPt: Record<string, string> = {
   "cs-procedural-aurora": "Auroras boreais desenhadas pelo shader, em vez de uma textura fixa.",
   "cs-tree-wind": "As árvores balançam com o vento. Desligado até você ligar no menu do Community Shaders.",
   ngio: "Impede que a grama atravesse pedras, pisos e outros objetos.",
+  "light-placer": "Coloca luzes em modelos a partir de arquivos simples. O Lux CS e o CS Light o usam para iluminar velas, gemas e magias.",
+  "isl-helper": "Faz cada luz enfraquecer com a distância como a luz de verdade, enquanto o jogo a carrega.",
+  "lux-via": "Ilumina as estradas entre as cidades e refaz pontes e encruzilhadas.",
+  "lux-via-meshes-update": "Os modelos atualizados do Lux Via.",
+  "lux-via-plugin-update": "O plugin atualizado do Lux Via.",
+  "lux-resources-update": "O plugin atualizado das lanternas e braseiros que o Lux, o Lux Orbis e o Lux Via usam.",
+  "lux-via-patches": "O patch do Lux Via para a criação Be a Farmer.",
+  lux: "Refaz a luz de todos os interiores: casas, estalagens, cavernas e masmorras.",
+  "lux-plugin-update": "O plugin atualizado do Lux.",
+  "lux-patches": "Os patches do Lux para o Live Another Life e 22 criações da Anniversary.",
+  "lux-orbis": "Refaz a luz de cidades, fortes e acampamentos ao ar livre.",
+  "lux-orbis-patches": "Os patches do Lux Orbis para o Alternate Start e as criações da Anniversary.",
+  "lux-cs": "Ajusta o Lux e o Lux Orbis para o Community Shaders: modelos de luz, brilho e lâmpadas.",
+  "cs-light": "Gemas, cogumelos, luzes dwemer e magias passam a emitir luz de verdade.",
+  "magic-hand-light-fix": "A luz de uma magia na sua mão funciona também em primeira pessoa.",
+  "embers-xd": "Fogueiras, chamas e brasas novas, com as chamas do Community Shaders.",
 };
 
 /** The list's sections (MO2 separators) keep their names; their one-line descriptions are translated here. */
@@ -1903,6 +1919,7 @@ const sectionBlurbsPt: Record<string, string> = {
   foundation: "A biblioteca de endereços, os backports da Anniversary e as correções do motor em que outros mods se apoiam.",
   fixes: "Correções de bugs do jogo base e das DLCs.",
   shaders: "O Community Shaders e seus recursos: luz, céu, clima, pele e terreno.",
+  lighting: "Luz para interiores, cidades, estradas e fogueiras, feita para o Community Shaders.",
   interface: "Menus, e o menu de configuração que outros mods usam.",
   gameplay: "Como um jogo começa e se joga.",
 };
@@ -1922,6 +1939,11 @@ const listOptionsPt: Record<string, { name: string; why: string; choices: Record
     name: "Árvores ao vento",
     why: "Quantas árvores perto de você balançam com o vento. Mais árvores custam um pouco de FPS.",
     choices: { many: "Muitas (200)", game: "Padrão do jogo (40)" },
+  },
+  particles: {
+    name: "Limite de partículas",
+    why: "Quantas partículas o jogo desenha ao mesmo tempo. As fogueiras do Embers XD precisam de muitas.",
+    choices: { embers: "Embers XD (10000)" },
   },
 };
 

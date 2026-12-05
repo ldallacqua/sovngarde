@@ -1,15 +1,15 @@
 {
-  "schema": 1,
+  "schema": 3,
   "name": "Sovngarde Starter",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "channel": "beta",
   "game": {
     "id": "skyrimse",
     "version": "1.5.97",
     "edition": "anniversary"
   },
-  "minAppVersion": "0.1.3",
-  "savesFrom": "0.2.0",
+  "minAppVersion": "0.1.5",
+  "savesFrom": "0.4.0",
   "mods": [
     {
       "id": "address-library",
@@ -165,6 +165,32 @@
       "version": "1.27.0",
       "size": 7500095,
       "blake3": "ecb3fa2d7ff00b3c6f7ac965e83fb608eaf6a86e4d3fd8892db2855e7dc0d72c"
+    },
+    {
+      "id": "light-placer",
+      "name": "Light Placer",
+      "why": "Puts lights on models from simple files. Lux CS and CS Light use it to light candles, gems and magic.",
+      "source": {
+        "nexus": {
+          "modId": 127557,
+          "fileId": 845452
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "Main",
+            "group": "DLL",
+            "select": [
+              "SSE v1.5.97 (\"Special Edition\")"
+            ]
+          }
+        ]
+      },
+      "version": "5.2.0",
+      "size": 11260012,
+      "blake3": "557b965f4d7a217355831f6a7f1458c918d808a23309c237ee0c7c414050de01"
     },
     {
       "id": "particle-patch",
@@ -549,6 +575,1625 @@
       "blake3": "d5d320ddfe3a6ed89ca5e10cb3122b094b609d5fd80ccf252aec9cf46dd023e9"
     },
     {
+      "id": "isl-helper",
+      "name": "ISL Helper SKSE",
+      "why": "Makes every light fade with distance the way real light does, as the game loads it.",
+      "source": {
+        "nexus": {
+          "modId": 179132,
+          "fileId": 804622
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.0.6",
+      "size": 6286663,
+      "blake3": "fe71c87e7ab7fc0bec8ead2dab8e204c1936dfd63ff96e8588b8e25803462281"
+    },
+    {
+      "id": "lux-via",
+      "name": "Lux Via",
+      "why": "Lights the roads between towns and reworks bridges and crossroads.",
+      "source": {
+        "nexus": {
+          "modId": 63588,
+          "fileId": 490662
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "Main plugin and resources",
+            "group": "Lux Resource Pack",
+            "select": [
+              "Lux Resource Pack (No ENB light)"
+            ]
+          },
+          {
+            "step": "Main plugin and resources",
+            "group": "Lux Via Bridges Blended Roads options",
+            "select": []
+          },
+          {
+            "step": "Optional plugins",
+            "group": "Brighter lighting option",
+            "select": []
+          },
+          {
+            "step": "Optional plugins",
+            "group": "Lantern density option",
+            "select": []
+          },
+          {
+            "step": "Optional plugins",
+            "group": "Crucified Skeletons option",
+            "select": []
+          },
+          {
+            "step": "Optional plugins",
+            "group": "Animated Containers and Single pass snow shader crash fix",
+            "select": []
+          }
+        ]
+      },
+      "version": "2.2",
+      "size": 1401865276,
+      "blake3": "7b9790328377db7a069fe50e667f37c73bf023bf8bb0438c4d9c16457b75c69c"
+    },
+    {
+      "id": "lux-via-meshes-update",
+      "name": "Lux Via - Meshes Update",
+      "why": "Lux Via's updated models.",
+      "source": {
+        "nexus": {
+          "modId": 63588,
+          "fileId": 504018
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "2.2",
+      "size": 16340299,
+      "blake3": "4d24d71c2af30e0d5e742a8b29b7f568c1ece26798a7eedfee34417fc5ff96a9"
+    },
+    {
+      "id": "lux-via-plugin-update",
+      "name": "Lux Via - Main Plugin Update",
+      "why": "Lux Via's updated plugin.",
+      "source": {
+        "nexus": {
+          "modId": 63588,
+          "fileId": 589787
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "2.2",
+      "size": 1063359,
+      "blake3": "f6905323511a2b61e0f21979156cc5b068ec4678e7ec4915a8a4bbba2589a930"
+    },
+    {
+      "id": "lux-resources-update",
+      "name": "Lux - Resources Plugin Update",
+      "why": "The updated plugin of the lanterns and braziers that Lux, Lux Orbis and Lux Via share.",
+      "source": {
+        "nexus": {
+          "modId": 63588,
+          "fileId": 584835
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "2.2",
+      "size": 28183,
+      "blake3": "d296143a2e5d6180a8ca5ed7d6195625798fb75980a8363864f518a180c37aac"
+    },
+    {
+      "id": "lux-via-patches",
+      "name": "Lux via - Patch Hub",
+      "why": "Lux Via's patch for the Be a Farmer creation.",
+      "source": {
+        "nexus": {
+          "modId": 116722,
+          "fileId": 490655
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "Authors collections of mods",
+            "group": "Arthmoor",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Elianora",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Ryn",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Schlitzohr",
+            "select": []
+          },
+          {
+            "step": "Compatibility Patches",
+            "group": "Player Houses Patches",
+            "select": [
+              "CC Farming"
+            ]
+          },
+          {
+            "step": "Compatibility Patches",
+            "group": "Towns Patches",
+            "select": []
+          },
+          {
+            "step": "Compatibility Patches",
+            "group": "Minor Locations Content",
+            "select": []
+          },
+          {
+            "step": "Compatibility Patches",
+            "group": "Road Signs Patches",
+            "select": []
+          },
+          {
+            "step": "Compatibility Patches",
+            "group": "Bridges Patches",
+            "select": []
+          },
+          {
+            "step": "Compatibility Patches",
+            "group": "Misc patches",
+            "select": []
+          },
+          {
+            "step": "Non-automated Patches",
+            "group": "Dark's Whiterun Market",
+            "select": []
+          },
+          {
+            "step": "Non-automated Patches",
+            "group": "Lux Via + Orbis + CFTO",
+            "select": []
+          },
+          {
+            "step": "Non-automated Patches",
+            "group": "Riverwood Covered Bridge variant",
+            "select": []
+          },
+          {
+            "step": "Non-automated Patches",
+            "group": "Wyrmstooth Addon",
+            "select": []
+          },
+          {
+            "step": "Non-automated Patches",
+            "group": "Immersive Hold Borders mods",
+            "select": []
+          }
+        ]
+      },
+      "version": "2.2",
+      "size": 22926734,
+      "blake3": "c3d951e14427bbfb8c0a5b41141f67db3c371b9ddcc1164f8c37d773dd7b6324"
+    },
+    {
+      "id": "lux",
+      "name": "Lux",
+      "why": "Relights every interior: houses, inns, caves and dungeons.",
+      "source": {
+        "nexus": {
+          "modId": 43158,
+          "fileId": 649989
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "Main files",
+            "group": "Lux optional effects",
+            "select": []
+          },
+          {
+            "step": "Main files",
+            "group": "Lux fixed Ice Cave meshes",
+            "select": [
+              "Fixed Vanilla meshes"
+            ]
+          },
+          {
+            "step": "Main files",
+            "group": "Lux optimized rugs",
+            "select": []
+          },
+          {
+            "step": "Main files",
+            "group": "Lux optimized Pelts",
+            "select": []
+          },
+          {
+            "step": "Main files",
+            "group": "Lux optimized tables",
+            "select": []
+          },
+          {
+            "step": "Main files",
+            "group": "Lux optimized chandeliers",
+            "select": []
+          },
+          {
+            "step": "Main files",
+            "group": "Lux Embers XD compatibility",
+            "select": [
+              "BYOH fireplace",
+              "EmbersXD new fire effect asset"
+            ]
+          },
+          {
+            "step": "Main files",
+            "group": "Lux optional Giant Campfires",
+            "select": []
+          },
+          {
+            "step": "Main files",
+            "group": "Lux optimized meshes",
+            "select": [
+              "None"
+            ]
+          },
+          {
+            "step": "Improved Dwemer Glass",
+            "group": "Improved Dwemer Glass optional meshes",
+            "select": []
+          },
+          {
+            "step": "Window models",
+            "group": "Main window assets",
+            "select": [
+              "Default vanilla models"
+            ]
+          },
+          {
+            "step": "Window models",
+            "group": "Modded windows assets",
+            "select": []
+          },
+          {
+            "step": "Fixes",
+            "group": "Landscape fixes",
+            "select": []
+          },
+          {
+            "step": "Fixes",
+            "group": "Others fixes",
+            "select": []
+          },
+          {
+            "step": "USSEP",
+            "group": "Unofficial Skyrim Special Edition Patch",
+            "select": [
+              "USSEP pre update version"
+            ]
+          },
+          {
+            "step": "Brighter Nights and Lighting Templates",
+            "group": "Brighter Interior Nights",
+            "select": []
+          },
+          {
+            "step": "Brighter Nights and Lighting Templates",
+            "group": "Bright lighting templates",
+            "select": []
+          },
+          {
+            "step": "Brighter Nights and Lighting Templates",
+            "group": "Even Brighter lighting templates",
+            "select": []
+          }
+        ]
+      },
+      "version": "7.0",
+      "size": 300794224,
+      "blake3": "ec7f217373f9a54cb13178b9f6c916cb29b61627f8abb0139eab588d209b3baf"
+    },
+    {
+      "id": "lux-plugin-update",
+      "name": "Lux - Main Plugin Update",
+      "why": "Lux's updated plugin.",
+      "source": {
+        "nexus": {
+          "modId": 43158,
+          "fileId": 695761
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "7.1",
+      "size": 1341859,
+      "blake3": "5c7f11419f3fb4b853111252a9d3408d0e87012d83a7333c31007f4f718ee372"
+    },
+    {
+      "id": "lux-patches",
+      "name": "Lux - Patch Hub",
+      "why": "Lux's patches for Live Another Life and 22 Anniversary creations.",
+      "source": {
+        "nexus": {
+          "modId": 113002,
+          "fileId": 810478
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "Authors collections of mods",
+            "group": "4thUnknown",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Ak0d",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "AndrealphusVIII",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Anduniel",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Arthmoor",
+            "select": [
+              "Alternate Start - Live Another Life"
+            ]
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Aureoy",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Buzzfeed",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "ClefJ Overhauls",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Cooleoj - Dungeons Revisited",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Craftian",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Cynndal",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "DanielKelly1978",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Dovahkiinathay",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Easierrider",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Elianora",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Everglaid",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "FrankFamily",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Haem Projects",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Jkrojmal",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "JPSteel2 (COTN)",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Knight Life",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Kojak747",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Lele",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Lesi123",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Lupus",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Mandragorasprouts",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Mnikjom",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Nerd of Prey",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "PoptartJuniper",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "PrivateEye",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "RedBag",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Ryn",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "SarthesArai",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Schlitzohr",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "SlimSire",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Snozz2004",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Sokkvabekk",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Surjamte",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Symonson",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Thay S",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "TheLootist",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Undriel",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Vicn",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "VenjHammet dungeons",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "wSkeever",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Xfreakish",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "YsCordelan",
+            "select": []
+          },
+          {
+            "step": "Player Houses",
+            "group": "Elysium Estate",
+            "select": []
+          },
+          {
+            "step": "Player Houses",
+            "group": "Winter Cove",
+            "select": []
+          },
+          {
+            "step": "Player Houses",
+            "group": "Player Houses",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Dawnstar",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Dragon Bridge",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Falkreath",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Markarth",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Morthal",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Raven Rock",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Riften",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Riverwood",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Skaal",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Solitude",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Whiterun",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Windhelm",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Winterhold",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "College of Winterhold",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Great Villages and Towns",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Expanded Cities and Towns (ETaC)",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Inside and outside overhauls",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Bards College",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Others Guilds and Sanctuaries",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Minor Locations Content",
+            "select": []
+          },
+          {
+            "step": "Playable content",
+            "group": "Creation Club Content",
+            "select": [
+              "Be a Farmer",
+              "Bittercup",
+              "Bloodchill Manor",
+              "Dawnfang",
+              "Dead Mans Dread",
+              "Elite Crossbows",
+              "Fishing",
+              "Forgotten Seasons",
+              "Ghosts of the Tribunal",
+              "Goblins",
+              "Goldbrand",
+              "Hendraheim",
+              "Nchuanthumz Dwarven Home",
+              "Necrohouse",
+              "Pets of Skyrim",
+              "Saints and Seducers",
+              "Shadowfoot Sanctum",
+              "Staff of Hasedoki",
+              "The Cause",
+              "Tundra Homestead",
+              "Umbra",
+              "Vigil Enforcer"
+            ]
+          },
+          {
+            "step": "Playable content",
+            "group": "Dungeon Mods",
+            "select": []
+          },
+          {
+            "step": "Playable content",
+            "group": "Quest mods",
+            "select": []
+          },
+          {
+            "step": "Playable content",
+            "group": "Legacy of the Dragonborn",
+            "select": []
+          },
+          {
+            "step": "Playable content",
+            "group": "New World mods",
+            "select": []
+          },
+          {
+            "step": "Playable content",
+            "group": "Alternate Vanilla Content",
+            "select": []
+          },
+          {
+            "step": "Playable content",
+            "group": "New Gameplay Content",
+            "select": []
+          },
+          {
+            "step": "Playable content",
+            "group": "NPCs",
+            "select": []
+          },
+          {
+            "step": "Playable content",
+            "group": "Follower mods",
+            "select": []
+          },
+          {
+            "step": "Playable content",
+            "group": "Sounds and VFX",
+            "select": []
+          },
+          {
+            "step": "Playable content",
+            "group": "Weapons",
+            "select": []
+          },
+          {
+            "step": "Non automated patches",
+            "group": "Astronomer's Attic or Loft",
+            "select": []
+          },
+          {
+            "step": "Non automated patches",
+            "group": "Books of skyrim",
+            "select": []
+          },
+          {
+            "step": "Non automated patches",
+            "group": "CC content optional versions",
+            "select": []
+          },
+          {
+            "step": "Non automated patches",
+            "group": "COTN - Morthal Where's Wares",
+            "select": []
+          },
+          {
+            "step": "Non automated patches",
+            "group": "DeserterX's Crimson Blood Armor",
+            "select": []
+          },
+          {
+            "step": "Non automated patches",
+            "group": "Flat Maps Framework",
+            "select": []
+          },
+          {
+            "step": "Non automated patches",
+            "group": "Flying Knight Tavern + Keep it Clean",
+            "select": []
+          },
+          {
+            "step": "Non automated patches",
+            "group": "Lost Heritage",
+            "select": []
+          },
+          {
+            "step": "Non automated patches",
+            "group": "Myrwatch",
+            "select": []
+          },
+          {
+            "step": "Non automated patches",
+            "group": "Old Hroldan Ruins",
+            "select": []
+          },
+          {
+            "step": "Non automated patches",
+            "group": "Simple Player Homes Improvements bath version",
+            "select": []
+          },
+          {
+            "step": "Non automated patches",
+            "group": "Skyrim Project Optimization",
+            "select": []
+          },
+          {
+            "step": "Non automated patches",
+            "group": "Solitude",
+            "select": []
+          },
+          {
+            "step": "Non automated patches",
+            "group": "The Gray Cowl of Nocturnal",
+            "select": []
+          },
+          {
+            "step": "Non automated patches",
+            "group": "Tissendel's Dev Aveza Airship",
+            "select": []
+          },
+          {
+            "step": "Non automated patches",
+            "group": "Vigilant original weathers",
+            "select": []
+          },
+          {
+            "step": "Non automated patches",
+            "group": "Windhelm Lighthouse",
+            "select": []
+          },
+          {
+            "step": "Non automated patches",
+            "group": "Solitude Temple Frescoes 2019",
+            "select": []
+          }
+        ]
+      },
+      "version": "7.2",
+      "size": 301291956,
+      "blake3": "f0c3fc17086a63173310a9a33b654c98b908be0db91b442d7ce54505fcf95018"
+    },
+    {
+      "id": "lux-orbis",
+      "name": "Lux Orbis",
+      "why": "Relights towns, forts and camps outside.",
+      "source": {
+        "nexus": {
+          "modId": 56095,
+          "fileId": 567228
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "Requirements",
+            "group": "Lux Orbis optimized meshes for lighting",
+            "select": [
+              "Optimized meshes"
+            ]
+          },
+          {
+            "step": "Requirements",
+            "group": "Lux Orbis Solitude meshes",
+            "select": [
+              "Solitude vanilla meshes"
+            ]
+          },
+          {
+            "step": "Requirements",
+            "group": "Lux Orbis Whiterun well mesh",
+            "select": [
+              "Vanilla well mesh"
+            ]
+          },
+          {
+            "step": "Requirements",
+            "group": "Lux Orbis + Riften Temple of Mara",
+            "select": []
+          },
+          {
+            "step": "Requirements",
+            "group": "Lux Orbis Iconic Skyforge",
+            "select": []
+          },
+          {
+            "step": "Requirements",
+            "group": "Lux Orbis - Giant Campfires",
+            "select": [
+              "EmbersXD Giant Campfires"
+            ]
+          },
+          {
+            "step": "Requirements",
+            "group": "Embers XD compatibility patch",
+            "select": [
+              "Embers XD patch"
+            ]
+          },
+          {
+            "step": "Fixes",
+            "group": "Unofficial Fixes",
+            "select": [
+              "USSEP"
+            ]
+          },
+          {
+            "step": "Darker windows option",
+            "group": "Darker Windows",
+            "select": []
+          }
+        ],
+        "hide": [
+          "meshes/architecture/**",
+          "meshes/dlc01/**",
+          "meshes/dlc02/**"
+        ]
+      },
+      "version": "4.5",
+      "size": 50018382,
+      "blake3": "d630064b32100ddaf77d5a28e32d09f2c74b7ee3aedf928bc15ffb46ae2a4d6b"
+    },
+    {
+      "id": "lux-orbis-patches",
+      "name": "Lux Orbis - Patch Hub",
+      "why": "Lux Orbis's patches for Alternate Start and the Anniversary creations.",
+      "source": {
+        "nexus": {
+          "modId": 114169,
+          "fileId": 695720
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "Authors collections of mods",
+            "group": "4thUnknown",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Ak0d",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Arthmoor",
+            "select": [
+              "Alternate Start"
+            ]
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "ClefJ",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Elianora",
+            "select": [
+              "Tundra Homestead"
+            ]
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Easierrider",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Grantyboy050",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Jkrojmal",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "JPSteel2 (COTN)",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Kojak747",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Lupus",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Mandragorasprouts",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Mnikjom",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "PrivateEye",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "RedBag",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Ryn",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Schlitzohr",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "SlimSire",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Snozz2004",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Suinier",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Surjamte",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Symonson",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Undriel",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "Urtho",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "wSkeever",
+            "select": []
+          },
+          {
+            "step": "Authors collections of mods",
+            "group": "YsCordelan",
+            "select": []
+          },
+          {
+            "step": "Player Houses",
+            "group": "Elysium Estate",
+            "select": []
+          },
+          {
+            "step": "Player Houses",
+            "group": "Player Houses",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Expanded Cities and Towns (ETaC)",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Great Villages and Towns",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Inside and outside overhauls",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Minor Locations Content",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Ancient Winterhold Wall",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "College of Winterhold",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Dawnstar",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Dragon Bridge",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Falkreath",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Fort Dawnguard",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Markarth",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Morthal",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Raven Rock",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Riften",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Riverwood",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Rorikstead",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Solitude",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Whiterun",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Windhelm",
+            "select": []
+          },
+          {
+            "step": "Cities, towns and villages overhauls",
+            "group": "Winterhold",
+            "select": []
+          },
+          {
+            "step": "Playable content",
+            "group": "Creation Club Content",
+            "select": [
+              "Arms of Chaos",
+              "Be a farmer",
+              "Bow of Shadow",
+              "Fishing",
+              "Goblins",
+              "Lord's Mail",
+              "Saints and Seducers",
+              "Saturalia",
+              "Spell Knight Armor"
+            ]
+          },
+          {
+            "step": "Playable content",
+            "group": "Quest mods",
+            "select": []
+          },
+          {
+            "step": "Playable content",
+            "group": "Legacy of the Dragonborn",
+            "select": []
+          },
+          {
+            "step": "Playable content",
+            "group": "New World mods",
+            "select": []
+          },
+          {
+            "step": "Playable content",
+            "group": "Alternate Vanilla Content",
+            "select": []
+          },
+          {
+            "step": "Playable content",
+            "group": "New Gameplay Content",
+            "select": []
+          },
+          {
+            "step": "Playable content",
+            "group": "NPCs",
+            "select": []
+          },
+          {
+            "step": "Playable content",
+            "group": "Follower mods",
+            "select": []
+          },
+          {
+            "step": "Playable content",
+            "group": "Weapons",
+            "select": []
+          },
+          {
+            "step": "Manual Installation",
+            "group": "Bannermist",
+            "select": []
+          },
+          {
+            "step": "Manual Installation",
+            "group": "Blue Palace Terrace Renewed",
+            "select": []
+          },
+          {
+            "step": "Manual Installation",
+            "group": "Books of Skyrim",
+            "select": []
+          },
+          {
+            "step": "Manual Installation",
+            "group": "Iconic Statues patched Skyforge",
+            "select": []
+          },
+          {
+            "step": "Manual Installation",
+            "group": "Lost Heritage",
+            "select": []
+          },
+          {
+            "step": "Manual Installation",
+            "group": "Lunar Armory",
+            "select": []
+          },
+          {
+            "step": "Manual Installation",
+            "group": "Old Hroldan Ruins SE",
+            "select": []
+          },
+          {
+            "step": "Manual Installation",
+            "group": "Unique Border Gates (manual install)",
+            "select": []
+          },
+          {
+            "step": "Manual Installation",
+            "group": "Valtheim (ESL version) old version",
+            "select": []
+          },
+          {
+            "step": "Manual Installation",
+            "group": "Village of the Skaal",
+            "select": []
+          },
+          {
+            "step": "Manual Installation",
+            "group": "Whiterun Horse Statues",
+            "select": []
+          }
+        ]
+      },
+      "version": "4.7",
+      "size": 88715270,
+      "blake3": "d89110e53ab8d38807fa0f3a4ee7a1cdefb6b4cd2304816df4363ee438a0d539"
+    },
+    {
+      "id": "lux-cs",
+      "name": "Lux CS",
+      "why": "Tunes Lux and Lux Orbis for Community Shaders: light templates, bloom and bulbs.",
+      "source": {
+        "nexus": {
+          "modId": 153919,
+          "fileId": 785223
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "Lux.CS",
+            "group": "Main",
+            "select": [
+              "No Effect 11"
+            ]
+          },
+          {
+            "step": "Lux CS Patch",
+            "group": "Options",
+            "select": [
+              "Lux Orbis Tweaks"
+            ]
+          },
+          {
+            "step": "Lighting Templates",
+            "group": "Templates",
+            "select": [
+              "Default"
+            ]
+          }
+        ]
+      },
+      "version": "2.6.0",
+      "size": 28616806,
+      "blake3": "9e26f60611d85c76dc90278af842b650638668f711fe87a2f185666ede77489a"
+    },
+    {
+      "id": "cs-light",
+      "name": "CS Light",
+      "why": "Gems, mushrooms, Dwemer lights and magic give off real light.",
+      "source": {
+        "nexus": {
+          "modId": 138443,
+          "fileId": 756910
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "Main lights",
+            "group": "Soulgems",
+            "select": [
+              "Regular soulgems"
+            ]
+          },
+          {
+            "step": "Main lights",
+            "group": "Potions",
+            "select": [
+              "Dim"
+            ]
+          },
+          {
+            "step": "Main lights",
+            "group": "College of Winterhold",
+            "select": [
+              "College Lights"
+            ]
+          },
+          {
+            "step": "Main lights",
+            "group": "Solstheim",
+            "select": [
+              "Solstheim",
+              "Stahlrim",
+              "Spiders"
+            ]
+          },
+          {
+            "step": "Main lights",
+            "group": "Afflicted",
+            "select": [
+              "Goop"
+            ]
+          },
+          {
+            "step": "Main lights",
+            "group": "Ayleid",
+            "select": [
+              "Ruins"
+            ]
+          },
+          {
+            "step": "Main lights",
+            "group": "Dawnguard DLC",
+            "select": [
+              "Aetherial Artifacts",
+              "Aetherium Shards",
+              "Moon Crests",
+              "Paragon Gems",
+              "Caveworms"
+            ]
+          },
+          {
+            "step": "Main lights",
+            "group": "Dragonborn DLC",
+            "select": [
+              "Staff Enchanters"
+            ]
+          },
+          {
+            "step": "Main lights",
+            "group": "Misc Effects and Lights",
+            "select": [
+              "Misc Lights",
+              "Misc Effects"
+            ]
+          },
+          {
+            "step": "Main lights",
+            "group": "Meridia",
+            "select": [
+              "Meridia"
+            ]
+          },
+          {
+            "step": "Main lights",
+            "group": "Misc",
+            "select": [
+              "Clutter",
+              "Standing Stones",
+              "Falmer lights",
+              "Motes",
+              "Wisps",
+              "Dwarven Spiders",
+              "Ebonmere",
+              "Glowing Mushrooms",
+              "Nirnroot",
+              "Blackreach",
+              "Torchbugs and Blissbugs",
+              "Deathbell"
+            ]
+          },
+          {
+            "step": "Anniversary Edition",
+            "group": "Creations",
+            "select": [
+              "Ghosts of the Tribunal",
+              "Saints and Seducers"
+            ]
+          },
+          {
+            "step": "Mods",
+            "group": "Patches",
+            "select": []
+          },
+          {
+            "step": "Mods",
+            "group": "Patches - ISL",
+            "select": []
+          },
+          {
+            "step": "Magic effects ISL",
+            "group": "Projectiles and hand lights - inverse square lighting",
+            "select": [
+              "CS Light"
+            ]
+          },
+          {
+            "step": "Magic effects ISL",
+            "group": "Light Placer Magic",
+            "select": []
+          },
+          {
+            "step": "Window Lights",
+            "group": "Interior",
+            "select": []
+          }
+        ]
+      },
+      "version": "2.0.1",
+      "size": 13220169,
+      "blake3": "fd6caf15e8fb9bd53c76c2a80fc80834262043dd0af1dfdbf1833c526cd50c98"
+    },
+    {
+      "id": "magic-hand-light-fix",
+      "name": "First person magic hand light fix",
+      "why": "The light of a spell in your hand works in first person too.",
+      "source": {
+        "nexus": {
+          "modId": 142757,
+          "fileId": 598605
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.0.0",
+      "size": 260010,
+      "blake3": "5dbe5c7c8c8338d10aadf0de5d887ff2171f5edd2d45838f16888c1c229b0549"
+    },
+    {
+      "id": "embers-xd",
+      "name": "Embers XD",
+      "why": "New fires, campfires and embers, with Community Shaders flames.",
+      "source": {
+        "nexus": {
+          "modId": 37085,
+          "fileId": 821729
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "Flames And Lights Customization",
+            "group": "Flames Style",
+            "select": [
+              "Embers XD Flames (Community Shaders)"
+            ]
+          },
+          {
+            "step": "Flames And Lights Customization",
+            "group": "Particle Lights",
+            "select": [
+              "None (CS/OS)"
+            ]
+          },
+          {
+            "step": "Flames And Lights Customization",
+            "group": "Particle Light Intensity",
+            "select": [
+              "100%"
+            ]
+          },
+          {
+            "step": "Plugin Selection",
+            "group": "Select One",
+            "select": [
+              "Lux Orbis"
+            ]
+          },
+          {
+            "step": "Add-On Selection",
+            "group": "Select One",
+            "select": []
+          },
+          {
+            "step": "Further Customization",
+            "group": "Select Required",
+            "select": [
+              "Subtle Smoke"
+            ]
+          },
+          {
+            "step": "Compatibility Patches",
+            "group": "Select Required",
+            "select": [
+              "Giant Campfires Cast Shadows",
+              "Survival Mode",
+              "Goldenhills Plantation"
+            ]
+          }
+        ]
+      },
+      "version": "3.3.0",
+      "size": 406699431,
+      "blake3": "418b072e06509ea9636d852998970fb02108aaf5d1d1015edbb2a397dd037fa7"
+    },
+    {
       "id": "skyui",
       "name": "SkyUI",
       "why": "PC-friendly inventory, magic and map menus, and the Mod Configuration Menu most mods use.",
@@ -595,7 +2240,8 @@
         "engine-fixes-preloader",
         "po3-tweaks",
         "display-tweaks",
-        "crash-logger"
+        "crash-logger",
+        "light-placer"
       ]
     },
     {
@@ -627,7 +2273,28 @@
         "cs-physical-sky",
         "cs-procedural-aurora",
         "cs-tree-wind",
-        "ngio"
+        "ngio",
+        "isl-helper"
+      ]
+    },
+    {
+      "name": "Lighting",
+      "blurb": "Light for interiors, towns, roads and fires, made for Community Shaders.",
+      "mods": [
+        "lux-via",
+        "lux-via-meshes-update",
+        "lux-via-plugin-update",
+        "lux-resources-update",
+        "lux-via-patches",
+        "lux",
+        "lux-plugin-update",
+        "lux-patches",
+        "lux-orbis",
+        "lux-orbis-patches",
+        "lux-cs",
+        "cs-light",
+        "magic-hand-light-fix",
+        "embers-xd"
       ]
     },
     {
@@ -647,10 +2314,63 @@
   ],
   "plugins": [
     "Unofficial Skyrim Special Edition Patch.esp",
+    "Lux Orbis - Master plugin.esm",
+    "Lux - Resources.esp",
+    "Lux Via.esp",
+    "Lux - Master plugin.esm",
     "SkyUI_SE.esp",
     "Particle Patch.esp",
     "TerrainHelper.esp",
-    "Alternate Start - Live Another Life.esp"
+    "Lux Via - plugin.esp",
+    "Lux Orbis.esp",
+    "Lux Orbis CS.esp",
+    "Lux Orbis - Saints and Seducers patch.esp",
+    "Lux Orbis - CC Fish patch.esp",
+    "Lux Orbis - Tundra Homestead patch.esp",
+    "Lux Orbis - USSEP patch.esp",
+    "Lux Orbis - Farming CC patch.esp",
+    "Embers XD.esp",
+    "Lux Orbis - Embers XD patch.esp",
+    "Lux Orbis - Arms of Chaos CC.esp",
+    "Lux Orbis - Bow of Shadow CC.esp",
+    "Lux Orbis - Lord's Mail CC.esp",
+    "Lux Orbis - Saturalia CC.esp",
+    "Lux Orbis - Spell Knight Armor CC.esp",
+    "Lux Via - CC Farming Patch.esp",
+    "Lux Orbis - Goblins CC.esp",
+    "Embers XD - Patch - Goldenhills Plantation.esp",
+    "Embers XD - Patch - Survival Mode.esp",
+    "Alternate Start - Live Another Life.esp",
+    "Lux Orbis - Alternate Start patch.esp",
+    "Lux.esp",
+    "Lux - USSEP patch.esp",
+    "Lux - Bittercup Patch.esp",
+    "Lux - Bloodchill Manor patch.esp",
+    "Lux - CC Fish patch.esp",
+    "Lux - Dawnfang CC.esp",
+    "Lux - Dead Mans Dread Patch.esp",
+    "Lux - Elite Crossbows.esp",
+    "Lux - Farmer patch.esp",
+    "Lux - Forgotten Seasons.esp",
+    "Lux - Ghosts of the Tribunal CC.esp",
+    "Lux - Goblins CC.esp",
+    "Lux - Goldbrand CC.esp",
+    "Lux - Hendraheim patch.esp",
+    "Lux - Live Another Life patch.esp",
+    "Lux - Nchuanthumz Dwarven Home patch.esp",
+    "Lux - Necrohouse patch.esp",
+    "Lux - Pets of Skyrim CC.esp",
+    "Lux - Saints and Seducers patch.esp",
+    "Lux - Shadowfoot Sanctum patch.esp",
+    "Lux - Staff of Hasedoki CC.esp",
+    "Lux - The Cause patch.esp",
+    "Lux - Tundra Homestead patch.esp",
+    "Lux - Umbra CC.esp",
+    "Lux - Vigil Enforcer CC.esp",
+    "Lux - HDR.esp",
+    "Lux CS - Bulbs.esp",
+    "Lux CS Templates - Default.esp",
+    "CS Light.esp"
   ],
   "options": [
     {
@@ -743,6 +2463,246 @@
           ]
         }
       ]
+    },
+    {
+      "id": "particles",
+      "name": "Particle limit",
+      "why": "How many particles the game draws at once. Embers XD's fires need many.",
+      "default": "embers",
+      "choices": [
+        {
+          "id": "embers",
+          "name": "Embers XD (10000)",
+          "ini": [
+            {
+              "file": "SkyrimPrefs.ini",
+              "section": "Particles",
+              "key": "iMaxDesired",
+              "value": "10000"
+            }
+          ]
+        }
+      ]
     }
-  ]
+  ],
+  "clean": {
+    "sseedit": "4.1.5f",
+    "plugins": [
+      {
+        "plugin": "Update.esm",
+        "before": "560924dc4e2610b8634bee692b4c4c19b0271e101ef44dfee14dbb8d7aff067b",
+        "after": "42f102f3b42e5351d021c7f5be520f5cdd62b86ba358c6e88bd01fe5382ff034"
+      },
+      {
+        "plugin": "Dawnguard.esm",
+        "before": "f3e7214ff6d7dc48262d5077f3f0fd68a8872cdb9fbd5600fe6dd20be655d265",
+        "after": "e2f67c78170e14657b65179d1607175523730988556bc417d5d890c72bd4d954"
+      },
+      {
+        "plugin": "HearthFires.esm",
+        "before": "b8d5d3f0426a2dfd43096923ba2671cd7cb54d73a698e4ce76180797c8ff69c1",
+        "after": "cab3a8ff101f3dcfde787a75c1e42f8a753165e670c195e98d474090fe74d0e0"
+      },
+      {
+        "plugin": "Dragonborn.esm",
+        "before": "df0dd6969d95ed42abf24ba2f97ca6bf531d27abf0221aa8787499bb4fd50307",
+        "after": "cfb37489fea3fd2f9d263318577777aa39a18a549cbc90c5c237ef9e2d0c4572"
+      },
+      {
+        "plugin": "ccBGSSSE003-Zombies.esl",
+        "before": "b1672125bcd8d06fe650eb25d3b04942dc7766f1e40a2ec6103c9a5eea777a92",
+        "after": "e94016772d25e3b1014115044e9cd94408dc4707b883a47756d130239bdc2043"
+      },
+      {
+        "plugin": "ccBGSSSE004-RuinsEdge.esl",
+        "before": "6a35e811ccab8bab79a20edbc686a6946c36b300391b8eda311fabf061184040",
+        "after": "07637c1fa823ca176ecfab2d3033a5cb99978cbaaa2ec94d064e115952625fb3"
+      },
+      {
+        "plugin": "ccQDRSSE001-SurvivalMode.esl",
+        "before": "f6f1a5e270722928244b4bba42cfbd47b2b2e0306d98670180efe8db2c56bd10",
+        "after": "2c25853937b6baf2a5c41db3d327f10841a31429b54e61ea41cee8cb93164666"
+      },
+      {
+        "plugin": "ccTWBSSE001-PuzzleDungeon.esm",
+        "before": "79a8229a8c352cf188111f8a7e6e464bfb1106ea959019ffb4da3f7ed2fa4c6b",
+        "after": "f59a13642d352cf470e8b3992195848b072e29a8bf67a947eab7a59e269cfb57"
+      },
+      {
+        "plugin": "ccEEJSSE001-Hstead.esm",
+        "before": "637176083c6a2c46ed1a0cca3cf2598c4963e210563e71e3ba663327d75be065",
+        "after": "43e084e544a99cbc9983f6621b352335a833b512494f88b90c7dfa43f89f283b"
+      },
+      {
+        "plugin": "ccBGSSSE018-Shadowrend.esl",
+        "before": "5cd3224461315caa77f7e1005bc5ddcb514d24456f5534e76e7e07c8067fbb44",
+        "after": "fe856c77836545479d8a63487342aa65dbfa253f72989a74e5a13b0f689bc3f3"
+      },
+      {
+        "plugin": "ccEDHSSE001-NorJewel.esl",
+        "before": "2fea89ebaf8bf2a2421ef64b36aea98d0dd7e662fe1ef0ac47fe81b081bf90ad",
+        "after": "1ebb4c787eb01559125fef1793f452e89e920dc4744406de0a67aee49f35439a"
+      },
+      {
+        "plugin": "ccVSVSSE002-Pets.esl",
+        "before": "5a49b0781f965d8aef9ee21953da0ed1c0aa1bf7d9e3cc4484345f4c0b3c87b0",
+        "after": "80ec50f8adfc0e25372c48615ac74453b69c4b4bc4eb4a4ff36d997769723429"
+      },
+      {
+        "plugin": "ccBGSSSE034-MntUni.esl",
+        "before": "91dd11d1baeeeca22329b689219af0bbbb949542bad794c8ced51713a04b234a",
+        "after": "ec07617fc1a32306c04bd8618c178a5ae75a1d6e2bd1aa69c466aad6ac9046b0"
+      },
+      {
+        "plugin": "ccBGSSSE045-Hasedoki.esl",
+        "before": "67e5868461da45bc7ee008f52a34bb53b20ae6ddec2ff4f4d5162b4873062141",
+        "after": "1343808ae4b8f503f4d0b913cb49d31b3e3d7a4ebeb13db8bd2f357ed4a5efbe"
+      },
+      {
+        "plugin": "ccBGSSSE008-Wraithguard.esl",
+        "before": "8fca290eab7fed33bad8055920d49e7e129dc753f5516bb2610f3c0ae2d68b73",
+        "after": "52c9c6a7f16e6152a892be06940c0f3932cce2d254def9e1a3ae63c1a824d97f"
+      },
+      {
+        "plugin": "ccFFBSSE001-ImperialDragon.esl",
+        "before": "17cb0a401b7036218b029fd512395cc33fc718becd155ea43b9c5bddbe7a954a",
+        "after": "7aa44c12600dba61074809ebd506ab1abb24f7c2c59634f4b7590db9071fc10a"
+      },
+      {
+        "plugin": "ccMTYSSE002-VE.esl",
+        "before": "8b53c6695f94ee6dfa01568d7a2fd7ed78fc64837aa4b636c29a98778e42e70e",
+        "after": "acf783b32ed6275c454404ac5432ec873e15fa3fe5dbe0f49da34b966fad4acf"
+      },
+      {
+        "plugin": "ccBGSSSE043-CrossElv.esl",
+        "before": "a36da0b28475f3a0c2303d9bf1a3a2fe73710de37b300029f8a8726f252cff37",
+        "after": "0ce1e656f2ffde95e9fadd078f3b855f96e0d324f42ba35fca9ef49fa3db8968"
+      },
+      {
+        "plugin": "ccBGSSSE016-Umbra.esm",
+        "before": "b722849ca357bd7516e58796c636f9b962f43cc7b8eb765c88cd12da858344c2",
+        "after": "51b6672f73c38edf0dc72bd65696a7c317d4d41d803ed6701856a3c397fe5625"
+      },
+      {
+        "plugin": "ccBGSSSE031-AdvCyrus.esm",
+        "before": "7fdd1dda97d0c46016c52f5362c95730bf38fc005d51bc0455c9d07f4b2c4856",
+        "after": "1ff20018c90a7b8ea7dc2988ff117f760275c709bdd6c19adc96101c9a3c4dad"
+      },
+      {
+        "plugin": "ccBGSSSE040-AdvObGobs.esl",
+        "before": "d72ca4bd4418c695e3cf4fe8b8bb108bfc9ed2b96048862700a62648821d7850",
+        "after": "2f5e7b2c0ebc7b614374d8591958d622c9367a95f74a651dcbe90a003fa135cd"
+      },
+      {
+        "plugin": "ccBGSSSE050-BA_Daedric.esl",
+        "before": "95a4e94f3af9ba106348690ace489dc830b91fab6e37bcb27c5c29345637303d",
+        "after": "53ba03b538a1007bf9efdaf0503bb317c6c59a6d9c0cf07e02806511b5051818"
+      },
+      {
+        "plugin": "ccBGSSSE059-BA_Dragonplate.esl",
+        "before": "a1b11baa84698f888639215ec7d5fcaad27b4fb5ebfa4836e579f05319af23e5",
+        "after": "892843246418a3e070a41aebb46f41cdde6ba47fd56c6a6f98d5159a917d22e1"
+      },
+      {
+        "plugin": "ccBGSSSE061-BA_Dwarven.esl",
+        "before": "e86db7bc94fc5f07ee73c52ff3ae2bf01dfe0b6c1133b866ebf4051004262355",
+        "after": "0d5decc754d8026427663ad490d32c9349220545354347c6e3a4ed3c80b6fb51"
+      },
+      {
+        "plugin": "ccPEWSSE002-ArmsOfChaos.esl",
+        "before": "f049e19729b55a15758e09858936d40aefe7f5972502c3039b5487e193ddeaa8",
+        "after": "d74a86ee32b599ec6573aef5ab2da4c527ff90aa44378dbcd34909c1d4009b74"
+      },
+      {
+        "plugin": "ccBGSSSE041-NetchLeather.esl",
+        "before": "5b6a6d108337f5ca181542c7cbd63e12e426732ecc1e8e72a5d4461395535944",
+        "after": "b6d8878fbccfb44dc3bfe7c9b1ad53dc297722ab915e1eab1b7adfbb0ddabd7c"
+      },
+      {
+        "plugin": "ccEDHSSE002-SplKntSet.esl",
+        "before": "a1c6ae1a2533aeb01af8d8af12ce0168713672d210360f628c15b3bbb3465112",
+        "after": "3f4adf32b9b60cb856a7bd31586abbd6914c248f7d665a86700f769fa11d40d8"
+      },
+      {
+        "plugin": "ccBGSSSE062-BA_DwarvenMail.esl",
+        "before": "b152ba3f637836ce514d410c8c9a33691943ee678c7763f7470282c86b6fbde5",
+        "after": "08454e6b890ba47dd515cccb810c726209676895d525969ac8860e978c34a4da"
+      },
+      {
+        "plugin": "ccBGSSSE060-BA_Dragonscale.esl",
+        "before": "548a0532e38cd51aded6153d5313bf50d800174f1205639e405c1c2d6cf77900",
+        "after": "1429521fa8d90febb5a7477179748ff2b94bff73bf0e50098bb57c75740b3e18"
+      },
+      {
+        "plugin": "ccBGSSSE051-BA_DaedricMail.esl",
+        "before": "9421886462fec728456b046da7a4a51ca455076ca748d17df5adacba8767a43f",
+        "after": "7bdf0ae902e717632b4a0f118980b9ad39df0be2059c05dadaf13fad32d716b1"
+      },
+      {
+        "plugin": "ccBGSSSE057-BA_Stalhrim.esl",
+        "before": "8a938ecbc062862de03b656f4066171f59bec4194f4614f2fe45699f6b61435a",
+        "after": "a58b1c70411b1e4c83b58133b075145e334bccc0ca071dc0814d5b4947e66a6a"
+      },
+      {
+        "plugin": "ccVSVSSE003-NecroArts.esl",
+        "before": "df455d1394878752c6dd4c214c1997696024d98ce12382f93cfb95426bc40da1",
+        "after": "299f59b9ec15888e8f2255d5a1739d4718e76b0be2bac81a0296d243161e9d1d"
+      },
+      {
+        "plugin": "ccBGSSSE025-AdvDSGS.esm",
+        "before": "042047da7f2c63bee7dc345a52bb9a99d14e25544e44771793d5d7921096c802",
+        "after": "9b77d538e1ebeb13edbdcfda517f347069db823e63fd2fa136ee4652d376edcf"
+      },
+      {
+        "plugin": "ccRMSSSE001-NecroHouse.esl",
+        "before": "6162a54b645125059e1cedd6fb644ffe38e3fce3599f3df7f45e62e690229dc9",
+        "after": "50b8659e39b63b9eb66949b1e45e8f27706570db23e78c8690c40eed4e0fbfcf"
+      },
+      {
+        "plugin": "ccEEJSSE004-Hall.esl",
+        "before": "21a6897a7f126c5679905f31b6000401d7c06017981d2e43481a8d8b51e97442",
+        "after": "f591916e126872a319264466ddb8db39734971d587ecbe40a3fe4435493f7717"
+      },
+      {
+        "plugin": "ccasvsse001-almsivi.esm",
+        "before": "9c0e4c041d9f79c18b4624c52479d15f309637842771d6d66fd56a57890f7cd9",
+        "after": "541a78e63995108a8afb6a71c3aea876ab972a0219d88c6a346179df5949734a"
+      },
+      {
+        "plugin": "ccbgssse001-fish.esm",
+        "before": "8a568d7a9eff904f5ce6ce3b70b43c2c795355696a840d4a2b58811af5fcdbe6",
+        "after": "1074d350ac6d316a8bc73168fc7aa8a0c5fe35e659e7a985ddb79513ce32840d"
+      },
+      {
+        "plugin": "ccbgssse005-goldbrand.esl",
+        "before": "fee482b42999da02416c2069e17ec6d8decbf204cac70b9166e2e9ff3aac43f8",
+        "after": "5757de1a75c264828f282a7204308c0562a76a98b57358cb0e4bfcac73ec4846"
+      },
+      {
+        "plugin": "ccbgssse038-bowofshadows.esl",
+        "before": "b28e153e900b6b652d9b38f9ee47a3489e5fa00cb21e471c075295e34c80e717",
+        "after": "441b05a3726388efeac32f304c47fa4a542549c5df8c07973527bdf3bf9ea54a"
+      },
+      {
+        "plugin": "ccbgssse067-daedinv.esm",
+        "before": "efdc79acab8b938aa5394edb6df48ca7294d91490c4e0a58e463677dd7c4af4d",
+        "after": "ed789d6ed835e08411da1706750226e5f3c4448f9a3e05939def451baedac770"
+      },
+      {
+        "plugin": "ccedhsse003-redguard.esl",
+        "before": "97ecb8d39b10d0873ed5ddcd1f350deb6941129da68750d727c441c17f3c3ba0",
+        "after": "1a9ba11bca2b8789b4afffc09d40a04b2d45219e6e66552e99af2f9858b783b3"
+      },
+      {
+        "plugin": "cckrtsse001_altar.esl",
+        "before": "5155749bc44363fd1d953230e80e824135f6195c94c34d7c000083667f694104",
+        "after": "432895242425cbd560e084b832ef6dc939d5200d289e2975960ec7c8f8c9a197"
+      },
+      {
+        "plugin": "ccvsvsse004-beafarmer.esl",
+        "before": "0372abe749e1cf2f5bcfd09f45fd8d6e58d0ec959c062fbe0ead50a104dde9ec",
+        "after": "ab4c24f63191ae45b08baafaf9ba06f2e28d493e6f219454682a3e80af809c44"
+      }
+    ]
+  }
 }

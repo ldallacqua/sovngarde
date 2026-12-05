@@ -1,0 +1,14 @@
+name = "Lux - Main Plugin Update"
+why = "Lux's updated plugin."
+
+[source]
+# 7.1, the main plugin update. It replaces Lux.esp.
+nexus = { mod = 43158, file = 695761 }
+
+[install]
+kind = "plain"
+
+# Conflicts (checked 2026-12-05, list 0.4.0): replaces lux's Lux.esp, as meant.
+# Load order: as lux.
+# Save safety: new game required. It adds references and changes cells, which a running save may have stored;
+#   not tested on an old save.

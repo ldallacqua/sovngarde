@@ -1,0 +1,13 @@
+name = "Lux - Resources Plugin Update"
+why = "The updated plugin of the lanterns and braziers that Lux, Lux Orbis and Lux Via share."
+
+[source]
+# 2.2, the resources plugin update. It replaces Lux - Resources.esp.
+nexus = { mod = 63588, file = 584835 }
+
+[install]
+kind = "plain"
+
+# Conflicts (checked 2026-12-05, list 0.4.0): replaces lux-via's Lux - Resources.esp, as meant.
+# Load order: Lux - Resources.esp loads early, with the masters (LOOT, no rule needed).
+# Save safety: safe for an existing save (base objects only).

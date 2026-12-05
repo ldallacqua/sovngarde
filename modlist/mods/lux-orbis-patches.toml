@@ -1,0 +1,361 @@
+name = "Lux Orbis - Patch Hub"
+why = "Lux Orbis's patches for Alternate Start and the Anniversary creations."
+
+[source]
+# 4.7. Its installer picks patches for what's installed: Alternate Start, Tundra Homestead and 9 creations.
+nexus = { mod = 114169, file = 695720 }
+
+[install]
+kind = "fomod"
+
+# The lab's choices, as recorded (2026-12-05). Every shown group needs an answer; 65 answer nothing.
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "4thUnknown"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Ak0d"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Arthmoor"
+select = ["Alternate Start"]
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "ClefJ"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Elianora"
+select = ["Tundra Homestead"]
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Easierrider"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Grantyboy050"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Jkrojmal"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "JPSteel2 (COTN)"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Kojak747"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Lupus"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Mandragorasprouts"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Mnikjom"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "PrivateEye"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "RedBag"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Ryn"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Schlitzohr"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "SlimSire"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Snozz2004"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Suinier"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Surjamte"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Symonson"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Undriel"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "Urtho"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "wSkeever"
+select = []
+
+[[install.choices]]
+step = "Authors collections of mods"
+group = "YsCordelan"
+select = []
+
+[[install.choices]]
+step = "Player Houses"
+group = "Elysium Estate"
+select = []
+
+[[install.choices]]
+step = "Player Houses"
+group = "Player Houses"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Expanded Cities and Towns (ETaC)"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Great Villages and Towns"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Inside and outside overhauls"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Minor Locations Content"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Ancient Winterhold Wall"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "College of Winterhold"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Dawnstar"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Dragon Bridge"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Falkreath"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Fort Dawnguard"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Markarth"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Morthal"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Raven Rock"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Riften"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Riverwood"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Rorikstead"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Solitude"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Whiterun"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Windhelm"
+select = []
+
+[[install.choices]]
+step = "Cities, towns and villages overhauls"
+group = "Winterhold"
+select = []
+
+[[install.choices]]
+step = "Playable content"
+group = "Creation Club Content"
+select = ["Arms of Chaos", "Be a farmer", "Bow of Shadow", "Fishing", "Goblins", "Lord's Mail", "Saints and Seducers", "Saturalia", "Spell Knight Armor"]
+
+[[install.choices]]
+step = "Playable content"
+group = "Quest mods"
+select = []
+
+[[install.choices]]
+step = "Playable content"
+group = "Legacy of the Dragonborn"
+select = []
+
+[[install.choices]]
+step = "Playable content"
+group = "New World mods"
+select = []
+
+[[install.choices]]
+step = "Playable content"
+group = "Alternate Vanilla Content"
+select = []
+
+[[install.choices]]
+step = "Playable content"
+group = "New Gameplay Content"
+select = []
+
+[[install.choices]]
+step = "Playable content"
+group = "NPCs"
+select = []
+
+[[install.choices]]
+step = "Playable content"
+group = "Follower mods"
+select = []
+
+[[install.choices]]
+step = "Playable content"
+group = "Weapons"
+select = []
+
+[[install.choices]]
+step = "Manual Installation"
+group = "Bannermist"
+select = []
+
+[[install.choices]]
+step = "Manual Installation"
+group = "Blue Palace Terrace Renewed"
+select = []
+
+[[install.choices]]
+step = "Manual Installation"
+group = "Books of Skyrim"
+select = []
+
+[[install.choices]]
+step = "Manual Installation"
+group = "Iconic Statues patched Skyforge"
+select = []
+
+[[install.choices]]
+step = "Manual Installation"
+group = "Lost Heritage"
+select = []
+
+[[install.choices]]
+step = "Manual Installation"
+group = "Lunar Armory"
+select = []
+
+[[install.choices]]
+step = "Manual Installation"
+group = "Old Hroldan Ruins SE"
+select = []
+
+[[install.choices]]
+step = "Manual Installation"
+group = "Unique Border Gates (manual install)"
+select = []
+
+[[install.choices]]
+step = "Manual Installation"
+group = "Valtheim (ESL version) old version"
+select = []
+
+[[install.choices]]
+step = "Manual Installation"
+group = "Village of the Skaal"
+select = []
+
+[[install.choices]]
+step = "Manual Installation"
+group = "Whiterun Horse Statues"
+select = []
+
+# Plugins: 11 light plugins.
+# Conflicts (curate records, 2026-12-05, list 0.4.0):
+#   - The Alternate Start patch overrides the Tamriel worldspace record: Dawnguard and HearthFires lose their large
+#     references and max height data there, two creations their max height data. Large references only change how
+#     far big objects show; not verified in game.
+#   - The Fish patch moves one reference USSEP and Lux Orbis moved (Skyrim.esm 0F4753).
+# Load order: after Lux Orbis.esp and the creations (LOOT, no rule needed).
+# Save safety: new game required. It adds references and changes cells, which a running save may have stored;
+#   not tested on an old save.

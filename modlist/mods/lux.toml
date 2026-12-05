@@ -1,0 +1,113 @@
+name = "Lux"
+why = "Relights every interior: houses, inns, caves and dungeons."
+
+[source]
+# 7.0, the main file. Its plugin update (lux-plugin-update) sits right above it.
+nexus = { mod = 43158, file = 649989 }
+
+[install]
+kind = "fomod"
+
+# The lab's choices, as recorded (2026-12-05). Every shown group needs an answer; 13 answer nothing.
+
+[[install.choices]]
+step = "Main files"
+group = "Lux optional effects"
+select = []
+
+[[install.choices]]
+step = "Main files"
+group = "Lux fixed Ice Cave meshes"
+select = ["Fixed Vanilla meshes"]
+
+[[install.choices]]
+step = "Main files"
+group = "Lux optimized rugs"
+select = []
+
+[[install.choices]]
+step = "Main files"
+group = "Lux optimized Pelts"
+select = []
+
+[[install.choices]]
+step = "Main files"
+group = "Lux optimized tables"
+select = []
+
+[[install.choices]]
+step = "Main files"
+group = "Lux optimized chandeliers"
+select = []
+
+[[install.choices]]
+step = "Main files"
+group = "Lux Embers XD compatibility"
+select = ["BYOH fireplace", "EmbersXD new fire effect asset"]
+
+[[install.choices]]
+step = "Main files"
+group = "Lux optional Giant Campfires"
+select = []
+
+[[install.choices]]
+step = "Main files"
+group = "Lux optimized meshes"
+select = ["None"]
+
+[[install.choices]]
+step = "Improved Dwemer Glass"
+group = "Improved Dwemer Glass optional meshes"
+select = []
+
+[[install.choices]]
+step = "Window models"
+group = "Main window assets"
+select = ["Default vanilla models"]
+
+[[install.choices]]
+step = "Window models"
+group = "Modded windows assets"
+select = []
+
+[[install.choices]]
+step = "Fixes"
+group = "Landscape fixes"
+select = []
+
+[[install.choices]]
+step = "Fixes"
+group = "Others fixes"
+select = []
+
+[[install.choices]]
+step = "USSEP"
+group = "Unofficial Skyrim Special Edition Patch"
+select = ["USSEP pre update version"]
+
+[[install.choices]]
+step = "Brighter Nights and Lighting Templates"
+group = "Brighter Interior Nights"
+select = []
+
+[[install.choices]]
+step = "Brighter Nights and Lighting Templates"
+group = "Bright lighting templates"
+select = []
+
+[[install.choices]]
+step = "Brighter Nights and Lighting Templates"
+group = "Even Brighter lighting templates"
+select = []
+
+# Requires: lux-via (its Lux Resource Pack, the lanterns and braziers), bees.
+# Plugins: Lux - Master plugin.esm, Lux - USSEP patch.esp, Lux.esp (full).
+# Choices: the fixed ice cave meshes (they win over 23 of USSEP's; whether they carry USSEP's fixes isn't
+#   verified); Embers XD's fireplace and fire assets; no optimized meshes (Community Shaders doesn't need them);
+#   vanilla window models; the USSEP patch for USSEP before its update (the list pins USSEP 4.2.5b, 0001).
+# Conflicts (checked 2026-12-05, list 0.4.0): Lux wins 1,989 records over USSEP (curate conflicts), with its own
+#   USSEP patch; not compared field by field. Lux.esp keeps its giant campfire in Giant's Grove over Orbis's
+#   Embers XD patch (one reference).
+# Load order: Lux - Master plugin.esm with the masters; Lux.esp after Alternate Start (LOOT, no rule needed).
+# Save safety: new game required. It adds references and changes cells, which a running save may have stored;
+#   not tested on an old save.

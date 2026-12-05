@@ -36,6 +36,11 @@ Marks: [R] read in the source, [O] the old list's research, [S] secondhand.
 **Recommendation:** all 16 files, in a new Lighting section between Shaders and Interface. Light Placer goes at
 the end of Foundation, ISL Helper SKSE at the end of Shaders. Write the manifest after the owner's test.
 
+**Done (2026-12-05):** list 0.4.0 has the 16 files as above. The owner left the look and the taste choices to the
+curator ("I trust you installed the lighting right"), so the choices below stay as set for the test. The in-world
+test passed with the kit, with no one at the keys: 16 of 16 stops, the save loaded, no crash log. A new game is
+required ("Save safety" below). CS Light 2.0.2 came out the same day, after the lab work; the list keeps 2.0.1.
+
 **Needs the owner's decision:**
 
 - How Lux CS looks without Community Shaders' HDR, at night in towns and interiors.
@@ -118,7 +123,14 @@ the end of Foundation, ISL Helper SKSE at the end of Shaders. Write the manifest
   - Assorted Mesh Fixes shares no file with the lighting mods.
 - **Settings:** `iMaxDesired=10000` under `[Particles]` (Embers XD). Lux CS ships `Lux - HDR.ini`, a plugin INI that
   sets `bUseFilmicCurve=1` and `fFilmicWhiteScale=10` under `[Display]`; it travels with the mod.
-- **Save safety:** not checked. Lux, Orbis and Via add references and change cells.
+- **Save safety:** new game required. Lux, Orbis and Via add references and change cells, which a running save may
+  have stored ([TESTING.md](../../docs/curation/TESTING.md), "Save safety"), and no author says the kit is safe to
+  add mid-game. Embers XD's author says it is (no scripts). No old save was tested.
+- **The patch hubs** (`curate records --mod` on the three, 2026-12-05): 31 records lose a change. The creations'
+  cells take Lux's lighting (16 cells); the author's patches replace 7 of Lux.esp's references, one of its cells,
+  and one reference Orbis and USSEP moved. Two aren't on purpose: Lux's Farmer patch wins over Embers XD's Goldenhills Plantation patch on 4
+  fires, and Lux Orbis's Alternate Start patch overrides the Tamriel worldspace record, so Dawnguard and
+  HearthFires lose their large references there. Both small; no rule.
 
 ## How each mod is installed
 
@@ -169,13 +181,13 @@ above its main file.
 - Lux CS 2.6.0 and ISL Helper SKSE 1.0.6 with Community Shaders 2.0. The owner's test: towns and interiors at night,
   torches, campfires, magic in first person, and the Community Shaders log.
 - Lux CS's look without Community Shaders' HDR, and its filmic curve INI with Post Processing.
-- Whether `Embers XD.ini` alone raises `iMaxDesired` over SkyrimPrefs.ini. The lab sets it in SkyrimPrefs.ini; the
-  list needs a setting for it. The release profile still has 750.
+- Whether `Embers XD.ini` alone raises `iMaxDesired` over SkyrimPrefs.ini. The list sets it in SkyrimPrefs.ini
+  anyway: the `particles` setting, from 0.4.0.
 - Lux Orbis CS's 38 vanilla-equal records: on purpose (inverse square tweaks) or stale data. Compare the values in
   SSEEdit.
 - Whether Lux's fixed ice cave meshes carry USSEP's fixes to those 23 meshes.
 - What Lux.esp's records take from USSEP: `curate records` with the Lux mods.
-- Save safety for an existing save.
+- An existing save with the kit added.
 - Weather (Obsidian with Obsidian CS) is the next round.
 
 The in-world test froze at Riverwood bridge on 2026-12-05. Not the lighting: it froze with the whole kit off, and in

@@ -1,0 +1,13 @@
+name = "Lux Via - Meshes Update"
+why = "Lux Via's updated models."
+
+[source]
+# 2.2, the meshes update. Right above lux-via.
+nexus = { mod = 63588, file = 504018 }
+
+[install]
+kind = "plain"
+
+# Conflicts (checked 2026-12-05, list 0.4.0): its BSA replaces Lux Via's meshes, as meant.
+# Load order: no plugin.
+# Save safety: safe for an existing save (assets only).

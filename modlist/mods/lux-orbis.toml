@@ -1,0 +1,68 @@
+name = "Lux Orbis"
+why = "Relights towns, forts and camps outside."
+
+[source]
+# 4.5, the main file.
+nexus = { mod = 56095, file = 567228 }
+
+[install]
+kind = "fomod"
+hide = ["meshes/architecture/**", "meshes/dlc01/**", "meshes/dlc02/**"]
+
+# The lab's choices, as recorded (2026-12-05). Every shown group needs an answer; 3 answer nothing.
+
+[[install.choices]]
+step = "Requirements"
+group = "Lux Orbis optimized meshes for lighting"
+select = ["Optimized meshes"]
+
+[[install.choices]]
+step = "Requirements"
+group = "Lux Orbis Solitude meshes"
+select = ["Solitude vanilla meshes"]
+
+[[install.choices]]
+step = "Requirements"
+group = "Lux Orbis Whiterun well mesh"
+select = ["Vanilla well mesh"]
+
+[[install.choices]]
+step = "Requirements"
+group = "Lux Orbis + Riften Temple of Mara"
+select = []
+
+[[install.choices]]
+step = "Requirements"
+group = "Lux Orbis Iconic Skyforge"
+select = []
+
+[[install.choices]]
+step = "Requirements"
+group = "Lux Orbis - Giant Campfires"
+select = ["EmbersXD Giant Campfires"]
+
+[[install.choices]]
+step = "Requirements"
+group = "Embers XD compatibility patch"
+select = ["Embers XD patch"]
+
+[[install.choices]]
+step = "Fixes"
+group = "Unofficial Fixes"
+select = ["USSEP"]
+
+[[install.choices]]
+step = "Darker windows option"
+group = "Darker Windows"
+select = []
+
+# Requires: lux-via (its resource pack), bees.
+# Hidden: its 109 vanilla-path meshes (meshes/architecture, dlc01, dlc02). They only split terrain meshes for the
+#   old light limit, which Community Shaders lifts; Lux CS's page says to keep only the "Lux"-prefixed ones.
+# Choices: optimized meshes, vanilla Solitude meshes, the vanilla Whiterun well, Embers XD's giant campfires
+#   (installs nothing) and patch, and the USSEP fixes.
+# Conflicts (checked 2026-12-05, list 0.4.0): Orbis wins 566 records over USSEP and loses USSEP's change on 14,
+#   all positions but one (its USSEP option is on). Lux Orbis CS wins over it on 479 references (lux-cs).
+# Load order: after Lux Via - plugin.esp, by the list's LOOT rule (modlist/loot/userlist.yaml).
+# Save safety: new game required. It adds references and changes cells, which a running save may have stored;
+#   not tested on an old save.

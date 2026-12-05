@@ -1,0 +1,59 @@
+name = "Embers XD"
+why = "New fires, campfires and embers, with Community Shaders flames."
+
+[source]
+# 3.3.0, the 2K file.
+nexus = { mod = 37085, file = 821729 }
+
+[install]
+kind = "fomod"
+
+# The lab's choices, as recorded (2026-12-05). Every shown group needs an answer; 1 answer nothing.
+
+[[install.choices]]
+step = "Flames And Lights Customization"
+group = "Flames Style"
+select = ["Embers XD Flames (Community Shaders)"]
+
+[[install.choices]]
+step = "Flames And Lights Customization"
+group = "Particle Lights"
+select = ["None (CS/OS)"]
+
+[[install.choices]]
+step = "Flames And Lights Customization"
+group = "Particle Light Intensity"
+select = ["100%"]
+
+[[install.choices]]
+step = "Plugin Selection"
+group = "Select One"
+select = ["Lux Orbis"]
+
+[[install.choices]]
+step = "Add-On Selection"
+group = "Select One"
+select = []
+
+[[install.choices]]
+step = "Further Customization"
+group = "Select Required"
+select = ["Subtle Smoke"]
+
+[[install.choices]]
+step = "Compatibility Patches"
+group = "Select Required"
+select = ["Giant Campfires Cast Shadows", "Survival Mode", "Goldenhills Plantation"]
+
+# Plugins: Embers XD.esp (full), its Survival Mode and Goldenhills Plantation patches (light).
+# Choices: Community Shaders flames, no particle lights (CS Light and Light Placer place the lights; Lux CS ships an
+#   Embers Light Placer file), 100% intensity, the Lux Orbis plugin (exteriors stay Orbis's), subtle smoke, and
+#   the patches for giant campfire shadows, Survival Mode and Goldenhills Plantation. Left out: Solitude braziers
+#   (needs Base Object Swapper, not in the list), the forges and lava craters add-ons.
+# Conflicts (checked 2026-12-05, list 0.4.0): wins over Particle Patch on 14 fire meshes; Particle Patch's author
+#   says to let other mods overwrite it.
+# Settings: iMaxDesired = 10000 under [Particles] in SkyrimPrefs.ini, as its page asks: the list's "particles"
+#   option. Its own Embers XD.ini sets the same.
+# Lux - Farmer patch wins over its Goldenhills Plantation patch on 4 fires (lux-patches).
+# Load order: Embers XD.esp before Lux Orbis's Embers XD patch (LOOT, no rule needed).
+# Save safety: safe for an existing save (its author: no scripts, safe to install and uninstall).
