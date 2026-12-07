@@ -37,6 +37,7 @@
 //! | [`conflicts`] | Curation lab: files and records two mods both change, without a program |
 //! | [`sseedit`]   | Curation lab: SSEEdit installed and run without a click, record by record |
 //! | [`clean`]     | Bethesda's dirty plugins cleaned with SSEEdit, on the player's PC and in the lab |
+//! | [`pgpatcher`] | PGPatcher run through MO2 without a click, one output mod per profile |
 //! | [`promote`]   | Curation lab to list: the load order into modlist.toml, the lab against the install |
 //! | [`coverage`]  | Curation lab: the game's textures and meshes the mods replace, by folder |
 //! | [`usage`]     | Curator research: the Wabbajack lists that use a mod, and their files |
@@ -78,6 +79,7 @@ pub mod mcp;
 pub mod mo2;
 pub mod modlist;
 pub mod nexus;
+pub mod pgpatcher;
 pub mod pipeline;
 pub mod plugin;
 pub mod promote;

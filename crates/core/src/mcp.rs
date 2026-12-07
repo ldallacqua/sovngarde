@@ -22,8 +22,8 @@ use crate::settings;
 use crate::workspace::Layout;
 use crate::{Error, Result};
 use crate::{
-    clean, conflicts, context, coverage, curate, gametest, graphics, lab, launch, lint, manifest, mo2, promote,
-    snapshot, sseedit, status, tweaks, usage,
+    clean, conflicts, context, coverage, curate, gametest, graphics, lab, launch, lint, manifest, mo2, pgpatcher,
+    promote, snapshot, sseedit, status, tweaks, usage,
 };
 
 const SUPPORTED_PROTOCOLS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -46,7 +46,8 @@ file for the lab, from Nexus or a link, only after the owner's yes on its exact 
 without an API key and download no mod. Their flags are leads, not verdicts. curate_install and curate_sort set up the Curation profile for \
 the owner's in-game test; ask them to close MO2 first. curate_conflicts and curate_records (SSEEdit, no click) review \
 conflicts; curate_sseedit installs SSEEdit after the owner's yes on its size; curate_clean cleans Bethesda's dirty \
-plugins with it. curate_order puts the lab's load \
+plugins with it. curate_pgpatcher runs PGPatcher for the Curation profile after curate_sort (its output is made \
+on each PC, never shipped in the list). curate_order puts the lab's load \
 order into modlist.toml and curate_diff checks the one-click install against the lab; curate_place makes a section \
 the lab lacks. modlist_lint runs the list health checks before a release. The owner launches the game, \
 with the app's \"Play release candidate\" button.";
@@ -429,6 +430,21 @@ fn tool_definitions() -> Vec<Value> {
                 "plugins": { "type": "array", "items": { "type": "string" }, "description": "Plugins to clean; default: the ones LOOT finds dirty" },
                 "write": { "type": "boolean", "description": "Write the hashes into modlist.toml as [clean]" },
                 "list": list_schema()
+            }),
+            &[],
+        ),
+        tool(
+            "curate_pgpatcher",
+            "Run PGPatcher for the release candidate, as decision 0003 says: through MO2, nothing to click, into the              mod \"Sovngarde PGPatcher (RC)\" at the top of Curation, its plugins last. It patches the winning meshes              so PBR textures, parallax and complex materials show; without it most of the PBR set doesn't show. Run              it after curate_sort. It takes minutes, and closes MO2 first. Reports the files, the TruePBR entries,              the warnings and errors, and the log's path. When PGPatcher isn't installed and confirmSize is left              out, downloads nothing and returns its version, URL and size: show them to the owner and ask, then call              again with confirmSize set to that size.",
+            json!({
+                "confirmSize": {
+                    "type": "integer",
+                    "description": "The size in bytes the owner said yes to, to install PGPatcher first."
+                },
+                "check": {
+                    "type": "boolean",
+                    "description": "Don't run: whether the output is up to date with the lab's mods and load order"
+                }
             }),
             &[],
         ),
@@ -834,6 +850,33 @@ fn run_tool(workspace: &Option<PathBuf>, name: &str, args: &Value) -> Result<Val
                 &plugins,
                 args.get("write").and_then(Value::as_bool).unwrap_or(false),
             )?)?
+        }
+        "curate_pgpatcher" if args.get("check").and_then(Value::as_bool).unwrap_or(false) => serde_json::to_value(
+            pgpatcher::status(&layout, crate::constants::LAB_PROFILE, &pgpatcher::DEFAULT_PATCHERS)?,
+        )?,
+        "curate_pgpatcher" => {
+            let plan = pgpatcher::plan(&layout);
+            let ctx = StepContext::detached(StepId::Modlist);
+            match (plan.installed, args.get("confirmSize").and_then(Value::as_u64)) {
+                (false, None) => {
+                    let note = format!(
+                        "Nothing was downloaded. Show the owner PGPatcher {}, from {}, {} bytes. Only after their                          yes, call curate_pgpatcher again with confirmSize = {}.",
+                        plan.version, plan.url, plan.size, plan.size
+                    );
+                    json!({ "plan": plan, "note": note })
+                }
+                (installed, size) => {
+                    if !installed {
+                        pgpatcher::install(&ctx, &layout, size.unwrap_or_default())?;
+                    }
+                    serde_json::to_value(pgpatcher::run(
+                        &ctx,
+                        &layout,
+                        crate::constants::LAB_PROFILE,
+                        &pgpatcher::DEFAULT_PATCHERS,
+                    )?)?
+                }
+            }
         }
         "curate_place" => {
             let to = if let Some(m) = args.get("after").and_then(Value::as_str) {

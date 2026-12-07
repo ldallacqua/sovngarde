@@ -113,6 +113,17 @@ pub const SSEEDIT_BLAKE3: &str = "a7ad84d6ff5f28c9a2217952329aebecffd67d73d22e64
 pub const SSEEDIT_EXE: &str = "xTESEdit64.exe";
 /// Under the workspace's `Tools` folder.
 pub const SSEEDIT_DIR: &str = "SSEEdit";
+
+/// PGPatcher, run on the player's PC after the mods are installed (decision 0003, `crate::pgpatcher`): the
+/// official release on GitHub (GPL-3.0). It carries its own .NET and Visual C++ files. The list's
+/// `[pgpatcher]` names this version.
+pub const PGPATCHER_VERSION: &str = "2.5.0";
+pub const PGPATCHER_URL: &str = "https://github.com/hakasapl/PGPatcher/releases/download/2.5.0/PGPatcher-2.5.0.zip";
+pub const PGPATCHER_SIZE: u64 = 99_045_789;
+pub const PGPATCHER_BLAKE3: &str = "87a3a1524ca768a54fc313ad051bb8d168013cb60bbe2e5fe03e20be012a7d47";
+pub const PGPATCHER_EXE: &str = "PGPatcher.exe";
+/// Under the workspace's `Tools` folder. Its `cfg` and `log` folders are there too.
+pub const PGPATCHER_DIR: &str = "PGPatcher";
 /// LOOT's metadata for Skyrim SE. The branch matches the libloot version in `crates/loot`.
 pub const LOOT_MASTERLIST_URL: &str = "https://raw.githubusercontent.com/loot/skyrimse/v0.29/masterlist.yaml";
 pub const LOOT_PRELUDE_URL: &str = "https://raw.githubusercontent.com/loot/prelude/v0.29/prelude.yaml";
@@ -120,3 +131,5 @@ pub const LOOT_PRELUDE_URL: &str = "https://raw.githubusercontent.com/loot/prelu
 pub const LOOT_EXE: &str = "sovngarde-loot.exe";
 /// Title of the MO2 executable entry used by the Play button.
 pub const MO2_SKSE_EXECUTABLE: &str = "SKSE";
+/// Title of the MO2 executable entry that runs PGPatcher (`crate::pgpatcher`).
+pub const MO2_PGPATCHER_EXECUTABLE: &str = "Sovngarde PGPatcher";

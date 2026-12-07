@@ -81,6 +81,23 @@ pub fn close_mo2(layout: &Layout, timeout: Duration) -> usize {
     pids.len()
 }
 
+/// Close every process started from `exe` the way its windows' close buttons do, dialogs included, then end
+/// those still running after `timeout`. The windows are asked again every second, so one that opens late (a
+/// dialog shown just after the line the caller waited for) is closed too. Returns true when one had to be ended.
+pub(crate) fn close_program(exe: &Path, timeout: Duration) -> bool {
+    let deadline = Instant::now() + timeout;
+    while Instant::now() < deadline {
+        let pids = processes_of(exe);
+        if pids.is_empty() {
+            return false;
+        }
+        win::ask_close(&pids);
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    let pids = processes_of(exe);
+    !pids.is_empty() && win::close(&pids, Duration::ZERO)
+}
+
 /// True while an MO2 of this workspace runs. It rewrites the profile files when it exits.
 pub fn mo2_running(layout: &Layout) -> bool {
     !mo2_processes(layout).is_empty()
@@ -445,6 +462,24 @@ mod win {
         }
     }
 
+    /// Ask every visible top-level window of the processes to close, owned dialogs included.
+    pub fn ask_close(pids: &[u32]) {
+        unsafe extern "system" fn visit(hwnd: HWND, lparam: LPARAM) -> i32 {
+            // SAFETY: `lparam` is the pid slice passed to EnumWindows below, alive for the call.
+            unsafe {
+                let pids = &*(lparam as *const &[u32]);
+                let mut pid = 0;
+                GetWindowThreadProcessId(hwnd, &mut pid);
+                if pids.contains(&pid) && IsWindowVisible(hwnd) != 0 {
+                    PostMessageW(hwnd, WM_CLOSE, 0, 0);
+                }
+            }
+            1
+        }
+        // SAFETY: the callback only reads window properties and posts messages.
+        unsafe { EnumWindows(Some(visit), &pids as *const &[u32] as LPARAM) };
+    }
+
     /// Ask the processes' windows to close, then end the processes still running after `timeout`.
     /// Returns true when one had to be ended.
     pub fn close(pids: &[u32], timeout: Duration) -> bool {
@@ -489,6 +524,8 @@ mod win {
     pub fn in_front(_pids: &[u32]) -> bool {
         false
     }
+
+    pub fn ask_close(_pids: &[u32]) {}
 
     pub fn close(_pids: &[u32], _timeout: Duration) -> bool {
         false

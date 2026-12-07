@@ -57,6 +57,7 @@ command and JSON for the installed executable.
 | `curate_sseedit` | SSEEdit for the lab. Without arguments: the pinned release, its size and folder, and whether it's installed. `confirmSize` downloads and installs it (already approved by the owner). `open: true` starts its window on `Curation` for a look by hand. |
 | `curate_records` | Runs SSEEdit on `Curation` without a click and returns each record where a plugin's change loses to a later plugin: every version's verdict and the fields lost, a summary per losing plugin, and flags. Same `mods` and `all`. About 15 seconds; a window opens and closes on the owner's screen. |
 | `curate_clean` | Cleans Bethesda's dirty plugins with SSEEdit's Quick Auto Clean (decision 0002), from the Stock Game's files, into the mod "Sovngarde Clean Masters" at the bottom of `Curation`. Without `plugins`, the ones LOOT finds dirty. Returns each plugin's counts and hashes and what LOOT still flags; `write: true` puts the hashes into `modlist.toml` as `[clean]` (`list`). SSEEdit runs minimized, nothing to click, about 6 minutes. Needs `curate_sseedit` first and MO2 closed. |
+| `curate_pgpatcher` | Runs PGPatcher for `Curation` (decision 0003), after `curate_sort`: through MO2, nothing to click, into the mod "Sovngarde PGPatcher (RC)" at the top, its plugins last. Returns the files, the TruePBR entries, the warnings and errors, and the log's path. Minutes; closes MO2 first. Without PGPatcher installed and without `confirmSize`, returns its version, URL and size and downloads nothing; `confirmSize` installs it first. `check: true` runs nothing and returns whether the output is up to date with the lab's mods and load order, and the last run. |
 | `curate_order` | Compares `Curation`'s load order with `plugins = [...]` in `modlist.toml` (`list`): new, gone and moved plugins, and plugins left out because their mod isn't in the list yet. `write: true` writes the lab's order there. |
 | `curate_diff` | Compares `Curation` with the one-click install (`Default`): mods, plugins, trial mods left, and files against a record. `record: true` takes the record; do that before the Mod list stage. |
 | `curate_coverage` | How many of the game's textures and meshes `Curation`'s mods replace, by folder (`under`, `depth`). With `mods` or `mod` and `file` (from Nexus's index): how many those replace, and how many no other enabled mod does. Reads files only. |
@@ -80,7 +81,8 @@ All of them serve the curation process in [curation/README.md](curation/README.m
   leads, not verdicts. `curate_get` downloads only after the owner's yes on the exact file and size.
   `curate_install` and `curate_sort` prepare `Curation` for the owner's in-game test; MO2 must be closed, and the
   owner launches the game. `curate_conflicts` and `curate_records` review what the trial mods share and lose.
-  `curate_clean` cleans Bethesda's dirty plugins and records them for the list.
+  `curate_clean` cleans Bethesda's dirty plugins and records them for the list. `curate_pgpatcher` runs PGPatcher
+  for the release candidate after `curate_sort`.
   `curate_order` writes the lab's load order into `modlist.toml`, and `curate_diff` checks the one-click install
   against the lab. `curate_usage` and `curate_coverage` help research; `curate_place` makes a section the lab lacks;
   `modlist_lint` runs the list health checks before a release.

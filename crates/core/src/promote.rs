@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use crate::constants::LAB_PROFILE;
 use crate::error::IoContext;
 use crate::workspace::Layout;
-use crate::{Error, Result, gametest, graphics, lab, listoptions, manifest, mo2, modlist};
+use crate::{Error, Result, gametest, graphics, lab, listoptions, manifest, mo2, modlist, pgpatcher};
 
 /// How many paths [`diff`] keeps per mod and kind of difference.
 const SHOWN_PATHS: usize = 10;
@@ -78,7 +78,12 @@ pub fn order(layout: &Layout, list_dir: &Path, write: bool) -> Result<ListOrder>
 
     let (mut ours, mut left_out) = (Vec::new(), Vec::new());
     for p in mo2::read_plugins_in(&lab) {
-        if !p.enabled || contains(&primary, &p.name) || contains(&extras, &p.name) {
+        // PGPatcher's plugins are made on each PC after the list's (decision 0003).
+        if !p.enabled
+            || contains(&primary, &p.name)
+            || contains(&extras, &p.name)
+            || pgpatcher::is_output_plugin(&p.name)
+        {
             continue;
         }
         let provider =
@@ -348,15 +353,21 @@ fn profile_mods(profile: &Path) -> Vec<String> {
         .collect()
 }
 
+/// A profile's active plugins in load order, PGPatcher's output aside: each profile makes its own.
 fn active_plugins(profile: &Path) -> Vec<String> {
-    mo2::read_plugins_in(profile).into_iter().filter(|p| p.enabled).map(|p| p.name).collect()
+    mo2::read_plugins_in(profile)
+        .into_iter()
+        .filter(|p| p.enabled && !pgpatcher::is_output_plugin(&p.name))
+        .map(|p| p.name)
+        .collect()
 }
 
-/// Mods Sovngarde writes for itself: the settings mods and the in-world test's.
+/// Mods Sovngarde writes for itself: the settings mods, the in-world test's, and PGPatcher's outputs.
 fn sovngarde_mod(name: &str) -> bool {
     name.eq_ignore_ascii_case(graphics::PLAYER_MOD)
         || name.eq_ignore_ascii_case(listoptions::LIST_MOD)
         || gametest::world::is_test_mod(name)
+        || pgpatcher::is_output_mod(name)
 }
 
 /// A mod folder's files (lowercase paths with `/`) and sizes, `meta.ini` and hidden files (`.mohidden`) aside.

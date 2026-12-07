@@ -17,7 +17,7 @@ const LIST: &str = "# The list.\n\nname = \"Test\"\nversion = \"0.1.0\"\nchannel
                     \"1.5.97\"\nedition = \"anniversary\"\n";
 
 /// A workspace with a Creation Club plugin the game loads by itself and one it doesn't, two list
-/// mods, a trial mod and a tool, and a list whose order is the other way round from the lab's.
+/// mods, a trial mod, a tool and PGPatcher's output, and a list whose order is the other way round from the lab's.
 fn world() -> (tempfile::TempDir, Layout, std::path::PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let layout = Layout::new(dir.path().join("ws"));
@@ -33,11 +33,15 @@ fn world() -> (tempfile::TempDir, Layout, std::path::PathBuf) {
     write(&mods.join("Trial/Trial.esp"), "x");
     write(&mods.join("Trial/meta.ini"), "[General]\r\nnotes=Curation trial: file 1\r\n");
     write(&mods.join("Tool/Tool.esp"), "x");
+    write(&mods.join("Sovngarde PGPatcher (RC)/PGPatcher.esp"), "x");
     let lab = lab::profile(&layout);
-    write(&lab.join("modlist.txt"), "# h\r\n+Tool\r\n+Trial\r\n+SkyUI\r\n+Unofficial Patch\r\n-Base_separator\r\n");
+    write(
+        &lab.join("modlist.txt"),
+        "# h\r\n+Sovngarde PGPatcher (RC)\r\n+Tool\r\n+Trial\r\n+SkyUI\r\n+Unofficial Patch\r\n-Base_separator\r\n",
+    );
     write(
         &lab.join("plugins.txt"),
-        "# h\r\n*ccbgssse002-exoticarrows.esl\r\n*USSEP.esp\r\n*SkyUI_SE.esp\r\n*Trial.esp\r\nTool.esp\r\n",
+        "# h\r\n*ccbgssse002-exoticarrows.esl\r\n*USSEP.esp\r\n*SkyUI_SE.esp\r\n*Trial.esp\r\nTool.esp\r\n*PGPatcher.esp\r\n",
     );
 
     let list = dir.path().join("modlist");
@@ -149,11 +153,15 @@ fn diff_compares_the_lab_with_the_installed_list() {
     assert_eq!(files, [("SkyUI", 0, 0, 1), ("Unofficial Patch", 1, 1, 0)], "meta.ini isn't compared");
     assert_eq!(got.files[1].missing_paths, ["ussep.esp"]);
 
-    // The lab as the list installed it: the same.
-    write(&lab::profile(&layout).join("modlist.txt"), "# h\r\n+SkyUI\r\n+Unofficial Patch\r\n-Base_separator\r\n");
+    // The lab as the list installed it: the same. Each profile's PGPatcher output is its own, so it doesn't count.
+    write(
+        &lab::profile(&layout).join("modlist.txt"),
+        "# h\r\n+Sovngarde PGPatcher (RC)\r\n+SkyUI\r\n+Unofficial Patch\r\n-Base_separator\r\n",
+    );
+    write(&mods.join("Sovngarde PGPatcher (RC)/PGPatcher.esp"), "x");
     write(
         &lab::profile(&layout).join("plugins.txt"),
-        "# h\r\n*ccbgssse002-exoticarrows.esl\r\n*USSEP.esp\r\n*SkyUI_SE.esp\r\n",
+        "# h\r\n*ccbgssse002-exoticarrows.esl\r\n*USSEP.esp\r\n*SkyUI_SE.esp\r\n*PGPatcher.esp\r\n*PG_1.esp\r\n",
     );
     record(&layout).unwrap();
     let same = diff(&layout).unwrap();

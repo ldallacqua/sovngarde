@@ -102,7 +102,83 @@ fn forward_slashes(path: &Path) -> String {
 struct Executable<'a> {
     title: &'a str,
     binary: PathBuf,
+    arguments: &'a str,
+    working_dir: PathBuf,
     toolbar: bool,
+}
+
+/// `QDialogButtonBox::No`, as MO2 stores a remembered answer in `[DialogChoices]`.
+const DIALOG_NO: &str = "65536";
+
+/// MO2's programs: SKSE on the toolbar, the game and its launcher, and PGPatcher for [`crate::pgpatcher`].
+fn executables(layout: &Layout, game_dir: &Path) -> [Executable<'static>; 4] {
+    let pgpatcher = layout.tools().join(PGPATCHER_DIR);
+    [
+        // Registered from the SKSE mod's Root/ folder: Root Builder runs it from the game folder.
+        Executable {
+            title: MO2_SKSE_EXECUTABLE,
+            binary: skse::loader(layout),
+            arguments: "",
+            working_dir: game_dir.to_path_buf(),
+            toolbar: true,
+        },
+        Executable {
+            title: "Skyrim Special Edition",
+            binary: game_dir.join("SkyrimSE.exe"),
+            arguments: "",
+            working_dir: game_dir.to_path_buf(),
+            toolbar: false,
+        },
+        Executable {
+            title: "Skyrim Special Edition Launcher",
+            binary: game_dir.join("SkyrimSELauncher.exe"),
+            arguments: "",
+            working_dir: game_dir.to_path_buf(),
+            toolbar: false,
+        },
+        // `--autostart`: no launcher window, the output regenerated from scratch.
+        Executable {
+            title: MO2_PGPATCHER_EXECUTABLE,
+            binary: pgpatcher.join(PGPATCHER_EXE),
+            arguments: "--autostart",
+            working_dir: pgpatcher,
+            toolbar: false,
+        },
+    ]
+}
+
+/// Write MO2's programs into `[customExecutables]`, and the answers MO2 gives by itself in `[DialogChoices]`
+/// for PGPatcher, which doesn't need Steam: "Continue without starting Steam" when Steam is closed, and
+/// "Continue" when Steam runs as administrator. MO2 asks both before any program, because the game folder has
+/// `steam_api64.dll`.
+fn write_executables(ini: &mut IniDocument, layout: &Layout, game_dir: &Path) {
+    let executables = executables(layout, game_dir);
+    ini.remove_section("customExecutables");
+    ini.set("customExecutables", "size", &executables.len().to_string());
+    for (i, exe) in executables.iter().enumerate() {
+        let n = i + 1;
+        ini.set("customExecutables", &format!("{n}\\arguments"), exe.arguments);
+        ini.set("customExecutables", &format!("{n}\\binary"), &forward_slashes(&exe.binary));
+        ini.set("customExecutables", &format!("{n}\\hide"), "false");
+        ini.set("customExecutables", &format!("{n}\\ownicon"), "true");
+        ini.set("customExecutables", &format!("{n}\\steamAppID"), "");
+        ini.set("customExecutables", &format!("{n}\\title"), exe.title);
+        ini.set("customExecutables", &format!("{n}\\toolbar"), if exe.toolbar { "true" } else { "false" });
+        ini.set("customExecutables", &format!("{n}\\workingDirectory"), &forward_slashes(&exe.working_dir));
+    }
+    for question in ["steamQuery", "steamAdminQuery"] {
+        ini.set("DialogChoices", &format!("{question}\\{PGPATCHER_EXE}"), DIALOG_NO);
+    }
+}
+
+/// Write MO2's programs and its remembered answers again, the rest of `ModOrganizer.ini` kept. For workspaces
+/// set up before a program was added: [`crate::pgpatcher`] calls it before each run. MO2 must be closed: it
+/// writes its own copy back when it exits.
+pub fn register_executables(layout: &Layout) -> Result<()> {
+    let path = layout.mo2_ini();
+    let mut ini = IniDocument::load(&path)?;
+    write_executables(&mut ini, layout, &layout.stock_game());
+    ini.save(&path)
 }
 
 /// Write `portable.txt`, `ModOrganizer.ini` and the `Default` profile.
@@ -126,29 +202,7 @@ pub fn configure(ctx: &StepContext, layout: &Layout, game_dir: &Path, version: &
         ini.set("General", "version", version);
     }
 
-    let executables = [
-        // Registered from the SKSE mod's Root/ folder: Root Builder runs it from the game folder.
-        Executable { title: MO2_SKSE_EXECUTABLE, binary: skse::loader(layout), toolbar: true },
-        Executable { title: "Skyrim Special Edition", binary: game_dir.join("SkyrimSE.exe"), toolbar: false },
-        Executable {
-            title: "Skyrim Special Edition Launcher",
-            binary: game_dir.join("SkyrimSELauncher.exe"),
-            toolbar: false,
-        },
-    ];
-    ini.remove_section("customExecutables");
-    ini.set("customExecutables", "size", &executables.len().to_string());
-    for (i, exe) in executables.iter().enumerate() {
-        let n = i + 1;
-        ini.set("customExecutables", &format!("{n}\\arguments"), "");
-        ini.set("customExecutables", &format!("{n}\\binary"), &forward_slashes(&exe.binary));
-        ini.set("customExecutables", &format!("{n}\\hide"), "false");
-        ini.set("customExecutables", &format!("{n}\\ownicon"), "true");
-        ini.set("customExecutables", &format!("{n}\\steamAppID"), "");
-        ini.set("customExecutables", &format!("{n}\\title"), exe.title);
-        ini.set("customExecutables", &format!("{n}\\toolbar"), if exe.toolbar { "true" } else { "false" });
-        ini.set("customExecutables", &format!("{n}\\workingDirectory"), &forward_slashes(game_dir));
-    }
+    write_executables(&mut ini, layout, game_dir);
     rootbuilder::configure(&mut ini);
     ini.save(&ini_path)?;
     ctx.info("Wrote ModOrganizer.ini (portable instance, Stock Game as game path)");
@@ -593,11 +647,29 @@ mod tests {
 
         let ini = IniDocument::load(&layout.mo2_ini()).unwrap();
         assert_eq!(ini.get("General", "gameName"), Some("Skyrim Special Edition"));
-        assert_eq!(ini.get("customExecutables", "size"), Some("3"));
+        assert_eq!(ini.get("customExecutables", "size"), Some("4"));
         assert_eq!(ini.get("customExecutables", "1\\title"), Some("SKSE"));
         assert!(
             ini.get("customExecutables", "1\\binary").unwrap().ends_with("/MO2/mods/SKSE64/Root/skse64_loader.exe")
         );
+        assert_eq!(ini.get("customExecutables", "1\\arguments"), Some(""));
+        assert_eq!(ini.get("customExecutables", "4\\title"), Some("Sovngarde PGPatcher"));
+        assert_eq!(ini.get("customExecutables", "4\\arguments"), Some("--autostart"));
+        assert!(ini.get("customExecutables", "4\\binary").unwrap().ends_with("/Tools/PGPatcher/PGPatcher.exe"));
+        assert!(ini.get("customExecutables", "4\\workingDirectory").unwrap().ends_with("/Tools/PGPatcher"));
+        assert_eq!(ini.get("DialogChoices", "steamQuery\\PGPatcher.exe"), Some("65536"));
+
+        // A workspace set up before PGPatcher: its entry is added, the rest of the file kept.
+        let mut old = IniDocument::load(&layout.mo2_ini()).unwrap();
+        old.remove_section("customExecutables");
+        old.remove_section("DialogChoices");
+        old.set("customExecutables", "size", "3");
+        old.save(&layout.mo2_ini()).unwrap();
+        register_executables(&layout).unwrap();
+        let ini = IniDocument::load(&layout.mo2_ini()).unwrap();
+        assert_eq!(ini.get("customExecutables", "size"), Some("4"));
+        assert_eq!(ini.get("DialogChoices", "steamQuery\\PGPatcher.exe"), Some("65536"));
+        assert_eq!(ini.get("General", "gameName"), Some("Skyrim Special Edition"));
         assert_eq!(ini.get("Plugins", "RootBuilder\\autobuild"), Some("true"));
         assert!(layout.mo2().join("portable.txt").is_file());
 

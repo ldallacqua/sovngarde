@@ -18,7 +18,7 @@ use sovngarde_core::settings::{self, Settings};
 use sovngarde_core::workspace::Layout;
 use sovngarde_core::{
     clean, conflicts, context, coverage, curate, gametest, graphics, hardware, lab, launch, lint, listfeed,
-    listoptions, mo2, modlist, nexus, promote, snapshot, sseedit, status, tweaks, usage,
+    listoptions, mo2, modlist, nexus, pgpatcher, promote, snapshot, sseedit, status, tweaks, usage,
 };
 
 #[derive(Parser)]
@@ -381,6 +381,19 @@ enum CurateAction {
         /// The list's folder (with modlist.toml).
         #[arg(long, default_value = "modlist")]
         list: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Run PGPatcher for the release candidate (decision 0003): through MO2, nothing to click, into the mod
+    /// "Sovngarde PGPatcher (RC)" at the top of Curation, its plugins last. Run it after `curate sort`. Takes
+    /// minutes. MO2 is closed first. Without PGPatcher installed, shows its download; --yes installs it.
+    Pgpatcher {
+        /// Download and unpack PGPatcher into the workspace's Tools folder first: the owner said yes to this size.
+        #[arg(long)]
+        yes: bool,
+        /// Don't run: say whether the output is up to date with the lab's mods and load order.
+        #[arg(long, conflicts_with = "yes")]
+        check: bool,
         #[arg(long)]
         json: bool,
     },
@@ -1007,6 +1020,30 @@ fn print_diff(got: &promote::LabDiff) {
     );
 }
 
+fn print_pgpatcher(got: &pgpatcher::Run) {
+    println!(
+        "PGPatcher {} patched {} files for {} in {} s, into \"{}\".",
+        got.version, got.files, got.profile, got.seconds, got.output
+    );
+    if let Some(n) = got.truepbr_entries {
+        println!("It found {n} TruePBR entries in the mods.");
+    }
+    println!("Its plugins load last: {}", got.plugins.join(", "));
+    for (label, list) in [("Errors", &got.errors), ("Warnings", &got.warnings)] {
+        if list.is_empty() {
+            continue;
+        }
+        println!("{label} ({}):", list.len());
+        for message in list.iter().take(20) {
+            println!("  {message}");
+        }
+        if list.len() > 20 {
+            println!("  … {} more in its log", list.len() - 20);
+        }
+    }
+    println!("Its log: {}", got.log.display());
+}
+
 fn print_records(got: &sseedit::RecordReport) {
     println!(
         "SSEEdit compared {} records that {} take part in, with others, in {} s.",
@@ -1445,6 +1482,48 @@ fn run_curate(action: CurateAction, layout: &Layout) -> Result<()> {
             } else if !got.lab.cleaned.is_empty() {
                 println!("Add --write to put their hashes into modlist.toml.");
             }
+        }
+        CurateAction::Pgpatcher { yes, check, json } => {
+            if check {
+                let got = pgpatcher::status(layout, LAB_PROFILE, &pgpatcher::DEFAULT_PATCHERS)?;
+                if json {
+                    return print_json(&got);
+                }
+                match (&got.last, got.current) {
+                    (Some(last), true) => println!(
+                        "{LAB_PROFILE}'s PGPatcher output is up to date: {} files, made {}.",
+                        last.files,
+                        last.finished.format("%Y-%m-%d %H:%M UTC")
+                    ),
+                    (Some(last), false) => println!(
+                        "{LAB_PROFILE}'s PGPatcher output is out of date: the mods, the load order or the settings                          changed since {}. Run `curate pgpatcher`.",
+                        last.finished.format("%Y-%m-%d %H:%M UTC")
+                    ),
+                    (None, _) => println!("{LAB_PROFILE} has no PGPatcher output yet. Run `curate pgpatcher`."),
+                }
+                return Ok(());
+            }
+            let plan = pgpatcher::plan(layout);
+            let ctx = StepContext::new(StepId::Modlist, Arc::new(TerminalReporter), Arc::new(AtomicBool::new(false)));
+            if !plan.installed {
+                if !yes {
+                    if json {
+                        return print_json(&plan);
+                    }
+                    println!("PGPatcher {} (its official release on GitHub, GPL-3.0)", plan.version);
+                    println!("  from {}", plan.url);
+                    println!("  size {} bytes ({})", plan.size, human_bytes(plan.size));
+                    println!("  to   {}", plan.folder.display());
+                    println!("With the owner's yes on this file and size, run it again with --yes.");
+                    return Ok(());
+                }
+                pgpatcher::install(&ctx, layout, plan.size)?;
+            }
+            let got = pgpatcher::run(&ctx, layout, LAB_PROFILE, &pgpatcher::DEFAULT_PATCHERS)?;
+            if json {
+                return print_json(&got);
+            }
+            print_pgpatcher(&got);
         }
         CurateAction::Place { name, after, before, section, after_section, before_section, list, json } => {
             let to = match (after, before, section) {

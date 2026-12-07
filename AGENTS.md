@@ -51,6 +51,7 @@ cargo build -p sovngarde-loot                   # once, for `curate sort` (curat
 cargo run -p sovngarde-cli -- curate conflicts  # what the lab's trial mods share with other mods
 cargo run -p sovngarde-cli -- curate records    # what their records lose, through SSEEdit (`curate sseedit` installs it)
 cargo run -p sovngarde-cli -- curate clean      # clean Bethesda's dirty plugins with SSEEdit (`--write` records them)
+cargo run -p sovngarde-cli -- curate pgpatcher  # run PGPatcher for the release candidate (`--yes` installs it first)
 cargo run -p sovngarde-cli -- curate order      # the lab's load order against modlist.toml (`--write` copies it)
 cargo run -p sovngarde-cli -- curate diff       # the lab against the one-click install (`--record` first)
 cargo run -p sovngarde-cli -- curate usage 272  # the Wabbajack lists that use a mod, and the files they pin
@@ -131,7 +132,7 @@ the manifest entry, a check that the one-click install matches the lab, and a ch
   use for a GUI step no command covers; then build the command, so the next curator doesn't need the screen.
 - Never curate in the `Default` profile: the `modlist` step rewrites it.
 - Downloads need the owner's yes on the exact files and sizes. SSEEdit's pinned release (`curate sseedit --yes`)
-  is already approved.
+  and PGPatcher's (`curate pgpatcher --yes`) are already approved.
 - Use the owner's Nexus key only through `nexus::stored_key()`. Never print or log it, or a signed download link.
 
 ## UI changes — review before done

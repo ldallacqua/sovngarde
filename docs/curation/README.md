@@ -147,7 +147,10 @@ Curation happens in a test profile. Never in the player's profile.
 - **Curator tools:** `curate sort` runs LOOT's library through `sovngarde-loot`, a separate GPL program
   (`crates/loot`) that is never shipped to players. Build it once with `cargo build -p sovngarde-loot`.
   `curate sseedit` downloads SSEEdit's official release into `<workspace>\Tools\SSEEdit` (the owner approved that
-  download); `curate records` runs it without a click. Neither goes into a profile or the list.
+  download); `curate records` runs it without a click. Neither goes into a profile or the list. `curate pgpatcher`
+  downloads PGPatcher's official release into `<workspace>ToolsPGPatcher` the first time, and runs it for
+  `Curation` into the mod "Sovngarde PGPatcher (RC)" (decision
+  [0003](../../modlist/decisions/0003-pgpatcher-on-the-players-pc.md)).
 - **Mod folders are shared** between profiles. A trial mod's folder in `MO2/mods/` shows up in `Default` too,
   disabled. Leave it disabled there. Delete a rejected mod's folder at the end of the task.
 - **Two Play buttons.** The Ready stage's gold **Play** always starts the installed list (`Default`). While a
@@ -199,6 +202,7 @@ the lab and need MO2 closed. `conflicts`, `records`, `diff` and `coverage` only 
 | `curate sseedit` | Without `--yes`: SSEEdit's pinned release, its size and its folder. With `--yes`: downloads it from xEdit's GitHub release, checks size and BLAKE3, and unpacks it into `Tools\SSEEdit`. `--open` starts it with its window on `Curation`, every plugin loaded, for a look by hand. |
 | `curate records` | Runs SSEEdit without a click on `Curation` and lists each record where a plugin's change loses to a later plugin, with the fields it loses, per record and per plugin. Flags lost scripts, keywords, leveled list entries, navmeshes and other changes that matter, critical conflicts, and winners that undo every change. Same `--mod` and `--all`. About 15 seconds. |
 | `curate clean` | Cleans Bethesda's dirty plugins with SSEEdit's Quick Auto Clean, from the Stock Game's files, into the mod "Sovngarde Clean Masters" at the bottom of `Curation`, and reports each plugin's counts and hashes, then what LOOT still flags. Default: the plugins LOOT finds dirty; `--plugin <name>` (repeat it) names them. `--write` puts the hashes into `modlist.toml` as `[clean]`. SSEEdit runs minimized, nothing to click, about 6 minutes. MO2 must be closed. |
+| `curate pgpatcher` | Runs PGPatcher for `Curation` through MO2, nothing to click, after `curate sort`: the mod "Sovngarde PGPatcher (RC)" off while it runs, then on at the top with its plugins last. Reports the files, the TruePBR entries, the warnings and errors, and the log. Minutes. Closes MO2 first. Without PGPatcher installed, shows its download; `--yes` installs it first. `--check` runs nothing and says whether the output is up to date with the lab's mods and load order ([CONFLICTS.md](CONFLICTS.md), "Generated outputs"). |
 | `curate order` | Compares `Curation`'s load order with `plugins = [...]` in `modlist.toml`: new, gone and moved plugins, and active plugins left out because their mod has no `mods/<id>.toml` yet. `--write` puts the lab's order there, comments kept. |
 | `curate diff` | Compares `Curation` with the one-click install (`Default`): enabled mods in MO2 order, active plugins in load order, trial mods left, and each mod's files against the record `--record` takes before the Mod list stage. Reads files only. |
 | `curate coverage` | How many of the game's textures and meshes `Curation`'s mods replace (`Default` without a lab), by folder (`--depth`, `--under textures/architecture`). `--mod <name>` (repeat it; enabled or not) or `--file <mod> <file>` (from Nexus's index, nothing downloaded): how many those replace, and how many no other enabled mod does. Counts files, not looks. |
@@ -208,7 +212,7 @@ Over MCP the same tools are `curate_search`, `curate_info`, `curate_files`, `cur
 owner said yes to; `url` for a link), `curate_fomod`, `curate_install` (both take `choices`; `install` also `url`,
 `bundled` and `hide`), `curate_place` (`afterSection`, `beforeSection`), `curate_sort` (takes `list`),
 `curate_conflicts`, `curate_sseedit` (`confirmSize` installs, `open` opens), `curate_records`, `curate_clean` (takes
-`plugins`, `write` and `list`), `curate_order` (takes `list` and `write`), `curate_diff` (takes `record`), `curate_coverage` and `modlist_lint`.
+`plugins`, `write` and `list`), `curate_pgpatcher` (`confirmSize` installs PGPatcher first, `check` only checks), `curate_order` (takes `list` and `write`), `curate_diff` (takes `record`), `curate_coverage` and `modlist_lint`.
 
 **Flags are leads, not verdicts.** A `warn` flag is something to check before the mod can go in. An `info` flag is a
 fact worth knowing. The flags look for:
@@ -241,6 +245,7 @@ What the commands print from Nexus (versions, requirements, file lists, descript
 | Which records two plugins both change | `curate conflicts` | Exists |
 | Record conflicts: what a plugin's change loses | `curate records` (SSEEdit, no click); `curate sseedit --open` to look by hand | Exists |
 | Clean Bethesda's dirty plugins | `curate clean --write`; the `modlist` step repeats it for players | Exists ([0002](../../modlist/decisions/0002-clean-official-plugins.md)) |
+| Generated outputs: PGPatcher | `curate pgpatcher` in the lab | Exists in the lab ([0003](../../modlist/decisions/0003-pgpatcher-on-the-players-pc.md)). The `modlist` step for players: not yet |
 | Load order suggestion | `curate sort` (LOOT's library, through `sovngarde-loot`, with the list's rules) | Exists. Players' machines never run LOOT ("Load order" in [../MODLIST.md](../MODLIST.md)) |
 | The lab's load order into the manifest | `curate order --write` | Exists |
 | Compare the lab with the one-click install | `curate diff --record`, the Mod list stage, then `curate diff` ([MANIFEST.md](MANIFEST.md)) | Exists |
@@ -259,8 +264,8 @@ by hand twice is a command to build.
 - **Close MO2 before editing profile files.** MO2 rewrites `modlist.txt`, `plugins.txt` and `loadorder.txt` when
   it exits, and would undo the edit.
 - **Downloads need the owner's yes.** Show each file's name, Nexus mod and file id, and size, and the total. One
-  yes covers that batch. Anything beyond it gets asked again. One standing yes: SSEEdit's pinned release through
-  `curate sseedit --yes`.
+  yes covers that batch. Anything beyond it gets asked again. Standing yeses: SSEEdit's pinned release through
+  `curate sseedit --yes`, and PGPatcher's through `curate pgpatcher --yes`.
 - **Keep the docs true.** When a command, a step or a rule changes, the docs that describe it change in the same
   commit ("Docs stay current" in [../../AGENTS.md](../../AGENTS.md)).
 - **The owner's Nexus key stays secret.** Use it only through Sovngarde's code (`nexus::stored_key()`). Never print,
