@@ -221,6 +221,11 @@ The 54 files above went into `Curation` on 2026-12-07, with `curate install` and
   architecture, not important to solve now. Which ones isn't recorded yet.
 - **In list 0.5.0** (2026-12-07): all 55 files, in the lab's order, with the projected UV setting (`projected-snow`)
   and `[pgpatcher]`. ERM's PBR textures stay out.
+- **The one-click install** (2026-12-07): into `Default` it matches the lab (`curate diff`), and PGPatcher there
+  wrote the same 16,134 files and 2,478 TruePBR entries in 39 s. Its fingerprint differs from the lab's, as it
+  should: the settings name each profile's output, and the installer records its own archive names. The installed
+  list starts in 20 s and passed the in-world test (16 of 16, save and load). The modlist step downloaded the 55
+  files again (20 GB): its cache doesn't read the lab's archives in MO2's downloads.
 
 ## Not verified
 

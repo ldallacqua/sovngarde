@@ -128,9 +128,11 @@ new files, 20.0 GB; the list is now 23.0 GB. The manifest says `savesFrom = "0.5
 - **Needs:** Sovngarde 0.1.6 or newer (`minAppVersion`), which runs PGPatcher (manifest schema 4).
 - **Saves:** a new game. Northern Roads, NOTWL and Nordic Cut, IcyFixes and Better Dynamic Snow's DisableRefs change
   cells and placed objects a running save stores.
-- **Tested:** the owner played the release candidate for a few minutes: it looks good, with some bugs in the
-  architecture left for later. The candidate starts: main menu in 23 s, 11 of 11 SKSE plugins, nothing new in
-  Overwrite.
+- **Tested:** the one-click install into `Default` matches the lab (`curate diff`: 113 mods, 122 plugins, every
+  recorded file), and PGPatcher there wrote the lab's 16,134 files and 2,478 PBR entries, in 39 s. The installed
+  list starts (main menu in 20 s, 11 of 11 SKSE plugins, nothing new in Overwrite) and passed the in-world test:
+  16 of 16 stops, save and load, no crash log. The owner played the release candidate for a few minutes: it looks
+  good, with some bugs in the architecture left for later.
 - **Not tested:** distant terrain and trees, which keep the game's LOD until xLODGen and DynDOLOD run (expect seams at
   the LOD edge); how long PGPatcher takes on a slower PC; VRAM at 2k on a mid-range card; an existing save.
 
