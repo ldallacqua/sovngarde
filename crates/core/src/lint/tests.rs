@@ -130,6 +130,32 @@ fn a_reviewed_list_passes_and_each_slip_is_named() {
 }
 
 #[test]
+fn a_list_that_runs_pgpatcher_was_tested_with_this_apps_pgpatcher() {
+    let (_dir, list) = repo();
+    let with = |version: &str| {
+        let spec = format!(
+            "[pgpatcher]
+version = \"{version}\"
+patchers = [\"truepbr\", \"parallax\"]
+
+[game]"
+        );
+        write(&list.join("modlist.toml"), &LIST.replace("0.1.0", "0.1.6").replace("[game]", &spec));
+        build(&list);
+        lint(&list, None, None)
+    };
+    let got = with(crate::constants::PGPATCHER_VERSION);
+    assert!(got.checks.contains(&"pgpatcher"));
+    assert!(!got.findings.iter().any(|f| f.check == "pgpatcher"), "{:?}", messages(&got, Severity::Error));
+    let got = with("2.4.0");
+    let errors = messages(&got, Severity::Error).join(
+        "
+",
+    );
+    assert!(errors.contains("tested with PGPatcher 2.4.0, but this app runs"), "{errors}");
+}
+
+#[test]
 fn decision_checks_read_mods_pins_sections_and_the_load_order() {
     let (_dir, list) = repo();
     let sources = manifest::load_sources(&list).unwrap();

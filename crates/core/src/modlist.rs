@@ -162,10 +162,16 @@ pub struct ModlistStatus {
     pub download_size: u64,
     /// List version recorded in the lockfile.
     pub installed_version: Option<String>,
-    /// The lockfile matches the list, every mod is installed, and Bethesda's plugins are cleaned as the list says.
+    /// The lockfile matches the list, every mod is installed, Bethesda's plugins are cleaned as the list says, and
+    /// PGPatcher's output matches the mods.
     pub up_to_date: bool,
+    /// All of that but PGPatcher's output: what the `modlist` step installs is there. Not sent to the app.
+    #[serde(skip)]
+    pub mods_current: bool,
     /// Bethesda's plugins the list cleans, each with its state (`crate::clean::view`). None: the list cleans none.
     pub clean: Option<crate::clean::CleanView>,
+    /// PGPatcher's run after the mods (`crate::pgpatcher::view`). None: the list doesn't run it.
+    pub pgpatcher: Option<crate::pgpatcher::View>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -248,11 +254,13 @@ pub fn status(layout: &Layout, manifest: &Manifest) -> ModlistStatus {
         .filter(|(_, state)| **state != ModState::Installed)
         .map(|(m, _)| m.download_size())
         .sum();
-    let up_to_date = lock
+    let mods_current = lock
         .as_ref()
         .is_some_and(|l| l.name == manifest.name && l.version == manifest.version && l.plugins == manifest.plugins)
         && mods.iter().all(|m| m.state == ModState::Installed)
         && crate::clean::is_current(layout, manifest.clean.as_ref());
+    let pgpatcher = crate::pgpatcher::view(layout, manifest.pgpatcher.as_ref());
+    let up_to_date = mods_current && pgpatcher.as_ref().is_none_or(|p| p.current);
     ModlistStatus {
         name: manifest.name.clone(),
         version: manifest.version.clone(),
@@ -264,7 +272,9 @@ pub fn status(layout: &Layout, manifest: &Manifest) -> ModlistStatus {
         download_size,
         installed_version: lock.map(|l| l.version),
         up_to_date,
+        mods_current,
         clean: crate::clean::view(layout, manifest.clean.as_ref()),
+        pgpatcher,
     }
 }
 

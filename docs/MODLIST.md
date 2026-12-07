@@ -334,6 +334,33 @@ plugins = [
   `.sovngarde\clean-report.json`, which the step writes after each plugin; `clean::view` gives `ModlistStatus.clean`.
   The list update cards say when an update brings a cleaning not yet run (`ListUpdate.cleanPlugins`).
 
+### PGPatcher (built 2026-12-07)
+
+`[pgpatcher]` in `modlist.toml` runs PGPatcher on the player's PC after the mods
+([decision 0003](../modlist/decisions/0003-pgpatcher-on-the-players-pc.md)):
+
+```toml
+[pgpatcher]
+version = "2.5.0"
+patchers = ["truepbr", "parallax", "complex-material", "parallax-to-cm", "fix-sss", "hair-flow-map"]
+```
+
+- `version` is the PGPatcher the lab ran. `modlist lint` fails when it isn't the one this app pins
+  (`PGPATCHER_VERSION`), and warns when the lab's output (`curate pgpatcher`) isn't current with these patchers.
+- **The `modlist` step,** last, after the mods, the load order and the list settings: when `Default`'s output
+  isn't current (`pgpatcher::is_current`), it downloads the pinned PGPatcher into `Tools\PGPatcher` (GitHub release,
+  size and BLAKE3 checked) if needed and runs it through MO2 into the mod "Sovngarde PGPatcher", nothing to click.
+  The output goes on top and its plugins last. When the mods are all in and only the output is out of date, the step
+  runs PGPatcher alone. When it is current, the step only puts it back on top. A list without `[pgpatcher]` turns the
+  output off (`pgpatcher::retire`).
+- The list counts as up to date only when the output is current (`ModlistStatus.upToDate`). The Mod list stage
+  counts as done once a run finished (`StatusReport.pgpatcher` isn't `missing`).
+- **What the player sees:** a "Patch meshes for the PBR textures" row in the Mod list stage, after the mods. While
+  it runs, the phase, PGPatcher's own count and the time so far, from `.sovngarde\pgpatcher\Default.live.json`
+  (`pgpatcher::view` gives `ModlistStatus.pgpatcher`); then the files it patched and its warnings. Amber "Out of
+  date" with "Run PGPatcher again" after a change in MO2; ember "Stopped" with the phase and "Open PGPatcher's log"
+  when a run stopped. The Ready screen shows an amber card for both.
+
 ### List updates (built 2026-12-04)
 
 The list ships without an app release, as Nolvus does (`crates/core/src/listfeed.rs`):

@@ -11,6 +11,9 @@
 //! | [`is_current`] | Whether a profile's output was made from its mods, load order and settings as they are now. |
 //! | [`status`] | That, with whether PGPatcher is installed and what the last run made. |
 //! | [`last_run`] | What the last run of a profile made. |
+//! | [`view`] | The installed list's run for the Mod list stage: up to date or not, live while it runs, the last run. |
+//! | [`keep_on_top`] | Puts a current output back at the top, its plugins last, after the list's mods moved. |
+//! | [`retire`] | Turns a profile's output off when the list no longer runs PGPatcher. |
 //!
 //! PGPatcher only runs inside MO2's virtual Data folder, so MO2 starts it (`moshortcut`), with the profile
 //! selected and the "Sovngarde PGPatcher" program that [`mo2::register_executables`] writes (`--autostart`: no
@@ -32,7 +35,7 @@ use crate::constants::{
     PGPATCHER_URL, PGPATCHER_VERSION,
 };
 use crate::error::IoContext;
-use crate::events::StepContext;
+use crate::events::{ProgressPhase, StepContext};
 use crate::ini::IniDocument;
 use crate::workspace::Layout;
 use crate::{Error, Result, archive, download, launch, mo2, modlist, plugin};
@@ -43,7 +46,8 @@ pub const OUTPUT_DEFAULT: &str = "Sovngarde PGPatcher";
 pub const OUTPUT_CANDIDATE: &str = "Sovngarde PGPatcher (RC)";
 /// Written next to the program: the version [`install`] unpacked.
 const VERSION_FILE: &str = "sovngarde-version.txt";
-/// Under the workspace's state folder: one record per profile, `pgpatcher\<profile>.json`.
+/// Under the workspace's state folder: one record per profile, `pgpatcher\<profile>.json`, and while a run is under
+/// way (or after one that stopped) `pgpatcher\<profile>.live.json`.
 const STATE_DIR: &str = "pgpatcher";
 /// `notes` in the output mod's `meta.ini`. PGPatcher keeps `meta.ini` and refuses any other file it didn't write.
 const OUTPUT_NOTE: &str = "PGPatcher's output, made on this PC by Sovngarde (decision 0003)";
@@ -101,10 +105,27 @@ pub enum Patcher {
     Parallax,
     /// Meshes get the complex material maps (`_m` with an alpha channel) that mods provide.
     ComplexMaterial,
+    /// "Upgrade Parallax to Complex Material": where a mesh can't take parallax, its height map becomes a complex
+    /// material one, made on the GPU. PGPatcher's tooltip calls it highly recommended.
+    ParallaxToCm,
+    /// "Fix Vanilla Subsurface Scattering": meshes that reuse their color map as the subsurface map (vanilla
+    /// foliage, mostly) get a real one, made from it.
+    FixSss,
+    /// "Add Hair Flow Map": hair meshes get the `_flow.dds` next to their normal map (Hair Specular's flow maps).
+    /// It makes no map: without flow map textures it changes nothing.
+    HairFlowMap,
 }
 
-/// PGPatcher's own defaults (parallax, complex material) and TruePBR, for the PBR set.
-pub const DEFAULT_PATCHERS: [Patcher; 3] = [Patcher::TruePbr, Patcher::Parallax, Patcher::ComplexMaterial];
+/// What the list runs: PGPatcher's defaults (parallax, complex material), TruePBR for the PBR set, and the three
+/// the owner turned on on 2026-12-07 (parallax to complex material, the subsurface fix, hair flow maps).
+pub const DEFAULT_PATCHERS: [Patcher; 6] = [
+    Patcher::TruePbr,
+    Patcher::Parallax,
+    Patcher::ComplexMaterial,
+    Patcher::ParallaxToCm,
+    Patcher::FixSss,
+    Patcher::HairFlowMap,
+];
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -205,6 +226,114 @@ pub fn is_output_plugin(name: &str) -> bool {
             .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
+/// Where a run is, from PGPatcher's log: the Mod list stage names it, and counts what PGPatcher counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Phase {
+    /// MO2 is starting PGPatcher; its log isn't there yet.
+    Starting,
+    /// It reads the load order: the mods' loose files and archives.
+    Files,
+    /// "Loading NIFs": it reads every mesh.
+    Meshes,
+    /// "Mesh Patcher": it writes the patched meshes.
+    Patching,
+    /// "Texture Patcher": it makes the textures some patchers need (complex material, subsurface).
+    Textures,
+    /// It saves its plugins.
+    Saving,
+}
+
+/// A run under way, or the last one that stopped. Saved as `.sovngarde\pgpatcher\<profile>.live.json` while it runs,
+/// removed when it finishes; one that stopped keeps the reason.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Live {
+    pub started: DateTime<Utc>,
+    pub phase: Phase,
+    /// PGPatcher's own count in this phase: done and total (meshes, textures).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count: Option<(u64, u64)>,
+    /// Why the run stopped. None while it runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed: Option<String>,
+}
+
+/// The phase a log message starts, and PGPatcher's count when it gives one ("Loading NIFs Progress: 279/27840
+/// [1%]"). None for a message that doesn't change the phase.
+fn phase_of(message: &str) -> Option<(Phase, Option<(u64, u64)>)> {
+    let count = || {
+        let rest = message.split_once("Progress: ")?.1;
+        let (done, rest) = rest.split_once('/')?;
+        let total = rest.split_whitespace().next()?;
+        Some((done.trim().parse().ok()?, total.parse().ok()?))
+    };
+    let starts = |prefixes: &[&str]| prefixes.iter().any(|p| message.starts_with(p));
+    if starts(&["Loading NIFs"]) {
+        Some((Phase::Meshes, count()))
+    } else if starts(&["Mesh Patcher"]) {
+        Some((Phase::Patching, count()))
+    } else if starts(&["Texture Patcher"]) {
+        Some((Phase::Textures, count()))
+    } else if starts(&["Saving Plugins", "Installing default dynamic cubemap", "Saved update cache"]) {
+        Some((Phase::Saving, None))
+    } else if starts(&["Welcome to PGPatcher", "Opening Data Folder", "Initializing", "Populating mods", "Adding "]) {
+        Some((Phase::Files, None))
+    } else {
+        None
+    }
+}
+
+/// The live record of a run, written when its phase or count changes (once per look at the log at most).
+struct Tracker {
+    path: PathBuf,
+    live: Live,
+    changed: bool,
+}
+
+impl Tracker {
+    fn start(path: PathBuf) -> Result<Self> {
+        let mut tracker = Self {
+            path,
+            live: Live { started: Utc::now(), phase: Phase::Starting, count: None, failed: None },
+            changed: true,
+        };
+        if let Some(parent) = tracker.path.parent() {
+            std::fs::create_dir_all(parent).at(parent)?;
+        }
+        tracker.save();
+        Ok(tracker)
+    }
+
+    fn set(&mut self, phase: Phase, count: Option<(u64, u64)>) {
+        if self.live.phase != phase || (count.is_some() && self.live.count != count) {
+            self.live.count = if self.live.phase == phase { count.or(self.live.count) } else { count };
+            self.live.phase = phase;
+            self.changed = true;
+        }
+    }
+
+    /// A failed write only costs the stage a step of its progress.
+    fn save(&mut self) {
+        if self.changed
+            && let Ok(text) = serde_json::to_string(&self.live)
+        {
+            let _ = std::fs::write(&self.path, text);
+            self.changed = false;
+        }
+    }
+
+    fn fail(&mut self, why: &str) {
+        self.live.failed = Some(why.to_string());
+        self.changed = true;
+        self.save();
+    }
+
+    fn finish(self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
 /// What a run made, and from what. Saved as `.sovngarde\pgpatcher\<profile>.json`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -241,47 +370,82 @@ pub fn run(ctx: &StepContext, layout: &Layout, profile: &str, patchers: &[Patche
         )));
     }
     let output = output_mod(profile)?;
-    let profile_dir = layout.mo2().join("profiles").join(profile);
-    if !profile_dir.join("modlist.txt").is_file() {
-        return Err(Error::Precondition(format!("MO2 has no profile named '{profile}'.")));
-    }
-    if launch::session(layout).game_running {
-        return Err(Error::Precondition("Skyrim is running. Quit it, then run PGPatcher again.".into()));
-    }
-    let exe = plan.folder.join(PGPATCHER_EXE);
-    if !launch::processes_of(&exe).is_empty() {
-        return Err(Error::Precondition("PGPatcher is already running. Close it, then try again.".into()));
-    }
-    if launch::mo2_running(layout) {
-        launch::close_mo2(layout, MO2_CLOSE_TIMEOUT);
-        if launch::mo2_running(layout) {
-            return Err(Error::Precondition(
-                "Mod Organizer 2 is open and didn't close. Close it, then run PGPatcher again.".into(),
-            ));
+    // From here the Mod list stage follows the run, and sees why it stopped.
+    let mut tracker = Tracker::start(live_path(layout, profile))?;
+    let result = (|| {
+        let profile_dir = layout.mo2().join("profiles").join(profile);
+        if !profile_dir.join("modlist.txt").is_file() {
+            return Err(Error::Precondition(format!("MO2 has no profile named '{profile}'.")));
         }
-    }
+        if launch::session(layout).game_running {
+            return Err(Error::Precondition("Skyrim is running. Quit it, then run PGPatcher again.".into()));
+        }
+        let exe = plan.folder.join(PGPATCHER_EXE);
+        if !launch::processes_of(&exe).is_empty() {
+            return Err(Error::Precondition("PGPatcher is already running. Close it, then try again.".into()));
+        }
+        if launch::mo2_running(layout) {
+            launch::close_mo2(layout, MO2_CLOSE_TIMEOUT);
+            if launch::mo2_running(layout) {
+                return Err(Error::Precondition(
+                    "Mod Organizer 2 is open and didn't close. Close it, then run PGPatcher again.".into(),
+                ));
+            }
+        }
 
-    mo2::select_profile(layout, profile)?;
-    mo2::register_executables(layout)?;
-    let output_dir = layout.mo2_mods().join(output);
-    let settings = settings(layout, &output_dir, patchers);
-    let cfg = plan.folder.join("cfg");
-    std::fs::create_dir_all(&cfg).at(&cfg)?;
-    let path = cfg.join("settings.json");
-    std::fs::write(&path, serde_json::to_string_pretty(&settings)?).at(&path)?;
-    prepare_output(layout, &profile_dir, output, &output_dir)?;
-    let state = state_path(layout, profile);
-    if state.exists() {
-        std::fs::remove_file(&state).at(&state)?;
-    }
-    let log = plan.folder.join("log").join("PGPatcher.log");
-    remove_old_logs(&log);
+        mo2::select_profile(layout, profile)?;
+        mo2::register_executables(layout)?;
+        let output_dir = layout.mo2_mods().join(output);
+        let settings = settings(layout, &output_dir, patchers);
+        let cfg = plan.folder.join("cfg");
+        std::fs::create_dir_all(&cfg).at(&cfg)?;
+        let path = cfg.join("settings.json");
+        std::fs::write(&path, serde_json::to_string_pretty(&settings)?).at(&path)?;
+        prepare_output(layout, &profile_dir, output, &output_dir)?;
+        let state = state_path(layout, profile);
+        if state.exists() {
+            std::fs::remove_file(&state).at(&state)?;
+        }
+        let log = plan.folder.join("log").join("PGPatcher.log");
+        remove_old_logs(&log);
 
-    ctx.progress(None, format!("Starting PGPatcher {PGPATCHER_VERSION} through Mod Organizer 2 ({profile})"));
-    launch::spawn_detached(&layout.mo2_exe(), &[&format!("moshortcut://:{MO2_PGPATCHER_EXECUTABLE}")], &layout.mo2())?;
-    let watched = watch(ctx, layout, &exe, &log);
-    wait_for_mo2(layout);
-    let watched = watched?;
+        ctx.phase_progress(
+            ProgressPhase::Pgpatcher,
+            None,
+            format!("Starting PGPatcher {PGPATCHER_VERSION} through Mod Organizer 2 ({profile})"),
+        );
+        launch::spawn_detached(
+            &layout.mo2_exe(),
+            &[&format!("moshortcut://:{MO2_PGPATCHER_EXECUTABLE}")],
+            &layout.mo2(),
+        )?;
+        let watched = watch(ctx, layout, &exe, &log, &mut tracker);
+        wait_for_mo2(layout);
+        finish_run(ctx, layout, profile, patchers, output, &profile_dir, &output_dir, &settings, &state, &log, watched?)
+    })();
+    match &result {
+        Ok(_) | Err(Error::Cancelled) => tracker.finish(),
+        Err(e) => tracker.fail(&e.to_string()),
+    }
+    result
+}
+
+/// After PGPatcher exits: what its log says becomes the run's record, or the error that stopped it.
+#[allow(clippy::too_many_arguments)]
+fn finish_run(
+    ctx: &StepContext,
+    layout: &Layout,
+    profile: &str,
+    patchers: &[Patcher],
+    output: &str,
+    profile_dir: &Path,
+    output_dir: &Path,
+    settings: &Value,
+    state: &Path,
+    log: &Path,
+    watched: Watched,
+) -> Result<Run> {
+    let (profile_dir, output_dir, log) = (profile_dir.to_path_buf(), output_dir.to_path_buf(), log.to_path_buf());
     let seconds = match watched.end.clone().unwrap_or(End::Stopped) {
         End::Done { seconds } => seconds,
         End::Critical(message) => return Err(failure(&format!("PGPatcher stopped with an error: {message}"), &log)),
@@ -323,7 +487,7 @@ pub fn run(ctx: &StepContext, layout: &Layout, profile: &str, patchers: &[Patche
         output: output.to_string(),
         version: PGPATCHER_VERSION.to_string(),
         patchers: sorted(patchers),
-        fingerprint: fingerprint(layout, &profile_dir, &settings),
+        fingerprint: fingerprint(layout, &profile_dir, settings),
         finished: Utc::now(),
         seconds,
         files: count_files(&output_dir),
@@ -333,8 +497,8 @@ pub fn run(ctx: &StepContext, layout: &Layout, profile: &str, patchers: &[Patche
         errors: watched.errors,
         log,
     };
-    std::fs::create_dir_all(state.parent().unwrap_or(&state)).at(&state)?;
-    std::fs::write(&state, serde_json::to_string_pretty(&run)?).at(&state)?;
+    std::fs::create_dir_all(state.parent().unwrap_or(state)).at(state)?;
+    std::fs::write(state, serde_json::to_string_pretty(&run)?).at(state)?;
     ctx.success(format!(
         "PGPatcher patched {} files in {} s into \"{output}\" ({} warnings, {} errors)",
         run.files,
@@ -391,6 +555,91 @@ fn state_path(layout: &Layout, profile: &str) -> PathBuf {
     layout.internal().join(STATE_DIR).join(format!("{profile}.json"))
 }
 
+fn live_path(layout: &Layout, profile: &str) -> PathBuf {
+    layout.internal().join(STATE_DIR).join(format!("{profile}.live.json"))
+}
+
+/// PGPatcher's log: the last run's, of either profile.
+pub fn log_path(layout: &Layout) -> PathBuf {
+    folder(layout).join("log").join("PGPatcher.log")
+}
+
+/// The installed list's PGPatcher, for the Mod list stage ([`view`]).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct View {
+    /// The PGPatcher this app runs.
+    pub version: String,
+    pub patchers: Vec<Patcher>,
+    /// `Default`'s output was made from its mods and load order as they are now ([`is_current`]).
+    pub current: bool,
+    /// The run under way, or the last one that stopped (`failed` says why). None once a run finished.
+    pub live: Option<Live>,
+    /// The last run that finished.
+    pub last: Option<Run>,
+}
+
+/// Where an output stands, for the Ready screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum OutputState {
+    /// Made from the mods and load order as they are now.
+    Current,
+    /// A run finished, but the mods, the load order or the patchers changed since.
+    Stale,
+    /// No run finished: the last one stopped, or none ran.
+    Missing,
+}
+
+impl View {
+    pub fn state(&self) -> OutputState {
+        match (self.current, &self.last) {
+            (true, _) => OutputState::Current,
+            (false, Some(_)) => OutputState::Stale,
+            (false, None) => OutputState::Missing,
+        }
+    }
+}
+
+/// The installed list's PGPatcher (`Default`), when the list runs it. Reads three small files and the mods'
+/// `meta.ini`: fast enough for each look while the `modlist` step runs.
+pub fn view(layout: &Layout, spec: Option<&crate::manifest::PgPatcherSpec>) -> Option<View> {
+    let spec = spec?;
+    let live = std::fs::read_to_string(live_path(layout, MO2_PROFILE)).ok().and_then(|t| serde_json::from_str(&t).ok());
+    Some(View {
+        version: PGPATCHER_VERSION.to_string(),
+        patchers: sorted(&spec.patchers),
+        current: is_current(layout, MO2_PROFILE, &spec.patchers),
+        live,
+        last: last_run(layout, MO2_PROFILE),
+    })
+}
+
+/// A current output stays where it must load: on top of the profile's mods, its plugins last. The `modlist` step
+/// calls it when it doesn't run PGPatcher, since placing the list's mods moves them above it.
+pub fn keep_on_top(layout: &Layout, profile: &str) -> Result<()> {
+    let (Ok(output), Some(run)) = (output_mod(profile), last_run(layout, profile)) else { return Ok(()) };
+    let profile_dir = layout.mo2().join("profiles").join(profile);
+    if !layout.mo2_mods().join(output).is_dir() {
+        return Ok(());
+    }
+    mo2::enable_at_top(&profile_dir, output)?;
+    put_plugins_last(&profile_dir, &run.plugins)
+}
+
+/// The list no longer runs PGPatcher: the profile's output goes off and its plugins out of the load order. The
+/// folder stays, as MO2 keeps a mod the player turned off.
+pub fn retire(layout: &Layout, profile: &str) -> Result<bool> {
+    let output = output_mod(profile)?;
+    let profile_dir = layout.mo2().join("profiles").join(profile);
+    let on = mo2::read_modlist_in(&profile_dir).iter().any(|m| m.enabled && m.name.eq_ignore_ascii_case(output));
+    if on {
+        mo2::set_mods_enabled_in(&profile_dir, &[(output.to_string(), false)])?;
+        remove_plugins(&profile_dir, is_output_plugin)?;
+    }
+    Ok(on)
+}
+
 fn sorted(patchers: &[Patcher]) -> Vec<Patcher> {
     let mut list = patchers.to_vec();
     list.sort();
@@ -423,8 +672,12 @@ pub(crate) fn settings(layout: &Layout, output_dir: &Path, patchers: &[Patcher])
                 "complexmaterial": on(Patcher::ComplexMaterial),
                 "truepbr": on(Patcher::TruePbr),
             },
-            "shadertransforms": { "parallaxtocm": false },
-            "postpatcher": { "disableprepatchedmaterials": true, "fixsss": false, "hairflowmap": false },
+            "shadertransforms": { "parallaxtocm": on(Patcher::ParallaxToCm) },
+            "postpatcher": {
+                "disableprepatchedmaterials": true,
+                "fixsss": on(Patcher::FixSss),
+                "hairflowmap": on(Patcher::HairFlowMap),
+            },
             "globalpatcher": { "recalculatebounds": false },
         }
     })
@@ -536,7 +789,7 @@ struct Watched {
 
 /// Follow the log until PGPatcher finishes, fails, exits, or goes quiet, showing its steps as progress, then close
 /// what it left open.
-fn watch(ctx: &StepContext, layout: &Layout, exe: &Path, log: &Path) -> Result<Watched> {
+fn watch(ctx: &StepContext, layout: &Layout, exe: &Path, log: &Path, tracker: &mut Tracker) -> Result<Watched> {
     let mut tail = LogTail::new(log);
     let mut watched = Watched::default();
     let started = Instant::now();
@@ -554,7 +807,13 @@ fn watch(ctx: &StepContext, layout: &Layout, exe: &Path, log: &Path) -> Result<W
         }
         for line in parse_log(&lines) {
             read_line(ctx, &mut watched, &line);
+            if line.level == "info"
+                && let Some((phase, count)) = phase_of(&line.message)
+            {
+                tracker.set(phase, count);
+            }
         }
+        tracker.save();
         let running = !launch::processes_of(exe).is_empty();
         seen_running |= running;
         let end = match watched.end.take() {
@@ -597,7 +856,7 @@ fn read_line(ctx: &StepContext, watched: &mut Watched, line: &LogLine) {
                 watched.truepbr_entries = Some(n);
             }
             let short: String = line.message.chars().take(160).collect();
-            ctx.progress(None, format!("PGPatcher: {short}"));
+            ctx.phase_progress(ProgressPhase::Pgpatcher, None, format!("PGPatcher: {short}"));
         }
         _ => {}
     }

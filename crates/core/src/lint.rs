@@ -74,6 +74,9 @@ pub fn lint(list: &Path, layout: Option<&Layout>, nexus: Option<&dyn Transport>)
             if let Some(layout) = layout {
                 check_plugins(&mut lint, layout, &sources);
                 check_lab(&mut lint, layout, list);
+                if let Some(manifest) = &manifest {
+                    check_lab_pgpatcher(&mut lint, layout, manifest);
+                }
             }
             if let (Some(t), Some(manifest)) = (nexus, &manifest) {
                 check_nexus(&mut lint, t, manifest);
@@ -148,7 +151,37 @@ fn check_manifest(lint: &mut Lint, list: &Path, sources: &Sources) -> Option<Man
             ),
         );
     }
+    if let Some(spec) = &manifest.pgpatcher {
+        lint.checks.push("pgpatcher");
+        if spec.version != crate::constants::PGPATCHER_VERSION {
+            lint.add(
+                Severity::Error,
+                "pgpatcher",
+                format!(
+                    "[pgpatcher] was tested with PGPatcher {}, but this app runs {}: players would patch with another                      PGPatcher than the lab. Run `sovngarde curate pgpatcher` with this app and set the version it ran.",
+                    spec.version,
+                    crate::constants::PGPATCHER_VERSION
+                ),
+            );
+        }
+    }
     Some(manifest)
+}
+
+/// The lab's PGPatcher output (`curate pgpatcher`) was made with the list's patchers, from the lab as it is now: what
+/// the owner tested is what players' PCs make.
+fn check_lab_pgpatcher(lint: &mut Lint, layout: &Layout, manifest: &Manifest) {
+    let Some(spec) = &manifest.pgpatcher else { return };
+    if !lab::profile(layout).join("modlist.txt").is_file() {
+        return;
+    }
+    if !crate::pgpatcher::is_current(layout, crate::constants::LAB_PROFILE, &spec.patchers) {
+        lint.add(
+            Severity::Warn,
+            "pgpatcher",
+            "The lab's PGPatcher output isn't from the lab as it is now, with the list's patchers: the owner's test              didn't see what players' PCs make. Run `sovngarde curate pgpatcher` and test again.",
+        );
+    }
 }
 
 /// Each mod file carries the review's comments.

@@ -64,7 +64,10 @@ change.
 5. **Turn the profile's output mod off** in its `modlist.txt`.
 6. **Start it:** `ModOrganizer.exe "moshortcut://:Sovngarde PGPatcher"` (`spawn_detached`, as Play). Root Builder
    copies the root files as it does for the game.
-7. **Watch the log.** Its step lines feed the progress. On "PGPatcher took N seconds to complete", close the
+7. **Watch the log.** Its step lines feed the progress: the phase (reading the mods' files, loading meshes, patching
+   meshes, checking textures, saving) and PGPatcher's own count go into `.sovngarde\pgpatcher\<profile>.live.json`
+   with the start time, which the Mod list stage reads each second. A run that stops keeps that file with the reason;
+   a finished one removes it. On "PGPatcher took N seconds to complete", close the
    completion window by code (`WM_CLOSE`). On a `[critical]` line, keep the message, close the "Critical Error"
    box the same way, and fail. If the log stops changing for 10 minutes, end PGPatcher and fail.
 8. **Wait for PGPatcher and MO2 to exit.** MO2 saves its profile on exit, so the next edits wait for it.
@@ -76,18 +79,46 @@ change.
 The inputs' fingerprint: PGPatcher's version, the settings, and the profile's `modlist.txt` and `plugins.txt` with
 the output's own lines left out. A different fingerprint means the output is out of date.
 
+### The patchers
+
+The list names them in `[pgpatcher]`; the lab runs the same six (`pgpatcher::DEFAULT_PATCHERS`). PGPatcher's own
+names, from its options window:
+
+- **TruePBR**: points meshes at the PBR texture sets the mods ship.
+- **Parallax** and **Complex Material**: set up meshes for the height maps and environment masks the mods ship.
+- **Upgrade Parallax to Complex Material** (`parallax-to-cm`): turns parallax textures into complex material ones.
+- **Fix Vanilla Subsurface Scattering** (`fix-sss`): the game's skin-like materials get subsurface scattering that
+  Community Shaders draws. 15 such textures in the lab.
+- **Add Hair Flow Map** (`hair-flow-map`): hair meshes get flow maps for Community Shaders' Hair Specular. Vanilla
+  Hair Flow Maps (mod 149011) ships them for the base game's hair; 365 meshes in the lab point at them.
+
+With all six on, the lab's run of 2026-12-07 took 44 seconds by PGPatcher's count and wrote 16,134 files, with 2,478 TruePBR
+entries and one warning (a voice file with a non-ASCII name in the game's own archive).
+
 ### The installed list (`Default`, every player)
 
 - **Output mod:** `Sovngarde PGPatcher`.
 - **When:** the `modlist` step, after the mods, the load order and the list settings, when the list has
-  `[pgpatcher]` and `Default`'s output is out of date. A list update with any mod change runs it again.
+  `[pgpatcher]` and `Default`'s output is out of date. A list update with any mod change runs it again. When the
+  mods are all in and only the output is out of date, the step runs PGPatcher alone. When the output is current,
+  the step puts it back on top, since placing the list's mods moves them above it.
+- **PGPatcher itself** downloads in the same step, from the pinned GitHub release, without another yes: the list
+  asks for it, as it asks for SSEEdit.
+- **A list without `[pgpatcher]`** (an older one, after an app update) turns `Default`'s output off and takes its
+  plugins out of the load order. The folder stays.
 - **What the player sees:** a row in the Mod list stage after the mods, shaped like the cleaning row: the step
-  PGPatcher is on, the time so far, then the files it patched and any warnings.
-- **The list counts as installed** only when the output is current, as with the cleaning.
-- **If it fails:** the step stops with PGPatcher's message, "Try again" and "Open the log". The mods stay
-  installed. The game still starts, but the Ready screen says most PBR textures won't show until it runs.
-- **Mods the player changes in MO2:** the Ready screen compares the fingerprint (two small files). When it
-  differs, an amber card offers "Run PGPatcher again". Play isn't blocked.
+  PGPatcher is on with its own count ("12,408 of 26,189 meshes") and the time so far, then the files it patched,
+  the time, the TruePBR entries, its plugins and any warnings, in PGPatcher's words, with a credit and a link to
+  its source. The rail says "Patching meshes with PGPatcher". There is no overall fraction: PGPatcher's phases
+  don't take known shares of the run.
+- **The list counts as up to date** only when the output is current. The Mod list stage counts as done once a run
+  finished: an output made out of date by changes in MO2 doesn't send the player back.
+- **If it fails:** the step stops with PGPatcher's message, and the stage asks for attention. The row says at which
+  phase it stopped, that the mods are installed and that "Try again" runs only PGPatcher, with "Open PGPatcher's
+  log". The game still starts; the Ready screen says the PBR textures are missing their patched meshes and offers
+  "Run PGPatcher".
+- **Mods the player changes in MO2:** the fingerprint differs (two small files). The row turns amber with "Run
+  PGPatcher again", and the Ready screen shows an amber card with "Run PGPatcher". Play isn't blocked.
 
 ### The release candidate (`Curation`, the lab)
 
@@ -95,21 +126,23 @@ the output's own lines left out. A different fingerprint means the output is out
   disabled, as it does with trial mods. Each profile enables only its own.
 - **The curator** runs it with `curate pgpatcher` (MCP `curate_pgpatcher`), after `curate sort`: the run order
   stays LOOT, then PGPatcher. It prints the time, files, TruePBR entries, warnings and errors.
-- **Play release candidate and the startup test** check `Curation`'s fingerprint first. When it's out of date,
-  they run PGPatcher, with its progress on the Ready screen, and then start the game. The candidate is always
-  played with its own output.
-- **Promoting** writes `[pgpatcher]` into `modlist.toml`: PGPatcher's version and the patchers. Never the output.
-- **The one-click check** (`curate diff`) leaves both outputs out of the mod comparison, then compares the list of
-  files `Default`'s run wrote with the lab's: the same inputs should give the same files.
+- **Play release candidate and the startup test** should check `Curation`'s fingerprint first and run PGPatcher
+  when it's out of date. Not built yet: the curator runs `curate pgpatcher` before testing, and `modlist lint` warns
+  when the lab's output isn't current with the list's patchers.
+- **Promoting:** `[pgpatcher]` in `modlist.toml` names PGPatcher's version and the patchers, written by hand for now
+  (`curate order` doesn't write it). Never the output.
+- **The one-click check** (`curate diff`) leaves both outputs out of the mod comparison. Comparing the files
+  `Default`'s run wrote with the lab's isn't built yet: check `.sovngarde\pgpatcher\Default.json` against
+  `Curation.json` (files, TruePBR entries) by hand.
 
 ## Consequences
 
 - **Saves:** PGPatcher's plugin only gives meshes their materials. A run doesn't change what a save stores.
-- **The manifest and the installer:** schema 4, with `[pgpatcher]`; the list needs the app that pins that
-  PGPatcher version. `modlist lint` fails when the list's version isn't the app's. `ProgressPhase` gains
-  `pgpatcher`.
+- **The manifest and the installer:** schema 4, with `[pgpatcher]` (`version`, `patchers`); the list needs Sovngarde
+  0.1.6 or newer, the first that pins PGPatcher 2.5.0. `modlist lint` fails when the list's version isn't the app's.
+  `ProgressPhase` gains `pgpatcher`.
 - **Time and disk:** each install and each list update with mod changes adds a run. The old list's fit in 10
-  minutes [O]; this list's is measured in the lab.
+  minutes [O]; this list's took 44 seconds in the lab, plus MO2's start and close.
 - **Other mods:** texture mods that need PGPatcher are allowed from now on. Prepatched meshes and Auto Parallax
   aren't needed. A second generator (Landscape Fixer, DynDOLOD) needs its own record.
 

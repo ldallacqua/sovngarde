@@ -112,6 +112,8 @@ pub enum ProgressPhase {
     DepotDownloaderConsole,
     /// The `modlist` step cleans Bethesda's plugins (`crate::clean`); the fraction is the plugins done.
     CleanPlugins,
+    /// The `modlist` step runs PGPatcher (`crate::pgpatcher`). No fraction: its phases have their own counts.
+    Pgpatcher,
 }
 
 #[derive(Debug, Clone, Serialize)]

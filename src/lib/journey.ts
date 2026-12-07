@@ -127,9 +127,11 @@ export function isStageComplete(id: StageId, status: StatusReport, ack: Set<Stag
       return status.mo2Configured && status.rootBuilderInstalled && finished("mod-organizer");
     case "nexus":
       return status.settings.nexus !== null;
-    // An older list that is whole counts: a newer one is an update the player starts when they choose.
+    // An older list that is whole counts: a newer one is an update the player starts when they choose. A PGPatcher
+    // run that never finished doesn't (its patch is missing); one made out of date by changes in MO2 does.
     case "modlist":
-      return status.skseInstalled && status.vcRuntime.ok && (status.modlistUpToDate || status.modlistInstalled);
+      return status.skseInstalled && status.vcRuntime.ok && (status.modlistUpToDate || status.modlistInstalled)
+        && status.pgpatcher !== "missing";
     case "options":
       return status.profileReady && finished("ini");
     case "ready":

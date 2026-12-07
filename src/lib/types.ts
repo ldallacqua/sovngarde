@@ -35,7 +35,8 @@ export type ProgressPhase =
   | "console-complete"
   | "steam-qr-sign-in"
   | "depot-downloader-console"
-  | "clean-plugins";
+  | "clean-plugins"
+  | "pgpatcher";
 
 export type PipelineEvent =
   | { kind: "log"; step: StepId | null; level: LogLevel; message: string; timestamp: string }
@@ -252,6 +253,8 @@ export interface StatusReport {
   modlistUpdate: ListUpdate | null;
   /** A published list needs a newer Sovngarde. */
   modlistNeedsApp: { version: string; minAppVersion: string } | null;
+  /** The installed list's PGPatcher output. null: no list installed, an older one (its update runs PGPatcher), or none to run. */
+  pgpatcher: PgPatcherState | null;
   /** The Visual C++ runtime the list's SKSE plugins need (vcruntime::VcRuntime). */
   vcRuntime: VcRuntime;
   /** The list's settings, as Game options show them. */
@@ -348,7 +351,44 @@ export interface ModlistStatus {
   upToDate: boolean;
   /** Bethesda's plugins the list cleans (clean::view). null: the list cleans none. */
   clean: CleanView | null;
+  /** PGPatcher's run after the mods (pgpatcher::view). null: the list doesn't run it. */
+  pgpatcher: PgPatcherView | null;
 }
+
+/** pgpatcher::Phase: where a run is, from PGPatcher's log. */
+export type PgPatcherPhase = "starting" | "files" | "meshes" | "patching" | "textures" | "saving";
+
+/** pgpatcher::View: the installed list's PGPatcher, live while the step runs. */
+export interface PgPatcherView {
+  version: string;
+  patchers: string[];
+  /** Default's output was made from its mods and load order as they are now. */
+  current: boolean;
+  /** The run under way, or the last one that stopped (`failed` says why). */
+  live: {
+    started: string;
+    phase: PgPatcherPhase;
+    /** PGPatcher's own count in this phase: done, total. */
+    count?: [number, number];
+    failed?: string;
+  } | null;
+  /** The last run that finished. */
+  last: PgPatcherRun | null;
+}
+
+/** pgpatcher::Run: what a run made. */
+export interface PgPatcherRun {
+  finished: string;
+  seconds: number;
+  files: number;
+  plugins: string[];
+  truepbrEntries: number | null;
+  warnings: string[];
+  errors: string[];
+}
+
+/** pgpatcher::OutputState: the installed list's output, for the Ready screen. */
+export type PgPatcherState = "current" | "stale" | "missing";
 
 /** clean::CleanView: the list's cleaning of Bethesda's plugins, live while the step runs. */
 export interface CleanView {
@@ -587,7 +627,20 @@ export interface BridgeInfo {
   contextFile: string;
 }
 
-export type FolderId = "workspace" | "stock" | "mo2" | "profile" | "downloads" | "quarantine" | "backups" | "source" | "overwrite" | "skseLogs" | "saves";
+export type FolderId =
+  | "workspace"
+  | "stock"
+  | "mo2"
+  | "profile"
+  | "downloads"
+  | "quarantine"
+  | "backups"
+  | "source"
+  | "overwrite"
+  | "skseLogs"
+  | "saves"
+  /** PGPatcher's log file, opened in the default app. */
+  | "pgpatcherLog";
 export type SteamAction =
   | "install"
   | "run"

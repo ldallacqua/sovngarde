@@ -201,7 +201,8 @@ relies on:
 - **powerofthree's Tweaks' INI.** `po3_Tweaks.ini` is written on the first launch and lands in Overwrite. Move it
   into the mod after the test.
 - **Crash Logger.** Not installed: see "Needs the owner's decision".
-- **Hair flow maps (PGPatcher)** and **DLSS 5** stay for later phases, as the owner asked.
+- **Hair flow maps (PGPatcher)** came with the PBR set (decision 0003): Vanilla Hair Flow Maps and PGPatcher's "Add Hair
+  Flow Map". **DLSS 5** stays for a later phase, as the owner asked.
 
 ## 2026-12-04: list 0.3.0
 

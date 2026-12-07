@@ -108,7 +108,8 @@ cargo test --workspace
 - `modlist lint` runs the list health checks ("List health review" in [TESTING.md](TESTING.md)). Fix its errors
   before the commit; read its warnings.
 - A list with a link, our own files, hidden files or an optional mod is schema 2 and needs Sovngarde 0.1.4; a list
-  with `[clean]` is schema 3 and needs 0.1.5. Set `min_app_version` to at least that.
+  with `[clean]` is schema 3 and needs 0.1.5; a list with `[pgpatcher]` is schema 4 and needs 0.1.6. Set
+  `min_app_version` to at least that.
 - The test suite checks the bundled manifest against its sources.
 - The manifest is compiled into the app (`manifest::bundled()`), so the app must be rebuilt (or `pnpm tauri dev`
   restarted) before the change reaches the installer on this PC. Players get it once it's published: "Publish a

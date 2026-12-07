@@ -27,6 +27,9 @@ import type {
   ModView,
   CleanPluginView,
   ModlistStatus,
+  PgPatcherPhase,
+  PgPatcherRun,
+  PgPatcherView,
   PipelineEvent,
   RunFinished,
   Settings,
@@ -185,6 +188,38 @@ const CLEAN_COUNTS: Record<string, [number, number, number]> = {
   "ccedhsse003-redguard.esl": [3, 0, 0], "cckrtsse001_altar.esl": [10, 12, 5], "ccvsvsse004-beafarmer.esl": [2, 14, 0],
 };
 const CLEAN_PLUGINS = modlistManifest.clean?.plugins.map((p) => p.plugin) ?? [];
+
+/** The list's `pgpatcher` (schema 4). The lists before it ran none; the mock runs it anyway, for the review. */
+const PG_SPEC = (modlistManifest as { pgpatcher?: { version: string; patchers: string[] } }).pgpatcher ?? {
+  version: "2.5.0",
+  patchers: ["truepbr", "parallax", "complex-material", "parallax-to-cm", "fix-sss", "hair-flow-map"],
+};
+/** PGPATCHER_VERSION: the one this app runs. */
+const PG_VERSION = "2.5.0";
+/** PGPatcher's phases with its own counts from the lab run of decision 0003, and the mock's pace. */
+const PG_PHASES: [PgPatcherPhase, string, number | null, number][] = [
+  ["files", "Populating mods", null, 900],
+  ["meshes", "Loading NIFs", 27840, 2400],
+  ["patching", "Mesh Patcher", 26189, 2800],
+  ["textures", "Texture Patcher", 45625, 1600],
+  ["saving", "Saving Plugins", null, 900],
+];
+
+/** The lab run of decision 0003, as pgpatcher::Run reports it. */
+function pgRun(finished: string): PgPatcherRun {
+  return {
+    finished,
+    seconds: 44,
+    files: 16134,
+    plugins: ["PGPatcher.esp", "PG_1.esp"],
+    truepbrEntries: 2478,
+    warnings: ["File sound\\voice\\dragonborn.esm\\dlc2maleuniquestorn\\dlc2mq05__0003c745_1 .fuz in BSA Skyrim - Voices_en0.bsa contains non-ascii characters"],
+    errors: [],
+  };
+}
+
+/** A time `secs` seconds ago, for a run under way. */
+const secondsAgo = (secs: number) => new Date(Date.now() - secs * 1000).toISOString();
 
 /** A cleaned plugin as clean::PluginView reports it. */
 function cleanedView(plugin: string): CleanPluginView {
@@ -564,6 +599,8 @@ export function createMockBackend(): Backend {
     /** The game's plugins the list cleans, as clean::view reports them, and whether the cleaning is the list's. */
     clean: CLEAN_PLUGINS.map((plugin): CleanPluginView => ({ plugin, state: "pending" })),
     cleanDone: CLEAN_PLUGINS.length === 0,
+    /** Default's PGPatcher output, as pgpatcher::view reports it. */
+    pg: { current: false, live: null as PgPatcherView["live"], last: null as PgPatcherRun | null },
     /** The Visual C++ runtime's version, null when it isn't installed. */
     vcVersion: "14.51.36247" as string | null,
     /** Options the last list update added or changed that Game options haven't shown yet (the lockfile's). */
@@ -614,6 +651,7 @@ export function createMockBackend(): Backend {
     modlistNeedsApp: scenarioId === "ready-list-needs-app" ? { version: "0.4.0", minAppVersion: "0.2.0" } : null,
     vcRuntime: { version: state.vcVersion, minimum: VC_MINIMUM, ok: vcOk(), downloadUrl: VC_URL },
     listOptions: listOptions(),
+    pgpatcher: state.listVersion !== modlistManifest.version ? null : state.pg.current ? "current" : state.pg.last ? "stale" : "missing",
     stockManifestFiles: state.sealed ? 182 : null,
     quarantined: state.quarantined,
     appliedTweaks: state.tweaks.filter((t) => t.enabled).map((t) => t.id),
@@ -640,7 +678,7 @@ export function createMockBackend(): Backend {
   });
 
   function modlistInstalled() {
-    return state.listVersion === modlistManifest.version && modlistManifest.mods.every((m) => state.mods.includes(m.id)) && state.cleanDone;
+    return state.listVersion === modlistManifest.version && modlistManifest.mods.every((m) => state.mods.includes(m.id)) && state.cleanDone && state.pg.current;
   }
 
   function vcOk() {
@@ -719,12 +757,50 @@ export function createMockBackend(): Backend {
       installedVersion: state.listVersion,
       upToDate: modlistInstalled(),
       clean: modlistManifest.clean ? { sseedit: modlistManifest.clean.sseedit, done: state.cleanDone, plugins: state.clean.map((p) => ({ ...p })) } : null,
+      pgpatcher: {
+        version: PG_VERSION,
+        patchers: PG_SPEC.patchers,
+        current: state.pg.current,
+        live: state.pg.live && { ...state.pg.live },
+        last: state.pg.last,
+      },
     };
   }
 
   const guard = () => {
     if (cancelled) throw new Error("Cancelled");
   };
+
+  /** Like pipeline::run_pgpatcher: PGPatcher when Default's output isn't current, with the live phases of pgpatcher::run. */
+  async function runPgpatcher(step: StepId): Promise<PgPatcherRun | null> {
+    if (state.pg.current) return null;
+    log(step, "info", `PGPatcher ${PG_VERSION} patches the list's meshes for its PBR textures. This takes minutes.`);
+    progress(step, null, `Starting PGPatcher ${PG_VERSION} through Mod Organizer 2 (Default)`, "pgpatcher");
+    state.pg.live = { started: new Date().toISOString(), phase: "starting" };
+    try {
+      await sleep(800);
+      for (const [phase, line, total, ms] of PG_PHASES) {
+        const frames = total === null ? 1 : Math.max(10, Math.round(ms / 110));
+        for (let i = 0; i <= frames; i++) {
+          guard();
+          const done = total === null ? null : Math.round((total * i) / frames);
+          state.pg.live = { ...state.pg.live!, phase, count: done === null ? undefined : [done, total!] };
+          const text = done === null ? line : `${line} Progress: ${done}/${total} [${Math.round((100 * done) / total!)}%]`;
+          progress(step, null, `PGPatcher: ${text}`, "pgpatcher");
+          await sleep(ms / frames);
+        }
+      }
+    } catch (e) {
+      // pgpatcher::Tracker: a stopped run keeps its last phase and why; a cancelled one leaves nothing.
+      state.pg.live = cancelled ? null : { ...state.pg.live!, failed: e instanceof Error ? e.message : String(e) };
+      throw e;
+    }
+    const run = pgRun(new Date().toISOString());
+    state.pg = { current: true, live: null, last: run };
+    for (const warning of run.warnings) log(step, "warn", `PGPatcher: ${warning}`);
+    log(step, "success", `PGPatcher made ${run.files} files in ${run.seconds} s into Sovngarde PGPatcher (${run.plugins.join(", ")})`);
+    return run;
+  }
 
   async function animate(step: StepId, ms: number, label: (f: number) => string, progressPhase?: ProgressPhase) {
     const frames = Math.max(8, Math.round(ms / 90));
@@ -886,6 +962,11 @@ export function createMockBackend(): Backend {
           throw new Error(`The list's SKSE plugins need the Microsoft Visual C++ 2015-2022 runtime (x64), ${VC_MINIMUM} or newer. Get it from ${VC_URL}, run it, then try again.`);
         }
         if (modlistInstalled()) return { status: "skipped", message: `${list.name} ${list.version} is already installed (${list.mods.length} mods)` };
+        // Like step_modlist with mods_current: only PGPatcher's output is out of date.
+        if (state.listVersion === list.version && list.mods.every((m) => state.mods.includes(m.id)) && state.cleanDone) {
+          const run = await runPgpatcher(step);
+          return { status: "done", message: `PGPatcher patched ${run?.files ?? 0} files for ${list.name} ${list.version}` };
+        }
         requireNexusPremium();
         const pending = list.mods.filter((m) => !state.mods.includes(m.id));
         log(step, "info", `${list.name} ${list.version}: ${list.mods.length} mods, ${formatBytes(pending.reduce((n, m) => n + m.size, 0))} to download`);
@@ -926,8 +1007,15 @@ export function createMockBackend(): Backend {
         if (picked.length > 0) log(step, "info", `List settings: ${picked.join(", ")}`);
         // Like modlist::changed_options: an update points at its new options; a first install at none.
         if (state.listVersion !== null && state.listVersion !== list.version) state.optionsUnseen = list.options.filter(shown).map((o) => o.id);
+        // The lockfile is saved after the mods: PGPatcher runs on an installed list.
         state.listVersion = list.version;
-        return { status: "done", message: `${list.name} ${list.version} ready: ${pending.length} installed` };
+        const run = await runPgpatcher(step);
+        return {
+          status: "done",
+          message: pending.length === 0 && run
+            ? `PGPatcher patched ${run.files} files for ${list.name} ${list.version}`
+            : `${list.name} ${list.version} ready: ${pending.length} installed${run ? `, PGPatcher patched ${run.files} files` : ""}`,
+        };
       }
       case "ini": {
         await sleep(400);
@@ -996,7 +1084,8 @@ export function createMockBackend(): Backend {
     // Scenarios of a view other than the journey: setup finished, unless the name says otherwise.
     const viewScenario = /^(game|settings|studio)(?=-|$)/.exec(id)?.[1] as "game" | "settings" | "studio" | undefined;
     const listUpdateScenario = id.startsWith("ready-list-update") || id.startsWith("modlist-update");
-    const done = id.endsWith("-done") || listUpdateScenario || id === "ready-list-needs-app" || id === "ready-list-options-new" || playingScenario || id === "ready-candidate" || testScenario || id.startsWith("mods-") || id === "rail-hidden" ||
+    const pgScenario = /^(modlist|ready)-pgpatcher-/.test(id);
+    const done = id.endsWith("-done") || listUpdateScenario || (pgScenario && !id.endsWith("-running") && !id.endsWith("-failed")) || id === "ready-list-needs-app" || id === "ready-list-options-new" || playingScenario || id === "ready-candidate" || testScenario || id.startsWith("mods-") || id === "rail-hidden" ||
       (viewScenario !== undefined && !id.endsWith("-before-setup")) || id === "ready-preset-pending" || id.startsWith("update-");
     const failed = id.endsWith("-failed") && id !== "ready-stale-failure";
     const working = id.endsWith("-running") || id.startsWith("console-");
@@ -1029,7 +1118,27 @@ export function createMockBackend(): Backend {
       state.listVersion = modlistManifest.version;
       state.clean = CLEAN_PLUGINS.map(cleanedView);
       state.cleanDone = true;
+      state.pg = { current: true, live: null, last: pgRun("2026-12-07T21:57:44Z") };
     }
+    // PGPatcher runs last: the list is installed whole and cleaned, and its lockfile saved.
+    if (pgScenario && (id.endsWith("-running") || id.endsWith("-failed"))) {
+      state.skse = true;
+      state.mods = modlistManifest.mods.map((mod) => mod.id);
+      state.listVersion = modlistManifest.version;
+      state.clean = CLEAN_PLUGINS.map(cleanedView);
+      state.cleanDone = true;
+      state.pg = {
+        current: false,
+        live: id.endsWith("-failed")
+          ? { started: secondsAgo(31), phase: "meshes", count: [9120, 27840], failed: "PGPatcher closed before it finished. PGPatcher's log: C:\\Games\\Sovngarde\\Tools\\PGPatcher\\log\\PGPatcher.log" }
+          : { started: secondsAgo(26), phase: "patching", count: [12408, 26189] },
+        last: null,
+      };
+    }
+    // The player changed mods in MO2 after the last run: the output no longer matches.
+    if (id.endsWith("pgpatcher-stale")) state.pg.current = false;
+    // An update to a list that runs PGPatcher stopped before it finished: no output yet.
+    if (id.endsWith("pgpatcher-missing")) state.pg = { current: false, live: null, last: null };
     // The mods install after the cleaning: a run on its mods has cleaned already.
     if (id === "modlist-running") {
       state.clean = CLEAN_PLUGINS.map(cleanedView);
@@ -1109,7 +1218,8 @@ export function createMockBackend(): Backend {
       }
     }
     if (current && failed) {
-      const message = id === "console-verify-failed"
+      const message = id === "modlist-pgpatcher-failed" ? state.pg.live?.failed ?? null
+        : id === "console-verify-failed"
         ? `After the download the game reports version ${state.stock?.version ?? "unknown"}, expected 1.5.97.0.`
         : id === "console-move-failed"
           ? "C:\\Program Files (x86)\\Steam\\steamapps\\content\\app_489830\\depot_489832\\Data\\Skyrim - Textures0.bsa: Access is denied. (os error 5)"
@@ -1127,10 +1237,11 @@ export function createMockBackend(): Backend {
     return {
       id, stage, ack, runningStep,
       progress: runningStep ? {
-        fraction: consoleFlow || id === "depots-qr-running" || id === "depots-user-running" ? null : id.startsWith("modlist-clean-") ? 11 / CLEAN_PLUGINS.length : 0.46,
+        fraction: consoleFlow || pgScenario || id === "depots-qr-running" || id === "depots-user-running" ? null : id.startsWith("modlist-clean-") ? 11 / CLEAN_PLUGINS.length : 0.46,
         message: "",
         progressPhase: id === "depots-qr-running" ? "steam-qr-sign-in"
           : id.startsWith("modlist-clean-") ? "clean-plugins"
+          : pgScenario ? "pgpatcher"
           : id === "depots-user-running" ? "depot-downloader-console"
           : id === "console-applying" ? "console-applying"
           : id === "console-downloading" ? "console-downloading"

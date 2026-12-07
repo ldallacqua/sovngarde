@@ -347,6 +347,38 @@
     "scroll": "[data-review=clean-row]"
   },
   {
+    "id": "modlist-pgpatcher-running",
+    "stage": "modlist",
+    "goal": "After the mods, follow PGPatcher: which step it is on, its own count, and how long it has run.",
+    "scroll": "[data-review=pgpatcher-row]"
+  },
+  {
+    "id": "modlist-pgpatcher-details-running",
+    "stage": "modlist",
+    "goal": "Open the PGPatcher row while it runs: what it does and why it runs on this PC, the patchers, and the credit.",
+    "open": "[data-review=pgpatcher-row] details",
+    "scroll": "[data-review=pgpatcher-row]"
+  },
+  {
+    "id": "modlist-pgpatcher-done",
+    "stage": "modlist",
+    "goal": "After the install, see how many files PGPatcher patched and its one warning, and understand that the warning needs nothing from you.",
+    "open": "[data-review=pgpatcher-row] details",
+    "scroll": "[data-review=pgpatcher-row]"
+  },
+  {
+    "id": "modlist-pgpatcher-failed",
+    "stage": "modlist",
+    "goal": "PGPatcher stopped while loading meshes: see where it stopped, that the mods are in, and how to finish it or read its log.",
+    "scroll": "[data-review=pgpatcher-row]"
+  },
+  {
+    "id": "modlist-pgpatcher-stale",
+    "stage": "modlist",
+    "goal": "Mods changed in MO2 after PGPatcher ran: understand that its patch is out of date, not broken, and run it again.",
+    "scroll": "[data-review=pgpatcher-row]"
+  },
+  {
     "id": "modlist-update",
     "stage": "modlist",
     "goal": "Review what a list update changes and start it, or leave it for later."
@@ -395,6 +427,16 @@
     "id": "ready-list-needs-app",
     "stage": "ready",
     "goal": "Understand that a newer list waits for a Sovngarde update."
+  },
+  {
+    "id": "ready-pgpatcher-stale",
+    "stage": "ready",
+    "goal": "Mods changed in MO2 after PGPatcher ran: see that the game still starts, and run PGPatcher again from here."
+  },
+  {
+    "id": "ready-pgpatcher-missing",
+    "stage": "ready",
+    "goal": "PGPatcher's last run stopped: see what the game misses without it, and run it again from here."
   },
   {
     "id": "ready-list-options-new",

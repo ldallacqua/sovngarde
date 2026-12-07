@@ -168,8 +168,15 @@ Needs SKSE and a connected Nexus Mods **Premium** account: Nexus only gives apps
    plugin order; plugins the user added are kept after them. LOOT is never run (see "Load order" in MODLIST.md).
 6. The list's settings are written (`listoptions::apply`, "Options" in [MODLIST.md](MODLIST.md)): keys in the
    profile INIs, and INIs under Data in the mod "Sovngarde List Settings", which goes above every list mod.
+7. PGPatcher, when the list has `[pgpatcher]` and `Default`'s output isn't current (`pgpatcher::is_current`):
+   it downloads the pinned PGPatcher into `Tools\PGPatcher` if needed and runs it through MO2 into the mod "Sovngarde
+   PGPatcher", which goes on top with its plugins last ("PGPatcher" in [MODLIST.md](MODLIST.md), decision 0003). It
+   writes `.sovngarde/pgpatcher/Default.live.json` as the phase changes, with the `pgpatcher` progress phase, so the
+   Mod list stage shows the phase, PGPatcher's count and the time so far. A current output is only put back on top;
+   a list without `[pgpatcher]` turns it off.
 
-Skipped when the lockfile matches the list and the cleaning is the list's. FOMOD choices that don't fit the installer stop the step, with every
+Skipped when the lockfile matches the list, the cleaning is the list's and PGPatcher's output is current. When only
+the output is out of date, the step runs PGPatcher alone. FOMOD choices that don't fit the installer stop the step, with every
 problem listed ("Manifest format" in [MODLIST.md](MODLIST.md)).
 
 ## finalize

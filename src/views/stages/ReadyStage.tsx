@@ -8,6 +8,7 @@ import {
   FlaskConical,
   Info,
   Play,
+  RefreshCw,
   Rocket,
   ShieldCheck,
   SlidersHorizontal,
@@ -15,7 +16,7 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, type Variants } from "motion/react";
 import { useEffect, useState } from "react";
 import { Button, SectionLabel, StageBlock } from "@/components/ui";
 import { formatBytes } from "@/lib/format";
@@ -29,6 +30,14 @@ import { GameSummaryLine } from "../game/GameSummary";
 import { StageShell, useStage } from "./StageShell";
 import { StartupTestLink, StartupTestPanel } from "./StartupTest";
 import { WorldTestPanel } from "./WorldTest";
+
+// A card that can appear after the stage has entered (a status refresh after a change in MO2, a run that stops), so
+// it drives its own variants; the StageBlock inside follows them instead of waiting for the finished entrance.
+const lateCard: Variants = {
+  enter: { opacity: 0, height: 0 },
+  center: { opacity: 1, height: "auto" },
+  exit: { opacity: 0, height: 0 },
+};
 
 /** Give up waiting for the game to appear after this long (MO2's first launch builds Root Builder's backup). */
 const LAUNCH_TIMEOUT_MS = 90_000;
@@ -168,6 +177,22 @@ export function ReadyStage() {
         </StageBlock>
       )}
 
+      <AnimatePresence initial={false}>
+        {ready && !status.modlistUpdate && (status.pgpatcher === "stale" || status.pgpatcher === "missing") && (
+          <motion.div key="pgpatcher" variants={lateCard} initial="enter" animate="center" exit="exit" className="overflow-hidden">
+            <PgPatcherCard
+              state={status.pgpatcher}
+              disabled={running}
+              onRun={() => {
+                // On the Mod list stage, its row shows PGPatcher at work.
+                goToStage("modlist", false);
+                void run(["modlist"]);
+              }}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {ready && candidate && <StartupTestPanel />}
       {ready && candidate && <WorldTestPanel />}
 
@@ -239,6 +264,28 @@ function NewOptionsCard({ names, onOpen }: { names: string; onOpen: () => void }
       </div>
       <Button variant="secondary" trailingIcon={ArrowRight} onClick={onOpen} className="shrink-0">
         {t("ready.newOptions.open")}
+      </Button>
+    </StageBlock>
+  );
+}
+
+/**
+ * PGPatcher's patch no longer matches the mods (the player changed them in MO2), or its last run stopped. Amber, not
+ * red: the game starts, but some meshes miss their PBR textures. The `modlist` step runs only PGPatcher then.
+ */
+function PgPatcherCard({ state, disabled, onRun }: { state: "stale" | "missing"; disabled: boolean; onRun: () => void }) {
+  const t = useT();
+  return (
+    <StageBlock glow="gold" className="flex flex-wrap items-center gap-4 px-5 py-4" data-review="ready-pgpatcher">
+      <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-amber-400/10 text-amber-200">
+        <TriangleAlert className="size-5" />
+      </div>
+      <div className="min-w-[240px] flex-1">
+        <div className="text-[14px] font-medium text-snow-50">{t(`ready.pgpatcher.${state}Title`)}</div>
+        <p className="mt-0.5 text-[12.5px] leading-relaxed text-snow-400">{t(`ready.pgpatcher.${state}Body`)}</p>
+      </div>
+      <Button variant="secondary" icon={RefreshCw} disabled={disabled} onClick={onRun} className="shrink-0">
+        {t("ready.pgpatcher.run")}
       </Button>
     </StageBlock>
   );

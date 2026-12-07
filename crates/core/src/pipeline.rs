@@ -20,9 +20,11 @@ use crate::game::{self, Edition, GameInstall, GameStore};
 use crate::graphics;
 use crate::listfeed;
 use crate::listoptions;
+use crate::manifest::Manifest;
 use crate::mo2;
 use crate::modlist;
 use crate::nexus;
+use crate::pgpatcher;
 use crate::rootbuilder;
 use crate::settings::{Settings, SteamLogin};
 use crate::skse;
@@ -445,13 +447,17 @@ fn step_modlist(settings: &Settings, layout: &Layout, ctx: &StepContext) -> Resu
         ));
     }
     vcruntime::require()?;
-    if status.up_to_date {
+    if status.mods_current {
         // The load order is still rewritten, so a fix to it reaches workspaces already on this list version
         // (2026-12-02: the Anniversary plugins that 1.5.97's Skyrim.ccc doesn't list were left off).
         modlist::write_load_order(layout, &manifest.plugins)?;
         // That made every list plugin active: the options turn the optional mods that are off back off.
         let applied = listoptions::apply(layout, MO2_PROFILE, &manifest.options, settings, settings.graphics_preset)?;
         log_overwrite_moves(ctx, &applied);
+        // Only PGPatcher's output may be out of date: the player changed mods in MO2, or its last run stopped.
+        if let Some(run) = run_pgpatcher(ctx, layout, &manifest)? {
+            return done(format!("PGPatcher patched {} files for {} {}", run.files, manifest.name, manifest.version));
+        }
         return skipped(format!(
             "{} {} is already installed ({} mods)",
             manifest.name,
@@ -477,6 +483,7 @@ fn step_modlist(settings: &Settings, layout: &Layout, ctx: &StepContext) -> Resu
             applied.choices.iter().map(|(option, choice)| format!("{option}: {choice}")).collect();
         ctx.info(format!("List settings: {}", picked.join(", ")));
     }
+    let patched = run_pgpatcher(ctx, layout, &manifest)?;
     let mut parts = vec![format!("{} installed", report.installed)];
     if report.kept > 0 {
         parts.push(format!("{} already there", report.kept));
@@ -484,7 +491,39 @@ fn step_modlist(settings: &Settings, layout: &Layout, ctx: &StepContext) -> Resu
     if report.removed > 0 {
         parts.push(format!("{} removed", report.removed));
     }
+    if let Some(run) = patched {
+        parts.push(format!("PGPatcher patched {} files", run.files));
+    }
     done(format!("{} {} ready: {}", manifest.name, manifest.version, parts.join(", ")))
+}
+
+/// PGPatcher for the installed list (decision 0003), last in the `modlist` step: after the mods, the load order and
+/// the list settings, since its output depends on all three. Runs only when `Default`'s output is out of date;
+/// otherwise puts it back on top, where placing the list's mods may have moved it from. A list without
+/// `[pgpatcher]` turns an output an older list made off. Some(run) when it ran.
+fn run_pgpatcher(ctx: &StepContext, layout: &Layout, manifest: &Manifest) -> Result<Option<pgpatcher::Run>> {
+    let Some(spec) = &manifest.pgpatcher else {
+        if pgpatcher::retire(layout, MO2_PROFILE)? {
+            ctx.info(format!("Turned {} off: the list no longer runs PGPatcher", pgpatcher::OUTPUT_DEFAULT));
+        }
+        return Ok(None);
+    };
+    if pgpatcher::is_current(layout, MO2_PROFILE, &spec.patchers) {
+        pgpatcher::keep_on_top(layout, MO2_PROFILE)?;
+        return Ok(None);
+    }
+    if spec.version != PGPATCHER_VERSION {
+        ctx.info(format!(
+            "The list was tested with PGPatcher {}; this Sovngarde runs {PGPATCHER_VERSION}",
+            spec.version
+        ));
+    }
+    // The list asks for PGPatcher, so its pinned download needs no other yes: the setup downloads SSEEdit the same way.
+    pgpatcher::install(ctx, layout, PGPATCHER_SIZE)?;
+    ctx.info(format!(
+        "PGPatcher {PGPATCHER_VERSION} patches the list's meshes for its PBR textures. This takes minutes."
+    ));
+    pgpatcher::run(ctx, layout, MO2_PROFILE, &spec.patchers).map(Some)
 }
 
 fn step_ini(

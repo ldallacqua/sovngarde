@@ -19,6 +19,7 @@ use sovngarde_core::events::{PipelineEvent, Reporter, StepContext, StepId};
 use sovngarde_core::listoptions;
 use sovngarde_core::modlist::{self, ModlistStatus};
 use sovngarde_core::nexus::{self, NexusAccount};
+use sovngarde_core::pgpatcher;
 use sovngarde_core::pipeline::{self, RunOptions};
 use sovngarde_core::settings::{self, Settings};
 use sovngarde_core::snapshot::{self, VerifyReport};
@@ -542,7 +543,7 @@ fn on_close_requested(window: &tauri::Window, api: &tauri::CloseRequestApi) {
     });
 }
 
-/// Open one of the workspace folders in Explorer. Only known folders are allowed.
+/// Open one of the workspace folders in Explorer, or PGPatcher's log in the default app. Only known paths are allowed.
 #[tauri::command]
 fn open_folder(app: AppHandle, which: String) -> CommandResult<()> {
     let layout = layout();
@@ -558,6 +559,7 @@ fn open_folder(app: AppHandle, which: String) -> CommandResult<()> {
         // The profile keeps its own saves (MO2's local saves).
         "saves" => layout.profile().join("saves"),
         "skseLogs" => gametest::skse_log_dir().ok_or("The Documents folder was not found.")?,
+        "pgpatcherLog" => pgpatcher::log_path(&layout),
         "source" => pipeline::detect_source(&settings::load()).map_err(|e| e.to_string())?.path,
         other => return Err(format!("Unknown folder '{other}'")),
     };

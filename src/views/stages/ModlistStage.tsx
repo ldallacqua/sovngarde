@@ -15,7 +15,9 @@ import {
   Crown,
   Download,
   ExternalLink,
+  FileText,
   FolderOpen,
+  Layers,
   ListOrdered,
   LoaderCircle,
   Package,
@@ -31,8 +33,9 @@ import { formatBytes } from "@/lib/format";
 import { listOptionNames, modDescription, useT, type Translate } from "@/lib/i18n";
 import { listStagger, stageItem } from "@/lib/motion";
 import { useStore } from "@/lib/store";
-import type { CleanPluginView, CleanView, ListUpdate, ModView, ModlistStatus } from "@/lib/types";
+import type { CleanPluginView, CleanView, ListUpdate, ModView, ModlistStatus, PgPatcherPhase, PgPatcherView } from "@/lib/types";
 import { StageShell, useStage } from "./StageShell";
+import { duration } from "./StartupTest";
 
 const PREMIUM_URL = "https://www.nexusmods.com/premium";
 
@@ -47,6 +50,8 @@ const blockedCard: Variants = {
 const SKSE_URL = "https://www.nexusmods.com/skyrimspecialedition/mods/30379?tab=files";
 // The support link xEdit's developer shows in SSEEdit's own message, which the cleaning skips (crates/core/src/clean.rs).
 const XEDIT_SUPPORT_URL = "https://www.patreon.com/ElminsterAU";
+// PGPatcher's source and releases (crates/core/src/pgpatcher.rs pins the version).
+const PGPATCHER_URL = "https://github.com/hakasapl/PGPatcher";
 
 /** Reads the list once, then every second while the step runs (the lockfile is saved after each mod). */
 function useModlistStatus(running: boolean, installedVersion: string | null): ModlistStatus | null {
@@ -107,6 +112,11 @@ export function ModlistStage() {
   // installed yet is the one being worked on.
   const cleaning = running && (list?.clean?.plugins.some((p) => p.state === "working") ?? false);
   const activeId = skseRunning ? "skse" : running && !cleaning ? list?.mods.find((m) => m.state !== "installed")?.id : undefined;
+  // The installed list is whole and only its PGPatcher run is missing: the step runs PGPatcher alone.
+  const pgOnly = list !== null && list.installedVersion === list.version && list.pgpatcher !== null && !list.pgpatcher.current
+    && list.mods.every((m) => m.state === "installed");
+  // PGPatcher runs last, once every mod is in.
+  const pgTurn = running && !skseRunning && !cleaning && (list?.mods.every((m) => m.state === "installed") ?? false);
   const skse: ModView = {
     id: "skse",
     name: "SKSE64",
@@ -125,7 +135,7 @@ export function ModlistStage() {
   return (
     <StageShell
       id="modlist"
-      runLabel={update ? t("modlist.updateTo", { version: update.version }) : t("modlist.run")}
+      runLabel={update ? t("modlist.updateTo", { version: update.version }) : pgOnly ? t("ready.pgpatcher.run") : t("modlist.run")}
       canRun={status.mo2Installed && blocked === null && vc.ok}
       lead={t("modlist.lead")}
       actions={needsAccount ? (
@@ -222,7 +232,7 @@ export function ModlistStage() {
                   {t("modlist.upToDate")}
                 </Badge>
               ) : (
-                list.installedVersion && !update && (
+                list.installedVersion && list.installedVersion !== list.version && !update && (
                   <Badge tone="amber" icon={RefreshCw}>
                     {t("modlist.updateFrom", { version: list.installedVersion })}
                   </Badge>
@@ -260,6 +270,17 @@ export function ModlistStage() {
                   />
                 );
               })}
+              {list.pgpatcher && (
+                <PgPatcherRow
+                  pg={list.pgpatcher}
+                  running={running}
+                  turn={pgTurn}
+                  busy={busy}
+                  onRun={() => void run(["modlist"])}
+                  onLog={() => void backend?.openFolder("pgpatcherLog").catch(() => undefined)}
+                  onSource={() => void backend?.openLink(PGPATCHER_URL)}
+                />
+              )}
             </motion.ul>
           </>
         ) : (
@@ -427,6 +448,221 @@ function CleanPluginLine({ plugin: p }: { plugin: CleanPluginView }) {
         )}
       </div>
     </li>
+  );
+}
+
+/** PGPatcher's own names for the patchers, as its options window shows them. */
+const PATCHER_NAMES: Record<string, string> = {
+  truepbr: "TruePBR",
+  parallax: "Parallax",
+  "complex-material": "Complex Material",
+  "parallax-to-cm": "Upgrade Parallax to Complex Material",
+  "fix-sss": "Fix Vanilla Subsurface Scattering",
+  "hair-flow-map": "Add Hair Flow Map",
+};
+
+/** Seconds since `started`, every second while there is one. */
+function useElapsed(started: string | undefined): number | null {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!started) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [started]);
+  const since = started ? Date.parse(started) : Number.NaN;
+  return Number.isNaN(since) ? null : Math.max(0, Math.round((now - since) / 1000));
+}
+
+/**
+ * PGPatcher, last in the step (decision 0003): a row like the cleaning's, after the mods. While it runs, its phase,
+ * its own count and the time so far; once done, the files it patched and its warnings. The output depends on the
+ * player's mods, so a change in MO2 makes it out of date (amber), not failed (ember: the run stopped).
+ */
+function PgPatcherRow({
+  pg,
+  running,
+  turn,
+  busy,
+  onRun,
+  onLog,
+  onSource,
+}: {
+  pg: PgPatcherView;
+  /** The step runs (PGPatcher's turn or not). */
+  running: boolean;
+  /** The step is on PGPatcher: every mod is in. */
+  turn: boolean;
+  /** Something runs: the button to run it again waits. */
+  busy: boolean;
+  onRun: () => void;
+  onLog: () => void;
+  onSource: () => void;
+}) {
+  const t = useT();
+  const language = useStore((s) => s.language);
+  const last = pg.last;
+  // A record that says why it stopped is the last attempt's, until a new run starts.
+  const live = pg.live && !pg.live.failed ? pg.live : null;
+  const stopped = !running && pg.live?.failed ? pg.live : null;
+  const working = turn;
+  const done = !running && pg.current && last !== null;
+  const stale = !running && !stopped && !pg.current && last !== null;
+  const phase: PgPatcherPhase = working && live ? live.phase : "starting";
+  const count = working ? live?.count : undefined;
+  const elapsed = useElapsed(working ? live?.started : undefined);
+  const number = (n: number) => n.toLocaleString(language);
+  const warnings = done ? last.warnings : [];
+  const errors = done ? last.errors : [];
+  const plural = (n: number, key: "pgWarnings" | "pgErrors") => t(n === 1 ? `modlist.${key}One` : `modlist.${key}`, { n });
+
+  return (
+    <motion.li
+      variants={stageItem}
+      data-review="pgpatcher-row"
+      className={clsx(
+        "grid grid-cols-[minmax(0,1fr)_auto] items-start rounded-xl border px-2 transition-colors duration-500",
+        done ? "border-moss-400/20 bg-moss-400/[0.04]"
+          : working ? "border-aurora-teal/30 bg-aurora-teal/[0.05]"
+            : stopped ? "border-ember-400/25 bg-ember-500/[0.05]"
+              : stale ? "border-amber-400/25 bg-amber-400/[0.04]"
+                : "border-white/8 bg-black/20",
+      )}
+    >
+      <details className="group min-w-0">
+        <summary className="flex min-h-9 cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 rounded-lg px-1 py-1 text-left hover:bg-white/[0.04] [&::-webkit-details-marker]:hidden">
+          <span
+            aria-hidden="true"
+            className={clsx(
+              "grid size-6 shrink-0 place-items-center rounded-md",
+              done ? "bg-moss-400/10 text-moss-300"
+                : working ? "bg-aurora-teal/10 text-aurora-teal"
+                  : stopped ? "bg-ember-500/12 text-ember-300"
+                    : stale ? "bg-amber-400/10 text-amber-200"
+                      : "bg-white/[0.04] text-snow-300",
+            )}
+          >
+            {done ? <CircleCheck className="size-3.5" />
+              : working ? <LoaderCircle className="size-3.5 animate-spin" />
+                : stopped || stale ? <TriangleAlert className="size-3.5" />
+                  : <Layers className="size-3.5" />}
+          </span>
+          <span className="text-[13.5px] font-medium text-snow-50">{t("modlist.pgName")}</span>
+          <span className="font-mono text-[11px] text-snow-400">PGPatcher {pg.version}</span>
+          {done ? (
+            <>
+              <Badge tone="moss">{t("modlist.pgFiles", { n: number(last.files) })}</Badge>
+              {warnings.length > 0 && <Badge tone="amber">{plural(warnings.length, "pgWarnings")}</Badge>}
+              {errors.length > 0 && <Badge tone="ember">{plural(errors.length, "pgErrors")}</Badge>}
+            </>
+          ) : (
+            <Badge tone={working ? "teal" : stopped ? "ember" : stale ? "amber" : "muted"} pulse={working}>
+              {t(working ? "modlist.pgRunning" : stopped ? "modlist.pgStopped" : stale ? "modlist.pgStale" : "modlist.statePending")}
+            </Badge>
+          )}
+          {(done || stale) && <span className="ml-auto shrink-0 font-mono text-[11.5px] text-snow-400">{duration(last.seconds, t)}</span>}
+          <ChevronDown aria-hidden="true" className={clsx("size-4 shrink-0 text-snow-300 group-open:rotate-180", !(done || stale) && "ml-auto")} />
+        </summary>
+        <div className="px-2 pt-1 pb-3 pl-9" data-review="pgpatcher-details">
+          <p className="text-[12.5px] leading-relaxed text-snow-300">{t("modlist.pgWhy")}</p>
+          {last && (
+            <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-4">
+              <PgFact label={t("modlist.pgFactFiles")} value={number(last.files)} />
+              <PgFact label={t("modlist.pgFactTime")} value={duration(last.seconds, t)} />
+              {last.truepbrEntries !== null && <PgFact label={t("modlist.pgFactPbr")} value={number(last.truepbrEntries)} />}
+              <PgFact
+                label={t("modlist.pgFactWhen")}
+                value={new Date(last.finished).toLocaleString(language, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+              />
+            </dl>
+          )}
+          <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[12px]">
+            <dt className="text-snow-400">{t("modlist.pgPatchers")}</dt>
+            <dd className="text-snow-200">{pg.patchers.map((id) => PATCHER_NAMES[id] ?? id).join(" · ")}</dd>
+            {last && (
+              <>
+                <dt className="text-snow-400">{t("modlist.pgFactPlugins")}</dt>
+                <dd className="font-mono text-snow-200">{last.plugins.join(", ")}</dd>
+              </>
+            )}
+          </dl>
+          <PgMessages title={t("modlist.pgWarningsTitle")} lines={warnings} tone="amber" note={t("modlist.pgWarningsNote")} />
+          <PgMessages title={t("modlist.pgErrorsTitle")} lines={errors} tone="ember" />
+          {stopped?.failed && <PgMessages title={t("modlist.pgStoppedTitle")} lines={[stopped.failed]} tone="ember" />}
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-snow-400">
+            <span>{t("modlist.pgCredit")}</span>
+            <Button variant="ghost" size="sm" trailingIcon={ExternalLink} onClick={onSource}>
+              {t("modlist.pgSource")}
+            </Button>
+            {last && !stopped && (
+              <Button variant="ghost" size="sm" icon={FileText} onClick={onLog}>
+                {t("modlist.pgOpenLog")}
+              </Button>
+            )}
+          </div>
+        </div>
+      </details>
+      {/* No page to open: an empty slot keeps the chevron in line with the mods' rows. */}
+      <span aria-hidden="true" className="size-8 shrink-0" />
+      {working && (
+        <div className="col-span-2 flex flex-wrap items-center gap-x-4 gap-y-1 px-1 pb-2 pl-9 text-[12.5px]" data-review="pgpatcher-live">
+          <span className="font-mono text-aurora-teal" aria-live="polite">{t(`modlist.pgPhase.${phase}`)}</span>
+          {count && (
+            <span className="font-mono text-snow-300 tabular-nums">
+              {t(phase === "textures" ? "modlist.pgCountTextures" : "modlist.pgCountMeshes", { done: number(count[0]), total: number(count[1]) })}
+            </span>
+          )}
+          {elapsed !== null && (
+            <span className="ml-auto font-mono text-snow-300 tabular-nums">{t("modlist.pgSoFar", { time: duration(elapsed, t) })}</span>
+          )}
+        </div>
+      )}
+      {stopped && (
+        <div className="col-span-2 flex flex-wrap items-center gap-x-4 gap-y-2 px-1 pb-2 pl-9">
+          <p className="min-w-[220px] flex-1 text-[12.5px] leading-relaxed text-ember-300">
+            {t("modlist.pgStoppedAt", { phase: t(`modlist.pgPhase.${stopped.phase}`) })}
+          </p>
+          <Button variant="ghost" size="sm" icon={FileText} onClick={onLog}>
+            {t("modlist.pgOpenLog")}
+          </Button>
+        </div>
+      )}
+      {stale && (
+        <div className="col-span-2 flex flex-wrap items-center gap-x-4 gap-y-2 px-1 pb-2 pl-9">
+          <p className="min-w-[220px] flex-1 text-[12.5px] leading-relaxed text-amber-200">{t("modlist.pgStaleWhy")}</p>
+          <Button variant="secondary" size="sm" icon={RefreshCw} disabled={busy} onClick={onRun}>
+            {t("modlist.pgRunAgain")}
+          </Button>
+        </div>
+      )}
+    </motion.li>
+  );
+}
+
+function PgFact({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[11.5px] text-snow-400">{label}</dt>
+      <dd className="font-mono text-[13px] text-snow-50 tabular-nums">{value}</dd>
+    </div>
+  );
+}
+
+/** PGPatcher's own lines (its warnings, its errors, why it stopped), in English as it wrote them. */
+function PgMessages({ title, lines, tone, note }: { title: string; lines: string[]; tone: "amber" | "ember"; note?: string }) {
+  if (lines.length === 0) return null;
+  return (
+    <div className="mt-3">
+      <div className={clsx("text-[12px] font-medium", tone === "amber" ? "text-amber-200" : "text-ember-300")}>{title}</div>
+      <ul className="mt-1 flex flex-col gap-1">
+        {lines.map((line, i) => (
+          <li key={i} className="rounded-lg bg-white/[0.02] px-2 py-1.5 font-mono text-[11.5px] break-words text-snow-300">
+            {line}
+          </li>
+        ))}
+      </ul>
+      {note && <p className="mt-1 text-[12px] leading-relaxed text-snow-400">{note}</p>}
+    </div>
   );
 }
 

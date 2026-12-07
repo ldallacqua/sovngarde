@@ -209,6 +209,14 @@ The 54 files above went into `Curation` on 2026-12-07, with `curate install` and
   so there are no unresolved references.
 - **PGPatcher:** 38 seconds, 12,287 files, 1.5 GB, 2,478 TruePBR entries, no error. The one warning is a game
   voice file with a non-ASCII name.
+- **PGPatcher with all six patchers** (2026-12-07, the owner turned on Upgrade Parallax to Complex Material, Fix
+  Vanilla Subsurface Scattering and Add Hair Flow Map): 44 seconds, 16,134 files, 2,478 TruePBR entries, the same
+  one warning. 365 meshes point at a `_flow.dds` and 15 textures are subsurface scattering maps.
+- **Vanilla Hair Flow Maps** (149011 / 653312, 14.0 MB, the owner said yes on 2026-12-07): the flow maps for the
+  base game's hair that Add Hair Flow Map needs. 40 files, in Shaders after Hair Specular, no conflict. Its page
+  asks for PGPatcher's output to win over it, which it does: the output is on top.
+- **Startup test of the candidate** after that run: main menu 23 s after Play, 11 of 11 SKSE plugins, the one known
+  Community Shaders error (no FullScreenBlur adapters), and nothing new in Overwrite.
 
 ## Not verified
 

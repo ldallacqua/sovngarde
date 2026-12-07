@@ -12,5 +12,6 @@ kind = "plain"
 #   what it needs (shaders, settings).
 # Conflicts (checked 2026-12-02, list 0.3.0): no file in common with any other mod.
 # Load order: no plugin.
-# Settings: the shipped defaults. Hair flow maps (PGPatcher) come later.
+# Settings: the shipped defaults. Its hair flow maps come from Vanilla Hair Flow Maps and PGPatcher's "Add Hair Flow
+# Map" (decision 0003).
 # Save safety: safe for an existing save. Shaders don't write to the save.

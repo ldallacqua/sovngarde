@@ -66,6 +66,9 @@ pub struct StatusReport {
     pub modlist_update: Option<listfeed::ListUpdate>,
     /// A published list needs a newer Sovngarde.
     pub modlist_needs_app: Option<listfeed::NeedsApp>,
+    /// The installed list's PGPatcher output, for the journey and the Ready screen. None: no list is installed, an
+    /// older one is (its update runs PGPatcher), or the list doesn't run it.
+    pub pgpatcher: Option<crate::pgpatcher::OutputState>,
     /// The Visual C++ runtime the list's SKSE plugins need.
     pub vc_runtime: vcruntime::VcRuntime,
     /// The list's settings, as Game options show them (`listoptions`).
@@ -113,6 +116,11 @@ pub fn collect(settings: &Settings) -> StatusReport {
     let modlist = offered.as_ref().map(|m| modlist::status(&layout, m));
     let modlist_up_to_date = modlist.as_ref().is_some_and(|m| m.up_to_date);
     let modlist_installed = modlist::is_installed(&layout);
+    let pgpatcher = modlist
+        .as_ref()
+        .filter(|m| modlist_installed && m.installed_version.as_deref() == Some(m.version.as_str()))
+        .and_then(|m| m.pgpatcher.as_ref())
+        .map(crate::pgpatcher::View::state);
     let vc_runtime = vcruntime::check();
     // A newer list doesn't stop Play: the player updates when they choose.
     let ready = stock_game.as_ref().is_some_and(|s| s.is_target_version)
@@ -169,6 +177,7 @@ pub fn collect(settings: &Settings) -> StatusReport {
         modlist_installed,
         modlist_update: offered.as_ref().and_then(|m| listfeed::pending_update(&layout, m)),
         modlist_needs_app: listfeed::needs_app(),
+        pgpatcher,
         vc_runtime,
         list_options: listoptions::states(&layout, settings, offered.as_ref()),
         stock_manifest_files: snapshot::load(&layout).map(|m| m.files.len()),

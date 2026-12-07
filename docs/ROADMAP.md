@@ -45,7 +45,8 @@ that keeps LOOT's masterlist branch on libloot's version. Then: the list's own f
 `bundled` mods), files from links (`url`), hidden files (`hide`), optional mods (an option's choice turns them on),
 new sections made by `curate place`, `modlist lint`, `curate usage` and `curate coverage`. Sovngarde 0.1.4,
 which reads lists that use them (schema 2), is out. Then: Bethesda's dirty plugins, cleaned on the player's PC
-(`curate clean`, `[clean]`, schema 3, Sovngarde 0.1.5).
+(`curate clean`, `[clean]`, schema 3, Sovngarde 0.1.5), and PGPatcher run on the player's PC after the mods
+(`curate pgpatcher`, `[pgpatcher]`, schema 4, Sovngarde 0.1.6).
 
 | Gap | Why it matters | Next step |
 |---|---|---|

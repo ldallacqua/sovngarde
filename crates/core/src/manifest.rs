@@ -20,12 +20,15 @@ use crate::{Error, Result};
 
 /// The newest version of the published JSON format this app reads. An app refuses manifests with a newer one.
 /// [`build`] writes the oldest schema that can say what the list needs: 1, 2 for the list's own files, sources
-/// outside Nexus, hidden files and optional mods, or 3 for cleaning Bethesda's plugins (`clean`).
-pub const SCHEMA_VERSION: u32 = 3;
+/// outside Nexus, hidden files and optional mods, 3 for cleaning Bethesda's plugins (`clean`), or 4 for running
+/// PGPatcher on the player's PC (`pgpatcher`).
+pub const SCHEMA_VERSION: u32 = 4;
 /// The first Sovngarde that reads schema 2. A list that needs it must ask for it in `min_app_version`.
 pub const SCHEMA_2_MIN_APP: &str = "0.1.4";
 /// The first Sovngarde that reads schema 3 (`clean`).
 pub const SCHEMA_3_MIN_APP: &str = "0.1.5";
+/// The first Sovngarde that reads schema 4 (`pgpatcher`).
+pub const SCHEMA_4_MIN_APP: &str = "0.1.6";
 /// The sources' folder of the list's own files.
 pub const FILES_DIR: &str = "files";
 /// The list's own files, all together, ship inside the manifest: keep them small.
@@ -304,6 +307,9 @@ pub struct ListSource {
     /// `[clean]`: Bethesda's plugins the setup cleans on the player's PC.
     #[serde(default)]
     pub clean: Option<Clean>,
+    /// `[pgpatcher]`: PGPatcher runs on the player's PC after the mods.
+    #[serde(default)]
+    pub pgpatcher: Option<PgPatcherSpec>,
     pub game: GameTarget,
 }
 
@@ -316,6 +322,18 @@ pub struct Clean {
     pub sseedit: String,
     /// In the order they are cleaned: load order, so each plugin is cleaned after its masters.
     pub plugins: Vec<CleanPlugin>,
+}
+
+/// PGPatcher on the player's PC, after the mods, into the MO2 mod [`crate::pgpatcher::OUTPUT_DEFAULT`] (decision
+/// 0003). The list never ships the output: it depends on the player's mods. The same shape in `modlist.toml` and in
+/// `manifest.json`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PgPatcherSpec {
+    /// The PGPatcher the list was tested with. `modlist lint` wants the one this app pins.
+    pub version: String,
+    /// The patchers it runs, as `curate pgpatcher` ran them in the lab.
+    pub patchers: Vec<crate::pgpatcher::Patcher>,
 }
 
 /// One plugin to clean, with the BLAKE3 of the original and of the cleaned copy.
@@ -479,6 +497,9 @@ pub struct Manifest {
     /// Bethesda's plugins the setup cleans (schema 3).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clean: Option<Clean>,
+    /// PGPatcher's run after the mods (schema 4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pgpatcher: Option<PgPatcherSpec>,
 }
 
 /// One of the list's own files, in the manifest.
@@ -585,6 +606,11 @@ impl Manifest {
     /// The list cleans Bethesda's plugins, which only schema 3 can say.
     pub fn needs_schema_3(&self) -> bool {
         self.clean.is_some()
+    }
+
+    /// The list runs PGPatcher, which only schema 4 can say.
+    pub fn needs_schema_4(&self) -> bool {
+        self.pgpatcher.is_some()
     }
 
     /// The option that turns the mod `id` on and off, when it is optional.
@@ -707,8 +733,11 @@ pub fn build(
         options: list.options.clone(),
         files,
         clean: list.clean.clone(),
+        pgpatcher: list.pgpatcher.clone(),
     };
-    if manifest.needs_schema_3() {
+    if manifest.needs_schema_4() {
+        manifest.schema = 4;
+    } else if manifest.needs_schema_3() {
         manifest.schema = 3;
     } else if manifest.needs_schema_2() {
         manifest.schema = 2;
@@ -749,6 +778,9 @@ pub fn matches_sources(manifest: &Manifest, sources: &Sources) -> Result<()> {
     }
     if manifest.clean != list.clean {
         return stale("clean");
+    }
+    if manifest.pgpatcher != list.pgpatcher {
+        return stale("pgpatcher");
     }
     if manifest.mods.len() != sources.mods.len() {
         return stale("mods");
@@ -805,8 +837,21 @@ fn validate(manifest: &Manifest) -> Result<()> {
             )));
         }
     }
+    if manifest.needs_schema_4() {
+        if manifest.schema < 4 {
+            return Err(invalid("running PGPatcher (`pgpatcher`) needs schema 4".into()));
+        }
+        if crate::update::compare_versions(&manifest.min_app_version, SCHEMA_4_MIN_APP).is_lt() {
+            return Err(invalid(format!(
+                "min_app_version must be {SCHEMA_4_MIN_APP} or newer: older apps can't run PGPatcher"
+            )));
+        }
+    }
     if let Some(clean) = &manifest.clean {
         validate_clean(clean)?;
+    }
+    if let Some(pgpatcher) = &manifest.pgpatcher {
+        validate_pgpatcher(pgpatcher)?;
     }
     validate_files(manifest)?;
     let mut ids = HashSet::new();
@@ -1006,6 +1051,20 @@ pub fn validate_hide(id: &str, patterns: &[String]) -> Result<()> {
 }
 
 /// The plugins are Bethesda's own (the base game's masters, Creation Club), each once, with two different hashes.
+fn validate_pgpatcher(spec: &PgPatcherSpec) -> Result<()> {
+    if spec.version.trim().is_empty() {
+        return Err(invalid("pgpatcher: name the PGPatcher version the list was tested with".into()));
+    }
+    if spec.patchers.is_empty() {
+        return Err(invalid("pgpatcher: no patcher; leave `[pgpatcher]` out instead".into()));
+    }
+    let mut seen = HashSet::new();
+    if let Some(twice) = spec.patchers.iter().find(|p| !seen.insert(**p)) {
+        return Err(invalid(format!("pgpatcher: {twice:?} appears twice")));
+    }
+    Ok(())
+}
+
 fn validate_clean(clean: &Clean) -> Result<()> {
     if clean.sseedit.trim().is_empty() {
         return Err(invalid("clean: name the SSEEdit version that made the hashes".into()));
@@ -1589,6 +1648,59 @@ edition = "anniversary"
         let mut stale = sources.clone();
         stale.list.clean = None;
         assert!(matches_sources(&built, &stale).unwrap_err().to_string().contains("clean"));
+    }
+
+    #[test]
+    fn pgpatcher_needs_schema_4_and_names_its_version_and_patchers() {
+        let dir = tempfile::tempdir().unwrap();
+        schema_2_list(dir.path());
+        let path = dir.path().join("modlist.toml");
+        let text = std::fs::read_to_string(&path)
+            .unwrap()
+            .replace("min_app_version = \"0.1.4\"", "min_app_version = \"0.1.6\"");
+        let spec = "[pgpatcher]
+version = \"2.5.0\"
+patchers = [\"truepbr\", \"parallax\", \"hair-flow-map\"]
+
+[game]";
+        std::fs::write(&path, text.replace("[game]", spec)).unwrap();
+        let sources = load_sources(dir.path()).unwrap();
+        let (built, _) = build(&sources, None, &mut resolve_test).unwrap();
+        assert_eq!(built.schema, 4);
+        let patchers = &built.pgpatcher.as_ref().unwrap().patchers;
+        assert_eq!(
+            patchers,
+            &[
+                crate::pgpatcher::Patcher::TruePbr,
+                crate::pgpatcher::Patcher::Parallax,
+                crate::pgpatcher::Patcher::HairFlowMap
+            ]
+        );
+        matches_sources(&built, &sources).unwrap();
+        let json = to_json(&built).unwrap();
+        assert!(json.contains("\"pgpatcher\": {") && json.contains("\"hair-flow-map\""));
+        assert_eq!(parse(&json).unwrap(), built);
+
+        let mut old_app = built.clone();
+        old_app.min_app_version = "0.1.5".into();
+        assert!(parse(&to_json(&old_app).unwrap()).unwrap_err().to_string().contains("0.1.6"));
+        let mut old_schema = built.clone();
+        old_schema.schema = 3;
+        assert!(parse(&to_json(&old_schema).unwrap()).unwrap_err().to_string().contains("schema 4"));
+        let mut no_version = built.clone();
+        no_version.pgpatcher.as_mut().unwrap().version = " ".into();
+        assert!(parse(&to_json(&no_version).unwrap()).unwrap_err().to_string().contains("version"));
+        let mut none = built.clone();
+        none.pgpatcher.as_mut().unwrap().patchers.clear();
+        assert!(parse(&to_json(&none).unwrap()).unwrap_err().to_string().contains("leave"));
+        let mut twice = built.clone();
+        twice.pgpatcher.as_mut().unwrap().patchers.push(crate::pgpatcher::Patcher::Parallax);
+        assert!(parse(&to_json(&twice).unwrap()).unwrap_err().to_string().contains("twice"));
+        let unknown = json.replace("\"hair-flow-map\"", "\"hair-flow\"");
+        assert!(parse(&unknown).is_err(), "a patcher this app doesn't know");
+        let mut stale = sources.clone();
+        stale.list.pgpatcher = None;
+        assert!(matches_sources(&built, &stale).unwrap_err().to_string().contains("pgpatcher"));
     }
 
     #[test]

@@ -134,10 +134,21 @@ fn settings_name_this_instance_and_write_out_every_default() {
     assert_eq!(p["processing"]["blocklist"].as_array().unwrap().len(), 6);
     assert_eq!(p["processing"]["vanillabsalist"][0], "Skyrim - Textures0.bsa");
     assert_eq!(p["postpatcher"]["disableprepatchedmaterials"], true);
+    assert_eq!(p["shadertransforms"]["parallaxtocm"], false);
+    assert_eq!(p["postpatcher"]["fixsss"], false);
+    assert_eq!(p["postpatcher"]["hairflowmap"], false);
 
     let all = settings(&layout, &output, &DEFAULT_PATCHERS);
     assert_eq!(all["params"]["shaderpatcher"], json!({ "parallax": true, "complexmaterial": true, "truepbr": true }));
-    assert_eq!(serde_json::to_string(&DEFAULT_PATCHERS).unwrap(), r#"["truepbr","parallax","complex-material"]"#);
+    assert_eq!(all["params"]["shadertransforms"], json!({ "parallaxtocm": true }));
+    assert_eq!(
+        all["params"]["postpatcher"],
+        json!({ "disableprepatchedmaterials": true, "fixsss": true, "hairflowmap": true })
+    );
+    assert_eq!(
+        serde_json::to_string(&DEFAULT_PATCHERS).unwrap(),
+        r#"["truepbr","parallax","complex-material","parallax-to-cm","fix-sss","hair-flow-map"]"#
+    );
 }
 
 #[test]
@@ -255,7 +266,9 @@ fn an_output_is_current_until_its_inputs_change() {
     write(&state, &serde_json::to_string(&run).unwrap());
     assert_eq!(last_run(&layout, LAB_PROFILE), Some(run));
     assert!(is_current(&layout, LAB_PROFILE, &DEFAULT_PATCHERS));
-    assert!(is_current(&layout, LAB_PROFILE, &[Patcher::ComplexMaterial, Patcher::Parallax, Patcher::TruePbr]));
+    let mut shuffled = DEFAULT_PATCHERS;
+    shuffled.reverse();
+    assert!(is_current(&layout, LAB_PROFILE, &shuffled), "the order doesn't matter");
     assert!(!is_current(&layout, LAB_PROFILE, &[Patcher::TruePbr]), "other patchers");
     assert!(!is_current(&layout, MO2_PROFILE, &DEFAULT_PATCHERS), "the other profile has no run");
     let got = status(&layout, LAB_PROFILE, &DEFAULT_PATCHERS).unwrap();
@@ -292,4 +305,167 @@ fn runs_only_for_the_two_profiles_and_with_pgpatcher_installed() {
     write(&folder.join(VERSION_FILE), "2.4.0");
     assert!(!plan(&layout).installed, "another version");
     assert!(install(&ctx, &layout, 1).unwrap_err().to_string().contains("not 1"));
+}
+
+/// A finished run of `profile`, recorded as `finish_run` does, made from the profile as it is now.
+fn record_run(layout: &Layout, profile: &str) -> Run {
+    let output = output_mod(profile).unwrap();
+    let output_dir = layout.mo2_mods().join(output);
+    let profile_dir = layout.mo2().join("profiles").join(profile);
+    let run = Run {
+        profile: profile.into(),
+        output: output.into(),
+        version: PGPATCHER_VERSION.into(),
+        patchers: sorted(&DEFAULT_PATCHERS),
+        fingerprint: fingerprint(layout, &profile_dir, &settings(layout, &output_dir, &DEFAULT_PATCHERS)),
+        finished: Utc::now(),
+        seconds: 44,
+        files: 16_134,
+        plugins: vec!["PGPatcher.esp".into(), "PG_1.esp".into()],
+        truepbr_entries: Some(2478),
+        warnings: vec!["File sound\\voice\\a .fuz in BSA Skyrim - Voices_en0.bsa contains non-ascii characters".into()],
+        errors: vec![],
+        log: PathBuf::from("PGPatcher.log"),
+    };
+    write(&state_path(layout, profile), &serde_json::to_string(&run).unwrap());
+    run
+}
+
+/// `Default` as the `modlist` step leaves it before PGPatcher's turn: the list's mods placed above the output, and
+/// the output's plugins no longer last.
+fn release() -> (tempfile::TempDir, Layout, PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    let layout = Layout::new(dir.path());
+    let profile = layout.mo2().join("profiles").join(MO2_PROFILE);
+    write(&profile.join("modlist.txt"), "# header\r\n+Trees\r\n+Sovngarde PGPatcher\r\n+Rocks\r\n");
+    write(&profile.join("plugins.txt"), "# header\r\n*PGPatcher.esp\r\n*PG_1.esp\r\n*Rocks.esp\r\n*Trees.esp\r\n");
+    write(
+        &profile.join("loadorder.txt"),
+        "# header\r\nSkyrim.esm\r\nPGPatcher.esp\r\nPG_1.esp\r\nRocks.esp\r\nTrees.esp\r\n",
+    );
+    write(&layout.mo2_mods().join("Trees/Trees.esp"), "x");
+    write(&layout.mo2_mods().join("Rocks/Rocks.esp"), "x");
+    let output = layout.mo2_mods().join(OUTPUT_DEFAULT);
+    write(&output.join("PGPatcher.esp"), "x");
+    write(&output.join("PG_1.esp"), "x");
+    (dir, layout, profile)
+}
+
+#[test]
+fn reads_the_phase_and_pgpatchers_own_count_from_its_log() {
+    assert_eq!(phase_of("Welcome to PGPatcher version 2.5.0!"), Some((Phase::Files, None)));
+    assert_eq!(phase_of("Populating mods from Mod Organizer 2"), Some((Phase::Files, None)));
+    assert_eq!(phase_of("Adding BSA files to file map."), Some((Phase::Files, None)));
+    assert_eq!(phase_of("Loading NIFs Starting..."), Some((Phase::Meshes, None)));
+    assert_eq!(phase_of("Loading NIFs Progress: 279/27840 [1%]"), Some((Phase::Meshes, Some((279, 27840)))));
+    assert_eq!(phase_of("Mesh Patcher Progress: 12408/26189 [47%]"), Some((Phase::Patching, Some((12408, 26189)))));
+    assert_eq!(phase_of("Texture Patcher Progress: 45625/45625 [100%]"), Some((Phase::Textures, Some((45625, 45625)))));
+    assert_eq!(phase_of("Saving Plugins"), Some((Phase::Saving, None)));
+    assert_eq!(phase_of("Saved update cache"), Some((Phase::Saving, None)));
+    // Lines inside a phase don't move it.
+    assert_eq!(phase_of("Finding Relevant Files"), None);
+    assert_eq!(phase_of("Found 2478 TruePBR entries"), None);
+    assert_eq!(phase_of("Loading NIFs Progress: lots"), Some((Phase::Meshes, None)));
+}
+
+#[test]
+fn the_live_record_follows_a_run_and_keeps_why_it_stopped() {
+    let dir = tempfile::tempdir().unwrap();
+    let layout = Layout::new(dir.path());
+    let path = live_path(&layout, MO2_PROFILE);
+    let read = || serde_json::from_str::<Live>(&std::fs::read_to_string(&path).unwrap()).unwrap();
+
+    let mut tracker = Tracker::start(path.clone()).unwrap();
+    assert_eq!((read().phase, read().count, read().failed), (Phase::Starting, None, None));
+    tracker.set(Phase::Meshes, Some((279, 27840)));
+    tracker.save();
+    assert_eq!((read().phase, read().count), (Phase::Meshes, Some((279, 27840))));
+    // A line of the same phase without a count keeps the last one; a new phase starts without one.
+    tracker.set(Phase::Meshes, None);
+    tracker.save();
+    assert_eq!(read().count, Some((279, 27840)));
+    tracker.set(Phase::Patching, None);
+    tracker.save();
+    assert_eq!((read().phase, read().count), (Phase::Patching, None));
+    tracker.fail("PGPatcher closed before it finished");
+    assert_eq!(read().failed.as_deref(), Some("PGPatcher closed before it finished"));
+    assert_eq!(read().phase, Phase::Patching, "where it stopped");
+
+    // The next run starts over, and a finished one leaves nothing.
+    let tracker = Tracker::start(path.clone()).unwrap();
+    assert_eq!((read().phase, read().failed), (Phase::Starting, None));
+    tracker.finish();
+    assert!(!path.exists());
+}
+
+#[test]
+fn the_view_tells_a_current_output_from_a_stale_or_missing_one() {
+    let (_dir, layout, profile) = release();
+    let spec = crate::manifest::PgPatcherSpec { version: "2.5.0".into(), patchers: DEFAULT_PATCHERS.to_vec() };
+    assert!(view(&layout, None).is_none(), "a list without [pgpatcher]");
+
+    let got = view(&layout, Some(&spec)).unwrap();
+    assert_eq!((got.state(), got.version.as_str()), (OutputState::Missing, PGPATCHER_VERSION));
+    assert!(got.live.is_none() && got.last.is_none());
+
+    // A run that stopped: its record says where and why, and the output is still missing.
+    write(
+        &live_path(&layout, MO2_PROFILE),
+        r#"{"started":"2026-12-07T21:57:00Z","phase":"meshes","count":[9120,27840],"failed":"PGPatcher closed"}"#,
+    );
+    let got = view(&layout, Some(&spec)).unwrap();
+    let live = got.live.as_ref().unwrap();
+    assert_eq!(
+        (live.phase, live.count, live.failed.as_deref()),
+        (Phase::Meshes, Some((9120, 27840)), Some("PGPatcher closed"))
+    );
+    assert_eq!(got.state(), OutputState::Missing);
+    std::fs::remove_file(live_path(&layout, MO2_PROFILE)).unwrap();
+
+    record_run(&layout, MO2_PROFILE);
+    let got = view(&layout, Some(&spec)).unwrap();
+    assert_eq!(got.state(), OutputState::Current);
+    assert_eq!(got.last.as_ref().map(|r| r.files), Some(16_134));
+    let mut reversed = spec.clone();
+    reversed.patchers.reverse();
+    assert!(view(&layout, Some(&reversed)).unwrap().current, "the list's order doesn't matter");
+
+    // The player adds a plugin in MO2: the output no longer matches.
+    write(
+        &profile.join("plugins.txt"),
+        "# header\r\n*Rocks.esp\r\n*Trees.esp\r\n*Mine.esp\r\n*PGPatcher.esp\r\n*PG_1.esp\r\n",
+    );
+    assert_eq!(view(&layout, Some(&spec)).unwrap().state(), OutputState::Stale);
+    // So does a list that asks for other patchers.
+    write(&profile.join("plugins.txt"), "# header\r\n*Rocks.esp\r\n*Trees.esp\r\n*PGPatcher.esp\r\n*PG_1.esp\r\n");
+    assert!(view(&layout, Some(&spec)).unwrap().current);
+    let fewer = crate::manifest::PgPatcherSpec { version: "2.5.0".into(), patchers: vec![Patcher::TruePbr] };
+    assert_eq!(view(&layout, Some(&fewer)).unwrap().state(), OutputState::Stale);
+}
+
+#[test]
+fn a_current_output_goes_back_on_top_and_a_retired_one_off() {
+    let (_dir, layout, profile) = release();
+    // No run recorded: nothing to put back.
+    keep_on_top(&layout, MO2_PROFILE).unwrap();
+    assert_eq!(lines(&profile.join("plugins.txt"))[1], "*PGPatcher.esp");
+
+    record_run(&layout, MO2_PROFILE);
+    keep_on_top(&layout, MO2_PROFILE).unwrap();
+    let first = mo2::read_modlist_in(&profile).into_iter().find(|m| m.managed).unwrap();
+    assert!(first.enabled && first.name == OUTPUT_DEFAULT);
+    assert_eq!(
+        lines(&profile.join("plugins.txt")),
+        ["# header", "*Rocks.esp", "*Trees.esp", "*PGPatcher.esp", "*PG_1.esp"]
+    );
+    assert_eq!(lines(&profile.join("loadorder.txt"))[4..], ["PGPatcher.esp", "PG_1.esp"]);
+
+    // A list without [pgpatcher]: the output goes off and its plugins out; its folder stays.
+    assert!(retire(&layout, MO2_PROFILE).unwrap());
+    let output = mo2::read_modlist_in(&profile).into_iter().find(|m| m.name == OUTPUT_DEFAULT).unwrap();
+    assert!(!output.enabled);
+    assert_eq!(lines(&profile.join("plugins.txt")), ["# header", "*Rocks.esp", "*Trees.esp"]);
+    assert!(layout.mo2_mods().join(OUTPUT_DEFAULT).join("PGPatcher.esp").is_file());
+    assert!(!retire(&layout, MO2_PROFILE).unwrap(), "already off");
+    assert!(retire(&layout, "Mine").is_err());
 }
