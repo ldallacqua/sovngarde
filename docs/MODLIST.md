@@ -327,7 +327,7 @@ plugins = [
   `modlist lint` fails until the curator cleans again with that build.
 - **What the player sees:** a "Clean the game's plugins" row in the Mod list stage, after SKSE. While it runs, the
   plugin it is on and how many are done; then how many were cleaned and which were left as they are, and why.
-  Opened, it lists every plugin with what SSEEdit removed, restored or fixed. It reads
+  Opened, it lists every plugin with what SSEEdit removed or restored, and the deleted navmeshes it leaves. It reads
   `.sovngarde\clean-report.json`, which the step writes after each plugin; `clean::view` gives `ModlistStatus.clean`.
   The list update cards say when an update brings a cleaning not yet run (`ListUpdate.cleanPlugins`).
 
