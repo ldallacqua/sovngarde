@@ -3,3 +3,9 @@ plugins:
     after:
       - name: 'Lux Via - plugin.esp'
         detail: 'Lux Via''s author: its light plugin loads near the bottom, but Orbis should win most conflicts (both edit Solitude''s vanilla lanterns). Without the rule, Lux Via - plugin.esp took 25 Orbis records (23 base objects) and 6 of Lux Orbis CS.esp; checked with curate records on 2026-12-05.'
+  - name: 'Northern Roads.esp'
+    after:
+      - name: 'NotWL - Nordic Cut.esp'
+        detail: 'Northern Roads'' Patch Collection and Patches Compendium both ask for it after the main mods. Without the rule LOOT loads it first, and in the old list Nordic Cut kept a tree standing on the new road in Eastmarch (Skyrim.esm 0B8DBC).'
+      - name: 'Lux Via - plugin.esp'
+        detail: 'Lux Via''s forwarding plugin otherwise puts Lux Via''s own terrain back over Northern Roads landscape and navmeshes (Skyrim.esm 009F8E, 009FAD, 094C23, 1064FC in the old list) that the Collection''s Lux Via patch leaves to Northern Roads.'

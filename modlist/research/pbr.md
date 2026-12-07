@@ -33,8 +33,8 @@ downloaded.
     Updater. 3.5.0, which supports 1.5.97 and ran with these mods in the old list [O], is the safer pin.
 - **Size:** about 22 GB of downloads at 2k, 16 GB with Faultier's 1k AIO. The list is 3.2 GB today.
 - **1.5.97:** textures and meshes don't depend on the game version. The plugins load with BEES. NOTWL's page names
-  1.6.1130, but its 3.14 runs on 1.5.97 with USSEP 4.2.5b in Eldergleam NG [O, S]: to check in the lab with
-  SSEEdit.
+  1.6.1130, but its 3.14 runs on 1.5.97 with USSEP 4.2.5b in Eldergleam NG [O, S]. The lab found no unresolved
+  reference into USSEP 4.2.5b ("Lab install" below).
 
 **Recommendation:** install the three batches below in the lab, run PGPatcher there, and give the owner one test.
 Ship them as one list version once Sovngarde can run PGPatcher on the player's PC (an app release).
@@ -154,12 +154,64 @@ What each one does and why it was picked is in the old list's notes [O]; this se
   and another decision. Expect seams at the LOD edge [O].
 - **Save safety:** Northern Roads and Nordic Cut change the world: a new game. List 0.4.0 already asks for one.
 
+## Lab install
+
+The 54 files above went into `Curation` on 2026-12-07, with `curate install` and the choices below [L].
+
+- **Installer choices:** the old list's where its notes record them [O], the author's recommended ones elsewhere.
+  - SMIM: Everything. Base Object Swapper: the 1.5.97 DLL.
+  - Better Dynamic Snow: brighter snow, default walkway UVs, no projected texture (TomatoRim ships its own), and
+    No Glacier Snow, which TomatoRim asks for.
+  - Tomato's Whiterun, Riften and TomatoRim Landscapes: every recommended option. Whiterun's field grass comes
+    from TomatoRim. Vanaheimr's blending meshes: the Lux version.
+  - ERM: meshes only, with "Blended ERM". TomatoRim's page: ERM "Just meshes. 'blended' version is also
+    optional" ("blended was in screenshots") [R]. ERM's PBR textures lost 10 of their 14 files to TomatoRim's,
+    so they are off in the lab and leave the set.
+  - Patches Compendium: Regular Northern Roads (not Lux Via Clutter), the Rocks Patch, Additional Roads, USSEP
+    Additions and the Floating Plants Fix. No Ultimate Grass Fix, which its author advises against.
+  - Patch Collection: Lux, Lux Orbis, Lux Via, the six Creation Club patches, Live Another Life, and the Blended
+    Roads Solitude Bridge Fix (TomatoRim's Solitude bridge is Blended Roads-based). Not the experimental "Lux
+    Via - NR bridges", and not the Better Dynamic Snow patch, which is for 2.11 and older.
+  - NOTWL: Autumn Rift, no Seasons files. Nordic Cut: no swaps or scaling. Its Patch Collection: Live Another
+    Life, CC Tundra Homestead, Lux Via, Northern Roads and Lux.
+  - Plants, all non-seasonal. Cathedral PBR Plants: default colours, dark orange dragon's tongue, no glow, dry
+    mushrooms. PBR Flora Overhaul: its defaults without clover, cabbage, Reach trees and driftwood, as in the old
+    list [O]. Diverse shrubs: the Reach, yellow and fall forest shrubs and the vine maple only. Animated Ivy:
+    farmhouse ivy through Base Object Swapper and the vanilla stonewall.
+- **One file short:** the Floating Objects Fix's Lux Via file (112127 / 699514, 1.1 KB) was not in the approved
+  set. The old list had it [O]. It waits for the owner's yes.
+- **Sections:** Base Object Swapper in Foundation, SMIM just before Assorted Mesh Fixes, and four new sections:
+  Landscape after Shaders, then Trees & Grass and Plants, and Architecture after Lighting, with Faultier's AIO
+  last, as its page orders it.
+- **Plugins:** 187 active, 25 of them full. 10 of the full ones are outside the base game and Creation Club.
+- **Load order:** one LOOT rule, from the old list: `Northern Roads.esp` after Nordic Cut and Lux Via's plugin, as
+  both patch packs ask. LOOT puts `PGPatcher.esp` with the masters, since it is ESM-flagged; `PG_1.esp` loads last.
+- **Asset conflicts kept on purpose:**
+  - Faultier's AIO wins over the mods that fill its gaps (Tomato's mods, Vanaheimr, Tomato's ivy, PBR Flora's
+    tendril vines), over SMIM and Assorted Mesh Fixes, and over Lux's window masks, which match its windows.
+  - Faultier's Soul Cairn ground and mine floor win over TomatoRim's. Vanaheimr's caves win over TomatoRim.
+  - The Northern Roads fixes win over Northern Roads. Merethic's grass meshes win over DrJacopo's library.
+- **Changed after the conflict review:**
+  - Five of Faultier's files are hidden. Whiterun's Lux window mask: Tomato's windows bring their own, and the old
+    list hid it too, with the owner's OK [O]. And four fire meshes where Embers XD's embers should show:
+    `_byoh/furniture/ovenmarker.nif`, `clutter/giant/giantsmokestack01.nif`, `clutter/helgen/burntrubblecart01.nif`
+    and `clutter/woodfires/cookingstand01.nif`. PGPatcher still makes Embers XD's copies PBR.
+  - Cathedral PBR Plants loads after PBR Flora Overhaul. Its 8 mountain flower textures match Cathedral's 3D
+    meshes, which are the ones in use.
+- **Records:** SSEEdit compared 10,171 records. None is critical. The navmesh losses are Northern Roads rebuilding
+  its cells, and its Lux Via patch doing the same over Lux Via. Two Northern Roads records end up won by a plugin
+  that doesn't know it. One is a Solstheim worldspace record that Northern Roads doesn't change. The other is
+  Windhelm's docks cell: `Lux Orbis CS.esp` puts the vanilla water type back over Update.esm, USSEP, the Fishing
+  Creation Club, Northern Roads and Lux Orbis. That one predates this set.
+- **NOTWL against USSEP 4.2.5b:** NOTWL and Nordic Cut point at 5 and 32 USSEP forms. All of them exist in 4.2.5b,
+  so there are no unresolved references.
+- **PGPatcher:** 38 seconds, 12,287 files, 1.5 GB, 2,478 TruePBR entries, no error. The one warning is a game
+  voice file with a non-ASCII name.
+
 ## Not verified
 
 - No mod was seen in this list's game. The look depends on the owner's test.
-- NOTWL 3.14 against USSEP 4.2.5b: check for unresolved references in SSEEdit after the lab install.
-- PGPatcher's run time, output size and every dialog it can open, until the lab run.
-- Installer options were not opened yet (`curate fomod` in the lab).
+- How long PGPatcher takes on a slower PC than the lab's.
 - Whether Landscape Fixer's blending is missed next to Community Shaders' Terrain Blending. Look again when it gets
   a command line.
 - VRAM use at 2k on a mid-range card.

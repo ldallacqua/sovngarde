@@ -214,7 +214,10 @@ apps keep reading it.
 
 A `plain` install copies the archive's data folder into `MO2/mods/<name>/`. Two optional fields:
 
-- `data`: the folder inside the archive that maps onto `Data`, when the automatic detection is not enough.
+- `data`: the folder inside the archive that maps onto `Data`, when the automatic detection is not enough. The
+  detection looks for plugins and archives (`.esp`, `.esm`, `.esl`, `.bsa`), the game's folders (`meshes`,
+  `textures`, `SKSE` and the like), and the INIs that SKSE frameworks read from the top of `Data`
+  (`*_SWAP.ini` for Base Object Swapper, `*_DISTR.ini`, `*_KID.ini`). A wrapper folder around them is skipped.
 - `game_root` (`gameRoot` in the JSON): a folder whose content goes next to `SkyrimSE.exe`. It is copied into
   the mod's `Root/` folder for Root Builder; `"."` means the archive's top level. Without `data`, the mod has
   only root files.

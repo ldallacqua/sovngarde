@@ -57,6 +57,9 @@ const DATA_DIRS: [&str; 17] = [
 ];
 /// Top-level files that mark a mod's data root.
 const DATA_EXTS: [&str; 4] = ["esp", "esm", "esl", "bsa"];
+/// Endings of the INIs that SKSE frameworks read from the top of Data: Base Object Swapper, Spell Perk Item
+/// Distributor and Keyword Item Distributor. Some mods are only one of these.
+const DATA_INI_ENDINGS: [&str; 3] = ["_swap.ini", "_distr.ini", "_kid.ini"];
 /// Files that may sit next to a wrapper folder without being mod data.
 const DOC_EXTS: [&str; 9] = ["txt", "md", "pdf", "png", "jpg", "jpeg", "url", "html", "htm"];
 
@@ -751,7 +754,14 @@ fn data_root(staging: &Path, data: Option<&str>) -> std::result::Result<PathBuf,
 
 fn looks_like_data(dir: &Path) -> bool {
     let (dirs, files) = list_dir(dir);
-    files.iter().any(|f| has_ext(f, &DATA_EXTS)) || dirs.iter().any(|d| DATA_DIRS.iter().any(|n| file_name_is(d, n)))
+    files.iter().any(|f| has_ext(f, &DATA_EXTS) || is_framework_ini(f))
+        || dirs.iter().any(|d| DATA_DIRS.iter().any(|n| file_name_is(d, n)))
+}
+
+fn is_framework_ini(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| DATA_INI_ENDINGS.iter().any(|end| n.to_ascii_lowercase().ends_with(end)))
 }
 
 fn list_dir(dir: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
@@ -957,6 +967,17 @@ mod tests {
         let g = dir.path().join("g");
         touch(&g.join("Shaders/Features/Skin.ini"));
         assert_eq!(data_root(&g, None).unwrap(), g);
+
+        // A Base Object Swapper mod can be one INI, inside a wrapper folder or not. Any other INI isn't data.
+        let h = dir.path().join("h");
+        touch(&h.join("Fix 1.4/Northern Roads - Floating Objects Fix BOS_SWAP.ini"));
+        assert_eq!(data_root(&h, None).unwrap(), h.join("Fix 1.4"));
+        let i = dir.path().join("i");
+        touch(&i.join("Weapons_DISTR.ini"));
+        assert_eq!(data_root(&i, None).unwrap(), i);
+        let j = dir.path().join("j");
+        touch(&j.join("settings.ini"));
+        assert!(data_root(&j, None).is_err());
     }
 
     #[test]

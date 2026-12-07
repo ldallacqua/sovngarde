@@ -1496,7 +1496,8 @@ fn run_curate(action: CurateAction, layout: &Layout) -> Result<()> {
                         last.finished.format("%Y-%m-%d %H:%M UTC")
                     ),
                     (Some(last), false) => println!(
-                        "{LAB_PROFILE}'s PGPatcher output is out of date: the mods, the load order or the settings                          changed since {}. Run `curate pgpatcher`.",
+                        "{LAB_PROFILE}'s PGPatcher output is out of date: the mods, the load order or the settings \
+                         changed since {}. Run `curate pgpatcher`.",
                         last.finished.format("%Y-%m-%d %H:%M UTC")
                     ),
                     (None, _) => println!("{LAB_PROFILE} has no PGPatcher output yet. Run `curate pgpatcher`."),
