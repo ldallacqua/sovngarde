@@ -1,0 +1,32 @@
+name = "Animated Ivy"
+why = "Ivy that moves in the wind on farmhouses and stone walls."
+
+[source]
+# 1.1: farmhouse ivy through Base Object Swapper, and the vanilla stone wall.
+nexus = { mod = 82048, file = 346988 }
+
+[install]
+kind = "fomod"
+
+# The lab's choices, as recorded (2026-12-07). Every shown group needs an answer.
+
+[[install.choices]]
+step = "Module"
+group = "Ivies"
+select = ["Farmhouse Ivy", "Stonewall Ivy - Requires BOS"]
+
+[[install.choices]]
+step = "Farmhouse Ivy"
+group = "Farmhouse Ivy"
+select = ["Farmhouse Ivy - Base Object Swapper"]
+
+[[install.choices]]
+step = "Stonewall Ivy"
+group = "Stonewall Ivy"
+select = ["Vanilla Stonewall"]
+
+# Requires: base-object-swapper (in the list).
+# Conflicts (checked 2026-12-07, list 0.5.0): no file in common.
+# Load order: IvyAnim.esp and StonewallIvy.esp, where LOOT sorts them.
+# Save safety: its plugin changes base objects, not placed ones; not tried on a running save. List 0.5.0 asks for a
+#   new game anyway.

@@ -1,0 +1,14 @@
+name = "TomatoRim PBR Landscapes - Update"
+why = "TomatoRim's 1.7 update, over its 1.6 files."
+
+[source]
+# 1.7, the update file of TomatoRim PBR Landscapes' page (the 2K main file is still 1.6).
+nexus = { mod = 177621, file = 806998 }
+
+[install]
+kind = "plain"
+
+# Requires: tomatorim-landscapes (in the list).
+# Conflicts (checked 2026-12-07, list 0.5.0): wins over TomatoRim PBR Landscapes on 16 textures and 1 PBR set.
+# Load order: no plugin.
+# Save safety: safe for an existing save: models and textures only.

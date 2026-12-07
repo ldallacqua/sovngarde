@@ -1,0 +1,47 @@
+name = "NotWL - Nordic Cut - Patch Collection"
+why = "Makes NOTWL and Nordic Cut fit Lux, Lux Via, Northern Roads, Live Another Life and Tundra Homestead."
+
+[source]
+# 1.2.2: Live Another Life, CC Tundra Homestead, Lux Via, Northern Roads and Lux.
+nexus = { mod = 161936, file = 789073 }
+
+[install]
+kind = "fomod"
+
+# The lab's choices, as recorded (2026-12-07). Every shown group needs an answer; 4 answer nothing.
+
+[[install.choices]]
+step = "NotWL Official Patches"
+group = "Official Patches"
+select = ["Alternate Start - Live Another Life", "CC Tundra Homestead", "Lux Via", "Northern Roads"]
+
+[[install.choices]]
+step = "NotWL Misc Patches"
+group = "Misc Patches"
+select = ["Lux Patch"]
+
+[[install.choices]]
+step = "NotWL Unofficial Patches"
+group = "Unofficial Patches"
+select = []
+
+[[install.choices]]
+step = "NotWL Ryn's and JK's patches"
+group = "Ryn's Patches"
+select = []
+
+[[install.choices]]
+step = "NotWL Ryn's and JK's patches"
+group = "JK's Patches"
+select = []
+
+[[install.choices]]
+step = "NotWL Ryn's and JK's patches"
+group = "Combo"
+select = []
+
+# Requires: notwl-nordic-cut, and the mods it patches (in the list).
+# Conflicts (checked 2026-12-07, list 0.5.0): no file in common.
+# Load order: five patch plugins, where LOOT sorts them.
+# Save safety: needs a new game: its plugin changes the world's cells, which a running save stores. List 0.5.0 asks
+#   for one.

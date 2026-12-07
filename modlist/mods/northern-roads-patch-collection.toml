@@ -1,0 +1,239 @@
+name = "Northern Roads Patch Collection"
+why = "Makes Northern Roads fit Lux, Lux Orbis, Lux Via, Live Another Life and the Creation Club."
+
+[source]
+# 1.41.1. Lux, Lux Orbis, Lux Via, the six Creation Club patches, Live Another Life, and the Blended Roads Solitude
+# Bridge Fix (TomatoRim's Solitude bridge comes from Blended Roads). Not the experimental "Lux Via - NR bridges", nor
+# the Better Dynamic Snow patch, which is for 2.11 and older.
+nexus = { mod = 77386, file = 812353 }
+
+[install]
+kind = "fomod"
+
+# The lab's choices, as recorded (2026-12-07). Every shown group needs an answer; 37 answer nothing.
+
+[[install.choices]]
+step = "Warning notice"
+group = "Read me!"
+select = ["I'VE READ AND UNDERSTAND 💬"]
+
+[[install.choices]]
+step = "Main patches"
+group = "GGUNIT's mods"
+select = ["Lux", "Lux Orbis", "Lux Via"]
+
+[[install.choices]]
+step = "Main patches"
+group = "Ryn's locations - Farms"
+select = ["None"]
+
+[[install.choices]]
+step = "Main patches"
+group = "Ryn's locations - Standing Stones"
+select = ["None"]
+
+[[install.choices]]
+step = "Creation Club patches"
+group = "Creation Club patches"
+select = ["Farming", "Fishing", "Myrwatch", "Saints and Seducers", "The Cause", "Tundra Homestead"]
+
+[[install.choices]]
+step = "Miscellaneous patches"
+group = "Miscellaneouse patches - REQUIRE MANUAL SELECTION"
+select = ["Blended Roads Solitude Bridge Fix 💬"]
+
+[[install.choices]]
+step = "Miscellaneous patches"
+group = "Miscellaneous patches"
+select = ["Alternate Start"]
+
+[[install.choices]]
+step = "Main patches"
+group = "Archinatic's locations - The Great Town of Ivarstead"
+select = []
+
+[[install.choices]]
+step = "Main patches"
+group = "Archinatic's locations - miscellaneous"
+select = []
+
+[[install.choices]]
+step = "Main patches"
+group = "Cities of the North"
+select = []
+
+[[install.choices]]
+step = "Main patches"
+group = "Cities of the North Addons"
+select = []
+
+[[install.choices]]
+step = "Main patches"
+group = "Expanded Towns and Cities"
+select = []
+
+[[install.choices]]
+step = "Main patches"
+group = "FuzzBeed's locations"
+select = []
+
+[[install.choices]]
+step = "Main patches"
+group = "JK's locations"
+select = []
+
+[[install.choices]]
+step = "Main patches"
+group = "Raven Rock overhauls"
+select = []
+
+[[install.choices]]
+step = "Main patches"
+group = "RedBag's locations"
+select = []
+
+[[install.choices]]
+step = "Main patches"
+group = "Ryn's locations - miscellaneous"
+select = []
+
+[[install.choices]]
+step = "Main patches"
+group = "Schlitzohr's locations"
+select = []
+
+[[install.choices]]
+step = "Main patches"
+group = "Snozz's locations"
+select = []
+
+[[install.choices]]
+step = "Main patches"
+group = "Whiterun exteriors"
+select = []
+
+[[install.choices]]
+step = "Main patches"
+group = "Winterhold overhauls"
+select = []
+
+[[install.choices]]
+step = "Creation Club patches"
+group = "Creation Club - additional mods patches"
+select = []
+
+[[install.choices]]
+step = "Version dependent patches"
+group = "Better Dynamic Snow"
+select = []
+
+[[install.choices]]
+step = "Version dependent patches"
+group = "Iggath - REQUIRES USER VERIFICATION"
+select = []
+
+[[install.choices]]
+step = "Version dependent patches"
+group = "Immersive Patrols"
+select = []
+
+[[install.choices]]
+step = "Version dependent patches"
+group = "JK's Skyrim"
+select = []
+
+[[install.choices]]
+step = "Version dependent patches"
+group = "More to Say"
+select = []
+
+[[install.choices]]
+step = "Version dependent patches"
+group = "Sky Haven Temple"
+select = []
+
+[[install.choices]]
+step = "Version dependent patches"
+group = "Unique Border Gates - Better DG Entrance"
+select = []
+
+[[install.choices]]
+step = "Consistency patches"
+group = "Consistency patches"
+select = []
+
+[[install.choices]]
+step = "Consistency patches"
+group = "Children of the North Wind"
+select = []
+
+[[install.choices]]
+step = "Consistency patches"
+group = "Cities of the North"
+select = []
+
+[[install.choices]]
+step = "Consistency patches"
+group = "ESO Imports"
+select = []
+
+[[install.choices]]
+step = "Consistency patches"
+group = "JK's Riften Outskirts"
+select = []
+
+[[install.choices]]
+step = "Consistency patches"
+group = "JK's Solitude Outskirts"
+select = []
+
+[[install.choices]]
+step = "Consistency patches"
+group = "JK's Windhelm Outskirts"
+select = []
+
+[[install.choices]]
+step = "Consistency patches"
+group = "Lux Via"
+select = []
+
+[[install.choices]]
+step = "Consistency patches"
+group = "Lux Via + Sky Haven Temple"
+select = []
+
+[[install.choices]]
+step = "Consistency patches"
+group = "Lux Via + Whiterun Exteriors"
+select = []
+
+[[install.choices]]
+step = "Consistency patches"
+group = "Ryn's Farms ans Standing Stones"
+select = []
+
+[[install.choices]]
+step = "Consistency patches"
+group = "Ryn's Whiterun City Limits + New Weynon"
+select = []
+
+[[install.choices]]
+step = "Consistency patches"
+group = "Whiterun Exteriors + CC Tundra Homestead"
+select = []
+
+[[install.choices]]
+step = "Lux Via - bridges patch"
+group = "Experimental bridges patch"
+select = []
+
+[[install.choices]]
+step = "Third-party patches"
+group = "Patches"
+select = []
+
+# Requires: northern-roads, and the mods it patches (in the list).
+# Conflicts (checked 2026-12-07, list 0.5.0): no file in common.
+# Load order: eleven patch plugins, where LOOT sorts them.
+# Save safety: needs a new game: its plugin changes the world's cells, which a running save stores. List 0.5.0 asks
+#   for one.

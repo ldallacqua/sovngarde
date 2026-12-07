@@ -1,0 +1,37 @@
+name = "Better Dynamic Snow SE"
+why = "Snow that lies on rocks and objects following their shape."
+
+[source]
+# 3.6.0, the version TomatoRim PBR Landscapes asks for. Brighter snow, default walkway UVs, no projected texture
+# (TomatoRim ships its own), and No Glacier Snow, which TomatoRim asks for.
+nexus = { mod = 9121, file = 413653 }
+
+[install]
+kind = "fomod"
+
+# The lab's choices, as recorded (2026-12-07). Every shown group needs an answer; 1 answers nothing.
+
+[[install.choices]]
+step = "Better Dynamic Snow SE - Plugins"
+group = "Color Options"
+select = ["Brighter Material Color"]
+
+[[install.choices]]
+step = "Better Dynamic Snow SE - Plugins"
+group = "Walkway Material UVs"
+select = ["Default UVs"]
+
+[[install.choices]]
+step = "Better Dynamic Snow SE - Options"
+group = "Projected Diffuse Textures"
+select = []
+
+[[install.choices]]
+step = "Better Dynamic Snow SE - Options"
+group = "Optional Addons"
+select = ["No Glacier Snow"]
+
+# Conflicts (checked 2026-12-07, list 0.5.0): wins over the game on 1 texture.
+# Load order: Better Dynamic Snow SE - DisableRefs.esm, Better Dynamic Snow SE.esp and its No Glacier Snow plugin,
+#   where LOOT sorts them.
+# Save safety: needs a new game: DisableRefs turns off placed objects a running save stores. List 0.5.0 asks for one.

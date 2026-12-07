@@ -1,0 +1,15 @@
+name = "Icy Mesh Remaster - IcyFixes"
+why = "Fixes ice pieces that float or leave gaps, for Icy Mesh Remaster."
+
+[source]
+# 3.40, the IcyFixes file of Icy Mesh Remaster's page.
+nexus = { mod = 73381, file = 801266 }
+
+[install]
+kind = "plain"
+
+# Requires: icy-mesh-remaster (in the list).
+# Conflicts (checked 2026-12-07, list 0.5.0): wins over the game on 38 meshes.
+# Load order: IcyFixes.esp, where LOOT sorts it.
+# Save safety: needs a new game: its plugin changes the world's cells, which a running save stores. List 0.5.0 asks
+#   for one.

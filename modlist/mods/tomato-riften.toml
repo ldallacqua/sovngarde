@@ -1,0 +1,36 @@
+name = "Tomato's Riften and Ratway - PBR or Complex Material"
+why = "Riften and the Ratway in PBR."
+
+[source]
+# 1.2, 2k. The Medieval Towers roof swap only matters with Medieval Towers, which the list doesn't have.
+nexus = { mod = 157340, file = 767020 }
+
+[install]
+kind = "fomod"
+
+# The lab's choices, as recorded (2026-12-07). Every shown group needs an answer.
+
+[[install.choices]]
+step = "Tomato's Riften and Ratway"
+group = "Welcome and thanks for downloading"
+select = ["Continue"]
+
+[[install.choices]]
+step = "Wood colour choice"
+group = "Pick your wood"
+select = ["Original wood  - Purple paint"]
+
+[[install.choices]]
+step = "Roof style choice"
+group = "Pick your roof style"
+select = ["New purple slate roof - With Trims"]
+
+[[install.choices]]
+step = "Installation complete"
+group = "Thank you and enjoy!"
+select = ["Make sure you run PGPatcher for parallax! Have fun."]
+
+# Requires: PGPatcher ([pgpatcher]).
+# Conflicts (checked 2026-12-07, list 0.5.0): no file in common.
+# Load order: no plugin.
+# Save safety: safe for an existing save: models and textures only.

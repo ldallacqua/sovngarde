@@ -1,0 +1,16 @@
+name = "Merethic Grasslands - Vanilla - Faultier's - Vanaheimr"
+why = "Grass picked to match Skyrim's original look, region by region, with modern 3D models."
+
+[source]
+# 2.3, the file for vanilla landscapes, Faultier's and Vanaheimr.
+nexus = { mod = 164058, file = 794998 }
+
+[install]
+kind = "plain"
+
+# Requires: drjacopo-grass-library (in the list).
+# Conflicts (checked 2026-12-07, list 0.5.0): wins over DrJacopo's library on 1 mesh and over TomatoRim PBR Landscapes
+#   on 1 texture.
+# Load order: Merethic Grasslands.esp, where LOOT sorts it.
+# Save safety: its plugin changes base objects, not placed ones; not tried on a running save. List 0.5.0 asks for a
+#   new game anyway.

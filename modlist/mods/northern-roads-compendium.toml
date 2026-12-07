@@ -1,0 +1,149 @@
+name = "Northern Roads - Patches Compendium"
+why = "Northern Roads' own patches: rocks, extra roads, USSEP's changes and floating plants."
+
+[source]
+# 8.0.0. Regular Northern Roads (not Lux Via Clutter), the Rocks Patch, Additional Roads, USSEP Additions and the
+# Floating Plants Fix. No Ultimate Grass Fix, which its author advises against.
+nexus = { mod = 77893, file = 794461 }
+
+[install]
+kind = "fomod"
+
+# The lab's choices, as recorded (2026-12-07). Every shown group needs an answer; 19 answer nothing.
+
+[[install.choices]]
+step = "Read"
+group = "Important Informations:"
+select = ["I Have Read and Understand"]
+
+[[install.choices]]
+step = "Main File Choice"
+group = "Choose One Type of Roads:"
+select = ["Regular Northern Roads"]
+
+[[install.choices]]
+step = "Landscape and Worldspaces Patches"
+group = "Rocks Patch (MANUAL SELECTION):"
+select = ["Rocks Patch 💬"]
+
+[[install.choices]]
+step = "Miscellaneous Patches"
+group = "Additions:"
+select = ["Additional Roads 💬", "USSEP Additions 💬", "Floating Plants Fix ⚠"]
+
+[[install.choices]]
+step = "Ultimate Grass Fix"
+group = "Do You Want the Ultimate Grass Fix"
+select = ["No"]
+
+[[install.choices]]
+step = "Lanterns and Signs Patches"
+group = "Lanterns Patches:"
+select = []
+
+[[install.choices]]
+step = "Lanterns and Signs Patches"
+group = "Road Signs Patches"
+select = []
+
+[[install.choices]]
+step = "Cities and Towns Patches"
+group = "Arthmoor's Mods:"
+select = []
+
+[[install.choices]]
+step = "Cities and Towns Patches"
+group = "ClefJ's Mods:"
+select = []
+
+[[install.choices]]
+step = "Cities and Towns Patches"
+group = "City Mods:"
+select = []
+
+[[install.choices]]
+step = "Cities and Towns Patches"
+group = "Cities Combo:"
+select = []
+
+[[install.choices]]
+step = "Cities and Towns Patches"
+group = "Enhanced Solitude:"
+select = []
+
+[[install.choices]]
+step = "Cities and Towns Patches"
+group = "Enhanced Towns and Cities:"
+select = []
+
+[[install.choices]]
+step = "Cities and Towns Patches"
+group = "Orc Strongholds:"
+select = []
+
+[[install.choices]]
+step = "Cities and Towns Patches"
+group = "Player Homes:"
+select = []
+
+[[install.choices]]
+step = "Cities and Towns Patches"
+group = "Ryn's Whiterun:"
+select = []
+
+[[install.choices]]
+step = "Cities and Towns Patches"
+group = "TES Arena:"
+select = []
+
+[[install.choices]]
+step = "Cities and Towns Patches"
+group = "TGC of Dragon Bridge:"
+select = ["None"]
+
+[[install.choices]]
+step = "Cities and Towns Patches"
+group = "The Great Cities:"
+select = []
+
+[[install.choices]]
+step = "Cities and Towns Patches"
+group = "The Great Cities Combo:"
+select = []
+
+[[install.choices]]
+step = "Cities and Towns Patches"
+group = "The Great City of Morthal Addons (MANUAL SELECTION):"
+select = ["None"]
+
+[[install.choices]]
+step = "Landscape and Worldspaces Patches"
+group = "Landscapes Patches:"
+select = []
+
+[[install.choices]]
+step = "Landscape and Worldspaces Patches"
+group = "New Lands Patches:"
+select = []
+
+[[install.choices]]
+step = "Miscellaneous Patches"
+group = "Civil War Patches"
+select = []
+
+[[install.choices]]
+step = "Miscellaneous Patches"
+group = "Lux Via Combo patches:"
+select = []
+
+[[install.choices]]
+step = "Miscellaneous Patches"
+group = "Miscellaneous Patches:"
+select = []
+
+# Requires: northern-roads (in the list).
+# Conflicts (checked 2026-12-07, list 0.5.0): no file in common.
+# Load order: four plugins (Additional Roads, Floating Plants Fix, Rocks Patch, USSEP Additions), where LOOT sorts
+#   them.
+# Save safety: needs a new game: its plugin changes the world's cells, which a running save stores. List 0.5.0 asks
+#   for one.

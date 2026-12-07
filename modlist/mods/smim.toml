@@ -1,0 +1,23 @@
+name = "Static Mesh Improvement Mod - SMIM"
+why = "Better models for thousands of objects: fences, barrels, furniture, rocks and more."
+
+[source]
+# 2.08, everything. Faultier's PBR Skyrim requires it.
+nexus = { mod = 659, file = 59069 }
+
+[install]
+kind = "fomod"
+
+# The lab's choices, as recorded (2026-12-07). Every shown group needs an answer.
+
+[[install.choices]]
+step = "Main Installer Choice"
+group = "Skyrim Game Version and Install Choices"
+select = ["Skyrim 2016 Special Edition: Everything"]
+
+# Conflicts (checked 2026-12-07, list 0.5.0): wins over the game and USSEP on 66 meshes and textures, and over Lux Via
+#   on 10 textures. Loses on purpose to Faultier's PBR Skyrim (101 meshes, its PBR versions), Assorted Mesh Fixes (14
+#   textures), Embers XD (3 fire meshes) and PBR Flora Overhaul (1 mesh).
+# Load order: SMIM-SE-Merged-All.esp, where LOOT sorts it.
+# Save safety: its plugin changes base objects, not placed ones; not tried on a running save. List 0.5.0 asks for a
+#   new game anyway.

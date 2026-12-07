@@ -1,0 +1,22 @@
+name = "Base Object Swapper"
+why = "Lets mods swap or vary objects in the world without editing them. The plant, ivy and road fixes use it."
+
+[source]
+# 3.5.0, the 1.5.97 DLL. 4.0.0 (2026-12-06) moved its config folders and needs Config Updater; 3.5.0 ran with these
+# mods in the old list.
+nexus = { mod = 60805, file = 794962 }
+
+[install]
+kind = "fomod"
+
+# The lab's choices, as recorded (2026-12-07). Every shown group needs an answer.
+
+[[install.choices]]
+step = "Main"
+group = "DLL"
+select = ["SSE v1.5.97 (\"Special Edition\")"]
+
+# Requires: address-library (in the list).
+# Conflicts (checked 2026-12-07, list 0.5.0): no file in common.
+# Load order: no plugin (an SKSE DLL).
+# Save safety: safe for an existing save: it swaps objects as they load.

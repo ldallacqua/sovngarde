@@ -1,0 +1,16 @@
+name = "Vanaheimr - Mines and Caves - Complex Material - PBR"
+why = "Mines and caves in PBR, places Faultier's PBR Skyrim skips."
+
+[source]
+# 5.0, 2k. It recommends Vanaheimr Landscapes; the old list ran it on TomatoRim.
+nexus = { mod = 137033, file = 724119 }
+
+[install]
+kind = "plain"
+
+# Requires: PGPatcher ([pgpatcher]).
+# Conflicts (checked 2026-12-07, list 0.5.0): wins over TomatoRim PBR Landscapes on 4 textures and their PBR data.
+#   Loses 60 textures to Faultier's PBR Skyrim, on purpose.
+# Load order: Vanaheimr - Mines and Caves - PBR.esp, where LOOT sorts it.
+# Save safety: its plugin changes base objects, not placed ones; not tried on a running save. List 0.5.0 asks for a
+#   new game anyway.

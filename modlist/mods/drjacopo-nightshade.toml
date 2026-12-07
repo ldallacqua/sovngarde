@@ -1,0 +1,20 @@
+name = "DrJacopo's - 3D Nightshade"
+why = "Nightshade as a 3D plant."
+
+[source]
+# 2.4, non-seasonal.
+nexus = { mod = 81284, file = 347159 }
+
+[install]
+kind = "fomod"
+
+# The lab's choices, as recorded (2026-12-07). Every shown group needs an answer.
+
+[[install.choices]]
+step = "Step1"
+group = "Textures"
+select = ["Default"]
+
+# Conflicts (checked 2026-12-07, list 0.5.0): wins over the game on 1 mesh.
+# Load order: no plugin.
+# Save safety: safe for an existing save: models and textures only.

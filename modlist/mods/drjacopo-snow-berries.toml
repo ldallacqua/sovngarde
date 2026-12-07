@@ -1,0 +1,13 @@
+name = "DrJacopo's - 3D Snow Berries"
+why = "Snowberries as a 3D plant."
+
+[source]
+# 1.0.
+nexus = { mod = 69415, file = 292317 }
+
+[install]
+kind = "plain"
+
+# Conflicts (checked 2026-12-07, list 0.5.0): wins over the game on 1 mesh.
+# Load order: no plugin.
+# Save safety: safe for an existing save: models and textures only.

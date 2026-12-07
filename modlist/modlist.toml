@@ -1,19 +1,20 @@
-# The Sovngarde list: a stable base, the engine fixes, and Community Shaders with its features.
+# The Sovngarde list: a stable base, the engine fixes, Community Shaders with its features, the lighting mods,
+# and a PBR world (landscape, trees, plants and towns) that PGPatcher patches on the player's PC.
 #
 # Edit the TOML files, then run `sovngarde modlist build` to regenerate manifest.json.
 # Format: docs/MODLIST.md ("Manifest format").
 
 name = "Sovngarde Starter"
-version = "0.4.0"
+version = "0.5.0"
 channel = "beta"
-# 0.1.5 cleans Bethesda's plugins ([clean] below, manifest schema 3). 0.1.4 reads hidden files (Lux Orbis's
+# 0.1.6 runs PGPatcher ([pgpatcher] below, manifest schema 4). 0.1.5 cleans Bethesda's plugins ([clean] below, manifest schema 3). 0.1.4 reads hidden files (Lux Orbis's
 # `hide`). 0.1.3 reads the list's options ([[option]] below) and writes them at every Play. 0.1.2 checks the Visual
 # C++ runtime that Community Shaders and Crash Logger need, and knows `saves_from`.
-min_app_version = "0.1.5"
+min_app_version = "0.1.6"
 # Saves made with this version of the list or a newer one keep working. An older save needs a new game, and the
 # app says so before it updates (0.2.0 added USSEP and Live Another Life; 0.4.0 added the lighting mods, which
-# change cells a running save may have stored).
-saves_from = "0.4.0"
+# change cells a running save may have stored; 0.5.0 added the PBR set, whose roads, trees and snow do too).
+saves_from = "0.5.0"
 
 # Load order of the list's own plugins. They load after the base game and every
 # Creation Club plugin in Skyrim.ccc. The curator sorts this list with LOOT when
@@ -21,33 +22,78 @@ saves_from = "0.4.0"
 plugins = [
   "Unofficial Skyrim Special Edition Patch.esp",
   "Lux Orbis - Master plugin.esm",
+  "Better Dynamic Snow SE - DisableRefs.esm",
   "Lux - Resources.esp",
   "Lux Via.esp",
   "Lux - Master plugin.esm",
+  "Cathedral - 3D Mountain Flowers.esp",
+  "SMIM-SE-Merged-All.esp",
   "SkyUI_SE.esp",
   "Particle Patch.esp",
+  "Better Dynamic Snow SE.esp",
   "TerrainHelper.esp",
+  "Nature of the Wild Lands.esp",
+  "NotWL - Nordic Cut.esp",
   "Lux Via - plugin.esp",
+  "Northern Roads.esp",
   "Lux Orbis.esp",
+  "Northern Roads - Lux Via patch.esp",
   "Lux Orbis CS.esp",
+  "Northern Roads - Collision and Placement Fix.esp",
+  "Northern Roads - Additional Roads.esp",
+  "IcyFixes.esp",
+  "Northern Roads - Rocks Patch.esp",
+  "Nature of the Wild Lands - Northern Roads Patch.esp",
+  "Northern Roads - Lux Orbis Patch.esp",
+  "Nature of the Wild Lands - Lux Via.esp",
+  "Northern Roads - USSEP Additions.esp",
+  "Northern Roads - CC Fishing patch.esp",
+  "Northern Roads - CC Farming patch.esp",
   "Lux Orbis - Saints and Seducers patch.esp",
   "Lux Orbis - CC Fish patch.esp",
   "Lux Orbis - Tundra Homestead patch.esp",
+  "Nature of the Wild Lands - CC Tundra Homestead.esp",
   "Lux Orbis - USSEP patch.esp",
   "Lux Orbis - Farming CC patch.esp",
   "Embers XD.esp",
   "Lux Orbis - Embers XD patch.esp",
+  "Northern Roads - CC Tundra Homestead patch.esp",
+  "Northern Roads - CC The Cause patch.esp",
   "Lux Orbis - Arms of Chaos CC.esp",
+  "Northern Roads - Floating Plants Fix.esp",
+  "Northern Roads - CC Myrwatch patch.esp",
   "Lux Orbis - Bow of Shadow CC.esp",
   "Lux Orbis - Lord's Mail CC.esp",
   "Lux Orbis - Saturalia CC.esp",
   "Lux Orbis - Spell Knight Armor CC.esp",
+  "Northern Roads - CC Saints and Seducers patch.esp",
+  "Northern Roads - Whiterun Collision Box Fix.esp",
   "Lux Via - CC Farming Patch.esp",
   "Lux Orbis - Goblins CC.esp",
   "Embers XD - Patch - Goldenhills Plantation.esp",
   "Embers XD - Patch - Survival Mode.esp",
+  "Tomato's PBR Landscapes.esp",
+  "Vanaheimr - Mines and Caves - PBR.esp",
+  "TomatoRim PBR - Northern Roads.esp",
+  "Better Dynamic Snow SE - No Glacier Snow.esp",
+  "Northern Roads - Blended Roads Solitude Bridge Fix.esp",
+  "NotWL - Autumn Rift.esp",
+  "Merethic Grasslands.esp",
+  "Diverse Glowing Mushroom by Mari.esp",
+  "Diverse HQ PBR Shrubs.esp",
+  "IvyAnim.esp",
+  "StonewallIvy.esp",
+  "Faultier's PBR Clutter.esp",
+  "Faultier's PBR DLC01 architecture.esp",
+  "Faultier's PBR DLC02 architecture.esp",
+  "Faultier's PBR Nordic Ruins.esp",
+  "Faultier's PBR Shacks, Stockades, Mines.esp",
+  "Faultier's PBR Soul Cairn.esp",
+  "Faultier's PBR Windhelm.esp",
   "Alternate Start - Live Another Life.esp",
   "Lux Orbis - Alternate Start patch.esp",
+  "Nature of the Wild Lands - Alternate Start Patch.esp",
+  "Northern Roads - Alternate Start Live Another Life patch.esp",
   "Lux.esp",
   "Lux - USSEP patch.esp",
   "Lux - Bittercup Patch.esp",
@@ -76,6 +122,8 @@ plugins = [
   "Lux - HDR.esp",
   "Lux CS - Bulbs.esp",
   "Lux CS Templates - Default.esp",
+  "Northern Roads - Lux patch.esp",
+  "NotWL - Nordic Cut - Lux Patch.esp",
   "CS Light.esp",
 ]
 
@@ -95,12 +143,13 @@ mods = [
   "display-tweaks",
   "crash-logger",
   "light-placer",
+  "base-object-swapper",
 ]
 
 [[section]]
 name = "Fixes"
 blurb = "Bug fixes for the base game and its DLCs."
-mods = ["particle-patch", "unofficial-patch", "assorted-mesh-fixes"]
+mods = ["particle-patch", "unofficial-patch", "smim", "assorted-mesh-fixes"]
 
 # The features sit above Community Shaders, as their pages ask.
 [[section]]
@@ -112,6 +161,7 @@ mods = [
   "cs-upscaling",
   "cs-advanced-skin",
   "cs-hair-specular",
+  "vanilla-hair-flow-maps",
   "cs-ssgi",
   "cs-skylighting",
   "cs-wetness-effects",
@@ -125,6 +175,72 @@ mods = [
   "cs-tree-wind",
   "ngio",
   "isl-helper",
+]
+
+# The PBR set, which PGPatcher patches on the player's PC ([pgpatcher] below). TomatoRim's ground over ERM's rocks
+# and Icy Mesh Remaster, Northern Roads with its fixes and patches. Research: research/pbr.md.
+[[section]]
+name = "Landscape"
+blurb = "The ground, rocks, mountains, ice, snow and roads, with textures that react to light."
+mods = [
+  "better-dynamic-snow",
+  "erm-meshes",
+  "icy-mesh-remaster",
+  "icy-mesh-remaster-fixes",
+  "northern-roads",
+  "northern-roads-compendium",
+  "northern-roads-fixes",
+  "northern-roads-collision-fix",
+  "northern-roads-floating-fix",
+  "northern-roads-floating-fix-lux-via",
+  "northern-roads-whiterun-box-fix",
+  "northern-roads-patch-collection",
+  "tomatorim-landscapes",
+  "tomatorim-landscapes-update",
+  "tomatorim-northern-roads",
+]
+
+[[section]]
+name = "Trees & Grass"
+blurb = "Trees, shrubs and grass across Skyrim, region by region."
+mods = [
+  "notwl",
+  "notwl-nordic-cut",
+  "notwl-nordic-cut-patches",
+  "notwl-pbr",
+  "drjacopo-grass-library",
+  "merethic-grasslands",
+  "merethic-grasslands-pbr",
+]
+
+# The 3D plants under their PBR textures; Cathedral PBR Plants over PBR Flora Overhaul for the mountain flowers.
+[[section]]
+name = "Plants"
+blurb = "Flowers, herbs, mushrooms, shrubs and ivy as 3D plants with textures that react to light."
+mods = [
+  "cathedral-mountain-flowers",
+  "mountain-flowers-bos",
+  "drjacopo-clover",
+  "drjacopo-deathbell",
+  "drjacopo-dragons-tongue",
+  "drjacopo-lavender",
+  "drjacopo-nightshade",
+  "drjacopo-pine-shrubs",
+  "drjacopo-snow-berries",
+  "drjacopo-stonecrop",
+  "drjacopo-sword-ferns",
+  "drjacopo-thicket",
+  "drjacopo-thistle",
+  "drjacopo-tundra-cotton",
+  "drjacopo-tundra-shrubs",
+  "cathedral-mushrooms",
+  "a-nirnroot",
+  "pbr-nirnroot",
+  "pbr-flora-overhaul",
+  "cathedral-pbr-plants",
+  "diverse-pbr-shrubs",
+  "animated-ivy",
+  "tomato-pbr-ivy",
 ]
 
 # Lux for interiors, Lux Orbis for towns, Lux Via for roads, with Lux CS for Community Shaders, CS Light and Embers
@@ -147,6 +263,20 @@ mods = [
   "cs-light",
   "magic-hand-light-fix",
   "embers-xd",
+]
+
+# Faultier's PBR Skyrim over the PBR mods for the places it skips, as its page orders.
+[[section]]
+name = "Architecture"
+blurb = "Towns, forts, farmhouses, mines and ruins with textures that react to light."
+mods = [
+  "tomato-imperial-forts",
+  "tomatorim-farmhouses",
+  "tomato-whiterun",
+  "tomato-riften",
+  "vanaheimr-mines-pbr",
+  "vanaheimr-mines-blending",
+  "faultier-pbr",
 ]
 
 [[section]]
@@ -224,6 +354,26 @@ default = "embers"
 id = "embers"
 name = "Embers XD (10000)"
 ini = [{ file = "SkyrimPrefs.ini", section = "Particles", key = "iMaxDesired", value = "10000" }]
+
+# TomatoRim PBR Landscapes' snow needs the game's projected UV textures, which the Low preset turns off. A setting
+# the list always makes (one choice). Research: research/pbr.md.
+[[option]]
+id = "projected-snow"
+name = "Snow on objects"
+why = "Draws the snow that covers rocks and objects from above. TomatoRim's landscapes need it."
+default = "on"
+
+[[option.choice]]
+id = "on"
+name = "On"
+ini = [{ file = "SkyrimPrefs.ini", section = "Display", key = "bEnableProjecteUVDiffuseNormals", value = "1" }]
+
+# PGPatcher, run on the player's PC after the mods into the mod "Sovngarde PGPatcher" (decision 0003). The lab ran
+# these patchers with this version (`curate pgpatcher`, 2026-12-07): PBR, parallax and complex material, parallax
+# upgraded to complex material, the game's subsurface scattering fixed, and hair flow maps for Hair Specular.
+[pgpatcher]
+version = "2.5.0"
+patchers = ["truepbr", "parallax", "complex-material", "parallax-to-cm", "fix-sss", "hair-flow-map"]
 
 # Bethesda's dirty plugins, cleaned on the player's PC with SSEEdit's Quick Auto Clean into the mod "Sovngarde Clean
 # Masters" (decision 0002). Written by `sovngarde curate clean --write`: each plugin's BLAKE3 in the Stock Game, and

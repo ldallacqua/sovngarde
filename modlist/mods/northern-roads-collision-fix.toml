@@ -1,0 +1,15 @@
+name = "Northern Roads - Collision and Placement Fix"
+why = "Fixes the collision and placement of Northern Roads' objects."
+
+[source]
+# 2.1.1.
+nexus = { mod = 112554, file = 699898 }
+
+[install]
+kind = "plain"
+
+# Requires: northern-roads (in the list).
+# Conflicts (checked 2026-12-07, list 0.5.0): wins over Northern Roads and its Fixes and Optimization on 1 mesh each.
+# Load order: Northern Roads - Collision and Placement Fix.esp, where LOOT sorts it.
+# Save safety: needs a new game: its plugin changes the world's cells, which a running save stores. List 0.5.0 asks
+#   for one.

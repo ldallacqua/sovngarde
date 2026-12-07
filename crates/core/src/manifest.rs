@@ -1265,7 +1265,9 @@ mod tests {
         let manifest = bundled().unwrap();
         let sources = load_sources(&repo_modlist()).unwrap();
         matches_sources(&manifest, &sources).unwrap();
-        let schema = if manifest.needs_schema_3() {
+        let schema = if manifest.needs_schema_4() {
+            4
+        } else if manifest.needs_schema_3() {
             3
         } else if manifest.needs_schema_2() {
             2

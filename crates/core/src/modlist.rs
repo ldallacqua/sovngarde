@@ -1178,6 +1178,8 @@ mod tests {
         zip.finish().unwrap();
 
         let mut manifest = manifest::bundled().unwrap();
+        // Up to date means the mods here; PGPatcher's run has its own tests (pgpatcher/tests.rs).
+        manifest.pgpatcher = None;
         manifest.mods = vec![ManifestMod {
             id: "skyui".into(),
             name: "SkyUI".into(),
@@ -1240,6 +1242,7 @@ mod tests {
         manifest.min_app_version = manifest::SCHEMA_2_MIN_APP.into();
         manifest.schema = 2;
         manifest.clean = None;
+        manifest.pgpatcher = None;
         manifest.sections.clear();
         manifest.plugins = vec!["Tool.esp".into(), "Patch.esp".into()];
         manifest.options.clear();

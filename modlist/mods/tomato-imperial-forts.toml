@@ -1,0 +1,14 @@
+name = "Tomato's Imperial Forts Remake - PBR or Complex Material"
+why = "Imperial forts in PBR, a place Faultier's PBR Skyrim skips."
+
+[source]
+# 2.0, PBR.
+nexus = { mod = 172845, file = 776148 }
+
+[install]
+kind = "plain"
+
+# Requires: PGPatcher ([pgpatcher]).
+# Conflicts (checked 2026-12-07, list 0.5.0): no file in common.
+# Load order: no plugin.
+# Save safety: safe for an existing save: models and textures only.

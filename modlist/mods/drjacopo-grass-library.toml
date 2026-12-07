@@ -1,0 +1,15 @@
+name = "DrJacopo's - 3D Landscapes and Grass Library"
+why = "3D grass models that Merethic Grasslands builds on."
+
+[source]
+# 16.53, meshes. It needs Community Shaders' Grass Lighting, a core feature of Community Shaders 2.0.2.
+nexus = { mod = 80687, file = 689307 }
+
+[install]
+kind = "plain"
+
+# Requires: community-shaders (in the list).
+# Conflicts (checked 2026-12-07, list 0.5.0): wins over the game on 8 meshes. Loses 1 mesh to Merethic Grasslands, on
+#   purpose.
+# Load order: no plugin.
+# Save safety: safe for an existing save: models and textures only.

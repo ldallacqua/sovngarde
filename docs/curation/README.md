@@ -148,7 +148,7 @@ Curation happens in a test profile. Never in the player's profile.
   (`crates/loot`) that is never shipped to players. Build it once with `cargo build -p sovngarde-loot`.
   `curate sseedit` downloads SSEEdit's official release into `<workspace>\Tools\SSEEdit` (the owner approved that
   download); `curate records` runs it without a click. Neither goes into a profile or the list. `curate pgpatcher`
-  downloads PGPatcher's official release into `<workspace>ToolsPGPatcher` the first time, and runs it for
+  downloads PGPatcher's official release into `<workspace>\Tools\PGPatcher` the first time, and runs it for
   `Curation` into the mod "Sovngarde PGPatcher (RC)" (decision
   [0003](../../modlist/decisions/0003-pgpatcher-on-the-players-pc.md)).
 - **Mod folders are shared** between profiles. A trial mod's folder in `MO2/mods/` shows up in `Default` too,

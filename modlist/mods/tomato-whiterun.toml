@@ -1,0 +1,53 @@
+name = "Tomato's Whiterun Remake - PBR or Complex Material"
+why = "Whiterun remade in PBR: walls, roofs, carvings and windows."
+
+[source]
+# 2.3.1, 2k, every recommended option; the field grass comes from TomatoRim. Its five other Whiterun mods are
+# recommended, not required.
+nexus = { mod = 173747, file = 781995 }
+
+[install]
+kind = "fomod"
+
+# The lab's choices, as recorded (2026-12-07). Every shown group needs an answer.
+
+[[install.choices]]
+step = "Whiterun Fieldgrass Choice"
+group = "Pick one"
+select = ["TomatoRim PBR Tundra Grass"]
+
+[[install.choices]]
+step = "Exterior Architecture Choices"
+group = "Roof Selection"
+select = ["Remake Roof"]
+
+[[install.choices]]
+step = "Exterior Architecture Choices"
+group = "Carving Selection"
+select = ["Remake Trim Carving"]
+
+[[install.choices]]
+step = "Interior Carving Choice"
+group = "Pick one"
+select = ["Remake Carving"]
+
+[[install.choices]]
+step = "Jorrvaskr Shields Choice"
+group = "Pick one"
+select = ["New Fancy Wood Shields"]
+
+[[install.choices]]
+step = "New Walls Choice"
+group = "Pick your walls"
+select = ["New Walls - 2.3"]
+
+[[install.choices]]
+step = "Windows Choice"
+group = "Pick your windows."
+select = ["NEW Multilayer Parallax Windows."]
+
+# Requires: PGPatcher ([pgpatcher]).
+# Conflicts (checked 2026-12-07, list 0.5.0): wins over Lux on 1 texture (Tomato's windows bring their own mask;
+#   Faultier's copy is hidden). Loses 4 textures to Faultier's PBR Skyrim, on purpose.
+# Load order: no plugin.
+# Save safety: safe for an existing save: models and textures only.

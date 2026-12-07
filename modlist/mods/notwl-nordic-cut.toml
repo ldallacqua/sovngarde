@@ -1,0 +1,27 @@
+name = "NotWL - Nordic Cut"
+why = "Keeps the game's tree placement with NOTWL's shrubs and debris, and fuller spruce forests."
+
+[source]
+# 1.2.2, no swaps or scaling.
+nexus = { mod = 161936, file = 789072 }
+
+[install]
+kind = "fomod"
+
+# The lab's choices, as recorded (2026-12-07). Every shown group needs an answer; 2 answer nothing.
+
+[[install.choices]]
+step = "BOS Swaps"
+group = "Happy Little Trees"
+select = []
+
+[[install.choices]]
+step = "BOS Swaps"
+group = "Scaling"
+select = []
+
+# Requires: notwl (in the list).
+# Conflicts (checked 2026-12-07, list 0.5.0): no file in common.
+# Load order: NotWL - Nordic Cut.esp, before Northern Roads (a LOOT rule).
+# Save safety: needs a new game: its plugin changes the world's cells, which a running save stores. List 0.5.0 asks
+#   for one.

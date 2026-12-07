@@ -1,0 +1,37 @@
+name = "Diverse high-quality PBR shrubs"
+why = "Over 100 variations of 22 shrub types, as 3D PBR models with leaves that move."
+
+[source]
+# 2.3.2: the Reach, yellow and fall forest shrubs and the vine maple only, non-seasonal.
+nexus = { mod = 154489, file = 837915 }
+
+[install]
+kind = "fomod"
+
+# The lab's choices, as recorded (2026-12-07). Every shown group needs an answer; 1 answers nothing.
+
+[[install.choices]]
+step = "Main"
+group = "Installation mode"
+select = ["Selective"]
+
+[[install.choices]]
+step = "Selective install"
+group = "Tundra Shrubs"
+select = []
+
+[[install.choices]]
+step = "Selective install"
+group = "Reach shrubs"
+select = ["ReachBush01", "ReachBush02", "ReachShrub01", "ReachShrub02"]
+
+[[install.choices]]
+step = "Selective install"
+group = "Other shrubs"
+select = ["FallforestShrubs", "Vinemaple", "YellowShrub01", "YellowShrub02", "YellowShrub03"]
+
+# Requires: base-object-swapper, PGPatcher ([pgpatcher]).
+# Conflicts (checked 2026-12-07, list 0.5.0): no file in common.
+# Load order: Diverse HQ PBR Shrubs.esp, where LOOT sorts it.
+# Save safety: its plugin changes base objects, not placed ones; not tried on a running save. List 0.5.0 asks for a
+#   new game anyway.

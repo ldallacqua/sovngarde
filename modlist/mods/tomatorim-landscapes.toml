@@ -1,0 +1,61 @@
+name = "TomatoRim PBR Landscapes"
+why = "Skyrim's ground, rocks and mountains with textures that react to light (PBR)."
+
+[source]
+# 1.6, the 2K file, with every recommended option; the 1.7 update file goes over it. Its page asks for Landscape
+# Fixer, left out: Community Shaders' Terrain Blending blends objects into the ground.
+nexus = { mod = 177621, file = 752604 }
+
+[install]
+kind = "fomod"
+
+# The lab's choices, as recorded (2026-12-07). Every shown group needs an answer.
+
+[[install.choices]]
+step = "Mountain colour choice"
+group = "Choose One"
+select = ["Default Mountain"]
+
+[[install.choices]]
+step = "Dirt colour choice"
+group = "Choose One"
+select = ["Default dirt"]
+
+[[install.choices]]
+step = "Tundra colour choice"
+group = "Choose One"
+select = ["Default Tundra"]
+
+[[install.choices]]
+step = "Riften leaves choice"
+group = "Choose One"
+select = ["Default Rift with orange leaves"]
+
+[[install.choices]]
+step = "Ash mod choice"
+group = "Pick your preferred ash shader"
+select = ["No Ash mod - Default"]
+
+[[install.choices]]
+step = "Patches"
+group = "Install Seasons patch?"
+select = ["No"]
+
+[[install.choices]]
+step = "Patches"
+group = "Install Seasonal Landscapes Patch?"
+select = ["No"]
+
+[[install.choices]]
+step = "Patches"
+group = "Install Seasonal Landscapes Unfrozen Patch?"
+select = ["No"]
+
+# Requires: community-shaders, better-dynamic-snow (3.6), PGPatcher ([pgpatcher]); the list setting "projected-snow"
+#   turns on bEnableProjecteUVDiffuseNormals, which it needs.
+# Conflicts (checked 2026-12-07, list 0.5.0): wins over the game, Assorted Mesh Fixes, ERM, Icy Mesh Remaster and
+#   USSEP on 23 files. Loses on purpose to Faultier's PBR Skyrim (6 meshes, 32 textures, 7 PBR sets), its 1.7 update
+#   (16 textures, 1 set), Vanaheimr's mines (4 textures and their PBR data) and Merethic Grasslands (1 texture).
+# Load order: Tomato's PBR Landscapes.esp, where LOOT sorts it.
+# Save safety: its plugin changes base objects, not placed ones; not tried on a running save. List 0.5.0 asks for a
+#   new game anyway.

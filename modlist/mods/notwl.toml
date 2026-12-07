@@ -1,0 +1,33 @@
+name = "Nature of the Wild Lands"
+why = "New trees, shrubs and forest debris across Skyrim, region by region."
+
+[source]
+# 3.14, with the Autumn Rift plugin and no Seasons of Skyrim files. Its page names 1.6.1130, but 3.14 runs on 1.5.97
+# with USSEP 4.2.5b (Eldergleam NG); the lab found no unresolved reference into USSEP.
+nexus = { mod = 63604, file = 661793 }
+
+[install]
+kind = "fomod"
+
+# The lab's choices, as recorded (2026-12-07). Every shown group needs an answer; 2 answer nothing.
+
+[[install.choices]]
+step = "Main"
+group = "Optional"
+select = ["Autumn Rift"]
+
+[[install.choices]]
+step = "Main"
+group = "Seasons of Skyrim"
+select = []
+
+[[install.choices]]
+step = "Main"
+group = "Seasonal Landscapes addons"
+select = []
+
+# Conflicts (checked 2026-12-07, list 0.5.0): wins over the game on 3 files and over Lux Via on 1 texture. Loses 1
+#   mesh to PBR Flora Overhaul.
+# Load order: Nature of the Wild Lands.esp and NotWL - Autumn Rift.esp, where LOOT sorts them.
+# Save safety: needs a new game: its plugin changes the world's cells, which a running save stores. List 0.5.0 asks
+#   for one.

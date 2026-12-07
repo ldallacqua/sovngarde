@@ -1,0 +1,15 @@
+name = "Northern Roads - Floating Objects Fix - Lux Via"
+why = "The same fix for Lux Via's objects next to the roads."
+
+[source]
+# 1.2, file 699514, which the old list had. The owner said yes on 2026-12-07. One Base Object Swapper INI that moves
+# 18 of Lux Via's objects, all in the installed Lux Via.esp.
+nexus = { mod = 112127, file = 699514 }
+
+[install]
+kind = "plain"
+
+# Requires: northern-roads-floating-fix, lux-via, base-object-swapper (in the list).
+# Conflicts (checked 2026-12-07, list 0.5.0): no file or record in common.
+# Load order: no plugin.
+# Save safety: safe for an existing save: Base Object Swapper moves the objects as they load.

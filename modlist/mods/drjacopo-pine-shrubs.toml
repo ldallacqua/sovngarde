@@ -1,0 +1,14 @@
+name = "DrJacopo's - 3D Pine Shrubs"
+why = "Pine shrubs as 3D plants."
+
+[source]
+# 1.2.
+nexus = { mod = 94791, file = 405900 }
+
+[install]
+kind = "plain"
+
+# Conflicts (checked 2026-12-07, list 0.5.0): wins over the game on 1 mesh. Loses 4 meshes to Cathedral PBR Plants, on
+#   purpose.
+# Load order: no plugin.
+# Save safety: safe for an existing save: models and textures only.

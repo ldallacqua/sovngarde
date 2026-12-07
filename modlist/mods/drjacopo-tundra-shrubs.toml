@@ -1,0 +1,13 @@
+name = "DrJacopo - 3D Tundra Shrubs"
+why = "Tundra shrubs as 3D plants."
+
+[source]
+# 1.1.
+nexus = { mod = 108747, file = 459428 }
+
+[install]
+kind = "plain"
+
+# Conflicts (checked 2026-12-07, list 0.5.0): wins over the game on 10 meshes.
+# Load order: no plugin.
+# Save safety: safe for an existing save: models and textures only.

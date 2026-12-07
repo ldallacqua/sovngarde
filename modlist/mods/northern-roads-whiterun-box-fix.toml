@@ -1,0 +1,15 @@
+name = "Northern Roads - Collision Box Fix in Whiterun"
+why = "Removes an invisible wall Northern Roads leaves in Whiterun."
+
+[source]
+# 1.0.0.
+nexus = { mod = 137238, file = 575863 }
+
+[install]
+kind = "plain"
+
+# Requires: northern-roads (in the list).
+# Conflicts (checked 2026-12-07, list 0.5.0): no file in common.
+# Load order: Northern Roads - Whiterun Collision Box Fix.esp, where LOOT sorts it.
+# Save safety: needs a new game: its plugin changes the world's cells, which a running save stores. List 0.5.0 asks
+#   for one.

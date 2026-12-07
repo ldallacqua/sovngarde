@@ -1,0 +1,23 @@
+name = "Mountain Flowers - Base Object Swapper"
+why = "Puts Cathedral's 3D mountain flowers everywhere the game has mountain flowers."
+
+[source]
+# 0.4.
+nexus = { mod = 60756, file = 852161 }
+
+[install]
+kind = "fomod"
+
+# The lab's choices, as recorded (2026-12-07). Every shown group needs an answer.
+
+[[install.choices]]
+step = "Step1"
+group = "Mountain Flowers Mod"
+select = ["Cathedral 3D Mountain Flowers"]
+
+# Requires: cathedral-mountain-flowers, base-object-swapper (in the list).
+# Conflicts (checked 2026-12-07, list 0.5.0): its Cathedral - 3D Mountain Flowers.esp wins over Cathedral's own, as
+#   its page asks.
+# Load order: Cathedral - 3D Mountain Flowers.esp, where LOOT sorts it.
+# Save safety: its plugin changes base objects, not placed ones; not tried on a running save. List 0.5.0 asks for a
+#   new game anyway.

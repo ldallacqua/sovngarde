@@ -1,0 +1,15 @@
+name = "Northern Roads - Fixes and Optimization"
+why = "Fixed and lighter models for Northern Roads."
+
+[source]
+# 8.0.0, the second file of the Patches Compendium's page.
+nexus = { mod = 77893, file = 794460 }
+
+[install]
+kind = "plain"
+
+# Requires: northern-roads (in the list).
+# Conflicts (checked 2026-12-07, list 0.5.0): wins over Northern Roads on 77 meshes. Loses 1 mesh to the Collision and
+#   Placement Fix, on purpose.
+# Load order: no plugin.
+# Save safety: safe for an existing save: models and textures only.

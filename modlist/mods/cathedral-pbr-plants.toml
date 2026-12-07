@@ -1,0 +1,98 @@
+name = "Cathedral PBR Plants"
+why = "PBR textures for the game's plants and Cathedral's 3D ones."
+
+[source]
+# 2.11: default colours, dark orange dragon's tongue, no glow, dry mushrooms.
+nexus = { mod = 135836, file = 838061 }
+
+[install]
+kind = "fomod"
+
+# The lab's choices, as recorded (2026-12-07). Every shown group needs an answer; 1 answers nothing.
+
+[[install.choices]]
+step = "Seasons"
+group = "Seasons"
+select = ["Non Seasonal plants"]
+
+[[install.choices]]
+step = "Plants"
+group = "Deathbell"
+select = ["Non-glowing default"]
+
+[[install.choices]]
+step = "Plants"
+group = "Mountain Flowers"
+select = ["Default"]
+
+[[install.choices]]
+step = "Plants"
+group = "Dragon Tongue"
+select = ["Dark Orange color"]
+
+[[install.choices]]
+step = "Plants"
+group = "Dragon Tongue glow"
+select = ["off: No glow"]
+
+[[install.choices]]
+step = "Plants"
+group = "Nightshade"
+select = ["Default"]
+
+[[install.choices]]
+step = "Plants"
+group = "Snow Berries"
+select = ["Default"]
+
+[[install.choices]]
+step = "Plants"
+group = "Lavender"
+select = []
+
+[[install.choices]]
+step = "Plants"
+group = "Stone Crop"
+select = ["Default"]
+
+[[install.choices]]
+step = "Plants"
+group = "Sword Ferns"
+select = ["Default"]
+
+[[install.choices]]
+step = "Plants"
+group = "Thistle"
+select = ["Default"]
+
+[[install.choices]]
+step = "Plants"
+group = "Tundra Cotton"
+select = ["Default"]
+
+[[install.choices]]
+step = "Plants"
+group = "Thickets and Dead Shrubs"
+select = ["Default"]
+
+[[install.choices]]
+step = "Plants"
+group = "Pine Shrubs"
+select = ["Default"]
+
+[[install.choices]]
+step = "Plants"
+group = "Tundra Scrubs"
+select = ["Default"]
+
+[[install.choices]]
+step = "Plants"
+group = "Mushrooms"
+select = ["All dry mushrooms"]
+
+# Requires: PGPatcher ([pgpatcher]).
+# Conflicts (checked 2026-12-07, list 0.5.0): wins over PBR Flora Overhaul on 8 textures (its mountain flowers match
+#   Cathedral's 3D meshes, which are the ones in use), over DrJacopo's pine shrubs on 4 meshes, and over the game and
+#   USSEP on 8 meshes.
+# Load order: no plugin.
+# Save safety: safe for an existing save: models and textures only.

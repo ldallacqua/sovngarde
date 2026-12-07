@@ -1,0 +1,143 @@
+name = "PBR Flora Overhaul"
+why = "PBR textures and models for Skyrim's flowers, ferns and mushrooms."
+
+[source]
+# 2.8.3, non-seasonal: its defaults without clover, cabbage, Reach trees and driftwood, as in the old list.
+nexus = { mod = 148782, file = 778084 }
+
+[install]
+kind = "fomod"
+
+# The lab's choices, as recorded (2026-12-07). Every shown group needs an answer; 5 answer nothing.
+
+[[install.choices]]
+step = "Seasons"
+group = "Seasons"
+select = ["Non Seasonal plants"]
+
+[[install.choices]]
+step = "Grass and land plants"
+group = "Clover"
+select = []
+
+[[install.choices]]
+step = "Grass and land plants"
+group = "Spiky grass"
+select = ["Optimised vanilla texture (default)"]
+
+[[install.choices]]
+step = "Grass and land plants"
+group = "Potato plant"
+select = ["Vanilla Potato plant (default)"]
+
+[[install.choices]]
+step = "Grass and land plants"
+group = "Cabbage"
+select = []
+
+[[install.choices]]
+step = "Grass and land plants"
+group = "Wheat"
+select = ["Vanilla Wheat (default)"]
+
+[[install.choices]]
+step = "Grass and land plants"
+group = "Hanging moss"
+select = ["Jepsters native PBR Hanging moss (default)"]
+
+[[install.choices]]
+step = "Grass and land plants"
+group = "Jazbay"
+select = ["Mari's Jazbay (default)"]
+
+[[install.choices]]
+step = "Grass and land plants"
+group = "Herbs"
+select = ["Vanilla Herbs (default)"]
+
+[[install.choices]]
+step = "Grass and land plants"
+group = "Ground cover"
+select = ["Basic ground cover grass (default)"]
+
+[[install.choices]]
+step = "Grass and land plants"
+group = "Juniper trees and berries"
+select = ["Mari's Juniper trees (default)"]
+
+[[install.choices]]
+step = "Grass and land plants"
+group = "Reach Trees"
+select = []
+
+[[install.choices]]
+step = "Grass and land plants"
+group = "Tundra Driftwood"
+select = []
+
+[[install.choices]]
+step = "Swamp, water and cave plants"
+group = "Fungal pods"
+select = ["Vanilla fungal pods (default)"]
+
+[[install.choices]]
+step = "Swamp, water and cave plants"
+group = "Giant lichen"
+select = ["Vanilla Giant Lichen (default)"]
+
+[[install.choices]]
+step = "Swamp, water and cave plants"
+group = "Nordic Barnacles"
+select = ["Vanilla Nordic Barnacles (default)"]
+
+[[install.choices]]
+step = "Swamp, water and cave plants"
+group = "Glowing Mushrooms"
+select = ["Diverse Mari's glowing mushrooms (default)"]
+
+[[install.choices]]
+step = "Swamp, water and cave plants"
+group = "Coastal Driftwoods"
+select = []
+
+[[install.choices]]
+step = "Roots"
+group = "Vines"
+select = ["Vines (default)"]
+
+[[install.choices]]
+step = "Roots"
+group = "Canis roots"
+select = ["Canis Root 2k-4k Textures Redone (default)"]
+
+[[install.choices]]
+step = "Roots"
+group = "Jarrin roots"
+select = ["Vanilla Jarrin Roots (default)"]
+
+[[install.choices]]
+step = "DLC01 Dawnguard"
+group = "Vanilla AiO"
+select = ["Vanilla AiO PBR (default)"]
+
+[[install.choices]]
+step = "DLC02 Dragonborn"
+group = "Creep cluster"
+select = ["Creep Clusters High Poly (default)"]
+
+[[install.choices]]
+step = "DLC02 Dragonborn"
+group = "Scathecraw"
+select = ["Scathecraw HD (default)"]
+
+[[install.choices]]
+step = "DLC02 Dragonborn"
+group = "All others"
+select = ["Vanilla PBR (default)"]
+
+# Requires: PGPatcher ([pgpatcher]).
+# Conflicts (checked 2026-12-07, list 0.5.0): wins over the game, NOTWL, Particle Patch, SMIM and USSEP on 27 meshes.
+#   Loses 8 textures each to Cathedral PBR Plants and Faultier's PBR Skyrim, on purpose.
+# Load order: Diverse Glowing Mushroom by Mari.esp, where LOOT sorts it.
+# Save safety: its plugin changes base objects, not placed ones; not tried on a running save. List 0.5.0 asks for a
+#   new game anyway.

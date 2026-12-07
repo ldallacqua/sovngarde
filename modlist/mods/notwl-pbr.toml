@@ -1,0 +1,15 @@
+name = "Nature of the Wild Lands - PBR"
+why = "PBR textures for NOTWL's trees and plants."
+
+[source]
+# 1.1.0. It lists Snowier Spruce Trees only for a patch the list doesn't use.
+nexus = { mod = 150319, file = 819374 }
+
+[install]
+kind = "plain"
+
+# Requires: notwl, PGPatcher ([pgpatcher]).
+# Conflicts (checked 2026-12-07, list 0.5.0): no file in common with another mod. PGPatcher's output (Sovngarde
+#   PGPatcher) wins over its meshes, as it should.
+# Load order: no plugin.
+# Save safety: safe for an existing save: models and textures only.

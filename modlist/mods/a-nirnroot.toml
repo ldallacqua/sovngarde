@@ -1,0 +1,13 @@
+name = "A Nirnroot"
+why = "A new nirnroot model."
+
+[source]
+# 1.0.
+nexus = { mod = 80281, file = 338755 }
+
+[install]
+kind = "plain"
+
+# Conflicts (checked 2026-12-07, list 0.5.0): wins over the game on 2 meshes.
+# Load order: no plugin.
+# Save safety: safe for an existing save: models and textures only.

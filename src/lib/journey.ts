@@ -37,8 +37,9 @@ export const STAGES: StageDef[] = [
   // Before the mod list: which mods it installs depends on these choices (NSFW, later more).
   { id: "options", steps: ["ini"], estimate: "5 s" },
   { id: "nexus", steps: [] },
-  // SKSE is an MO2 mod like the list's mods, so it installs in the same stage.
-  { id: "modlist", steps: ["skse", "modlist"], estimate: "10–30 min" },
+  // SKSE is an MO2 mod like the list's mods, so it installs in the same stage. List 0.5.0 downloads 23 GB, then
+  // cleans Bethesda's plugins (about 8 min) and runs PGPatcher (about a minute).
+  { id: "modlist", steps: ["skse", "modlist"], estimate: "20–60 min" },
   { id: "ready", steps: ["finalize"] },
 ];
 

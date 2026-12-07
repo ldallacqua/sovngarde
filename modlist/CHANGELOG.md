@@ -4,6 +4,136 @@ Each version says whether it's safe for an existing save. Changes are marked **A
 **Removed**, **Fixed** or **Changed** (settings), with the review's results under each one. How to write an entry:
 "Write the changelog" in [../docs/curation/MANIFEST.md](../docs/curation/MANIFEST.md).
 
+## 0.5.0 (2026-12-07): new game required
+
+A PBR world: TomatoRim's landscapes with Northern Roads, Nature of the Wild Lands with Nordic Cut, Merethic
+Grasslands, 3D plants, and Faultier's PBR Skyrim with Tomato's towns, which PGPatcher patches on the player's PC. 55
+new files, 20.0 GB; the list is now 23.0 GB. The manifest says `savesFrom = "0.5.0"`. Research:
+[pbr.md](research/pbr.md).
+
+- **Added, new Landscape section** (after Shaders): Better Dynamic Snow SE 3.6.0
+  ([Nexus 9121](https://www.nexusmods.com/skyrimspecialedition/mods/9121), file 413653); Enhanced Rocks and
+  Mountains - Meshes 1.2.1 ([Nexus 121336](https://www.nexusmods.com/skyrimspecialedition/mods/121336), file 810908);
+  Icy Mesh Remaster 3.40 ([Nexus 73381](https://www.nexusmods.com/skyrimspecialedition/mods/73381), file 801268); Icy
+  Mesh Remaster - IcyFixes 3.40 ([Nexus 73381](https://www.nexusmods.com/skyrimspecialedition/mods/73381), file
+  801266); Northern Roads 1.3.1 ([Nexus 77530](https://www.nexusmods.com/skyrimspecialedition/mods/77530), file
+  391852); Northern Roads - Patches Compendium 8.0.0
+  ([Nexus 77893](https://www.nexusmods.com/skyrimspecialedition/mods/77893), file 794461); Northern Roads - Fixes and
+  Optimization 8.0.0 ([Nexus 77893](https://www.nexusmods.com/skyrimspecialedition/mods/77893), file 794460); Northern
+  Roads - Collision and Placement Fix 2.1.1
+  ([Nexus 112554](https://www.nexusmods.com/skyrimspecialedition/mods/112554), file 699898); Northern Roads - Floating
+  Objects Fix 1.4 ([Nexus 112127](https://www.nexusmods.com/skyrimspecialedition/mods/112127), file 699513); Northern
+  Roads - Floating Objects Fix - Lux Via 1.2
+  ([Nexus 112127](https://www.nexusmods.com/skyrimspecialedition/mods/112127), file 699514); Northern Roads -
+  Collision Box Fix in Whiterun 1.0.0 ([Nexus 137238](https://www.nexusmods.com/skyrimspecialedition/mods/137238),
+  file 575863); Northern Roads Patch Collection 1.41.1
+  ([Nexus 77386](https://www.nexusmods.com/skyrimspecialedition/mods/77386), file 812353); TomatoRim PBR Landscapes
+  1.6 ([Nexus 177621](https://www.nexusmods.com/skyrimspecialedition/mods/177621), file 752604); TomatoRim PBR
+  Landscapes - Update 1.7 ([Nexus 177621](https://www.nexusmods.com/skyrimspecialedition/mods/177621), file 806998);
+  TomatoRim PBR - Northern Roads 1.0 ([Nexus 177621](https://www.nexusmods.com/skyrimspecialedition/mods/177621), file
+  744322). Why: PBR ground, rocks and mountains (TomatoRim), with the rock, ice and snow mods its page names, and
+  Northern Roads, which the old list ran with it.
+  - **Installer:** Better Dynamic Snow 3.6 with No Glacier Snow and no projected texture, as TomatoRim asks; ERM's
+    meshes only, Blended; the Patches Compendium's Regular Northern Roads, Rocks Patch, Additional Roads, USSEP
+    Additions and Floating Plants Fix; the Patch Collection's Lux, Lux Orbis, Lux Via, Live Another Life, Creation
+    Club and Solitude bridge patches; TomatoRim's recommended options. TomatoRim's Landscape Fixer stays out:
+    Community Shaders' Terrain Blending does that job.
+  - **Conflicts:** TomatoRim wins over ERM and Icy Mesh Remaster on 3 meshes each and over Assorted Mesh Fixes on 3,
+    on purpose. Northern Roads' fixes win over Northern Roads on 78 meshes. Records: Northern Roads rebuilds its
+    cells' navmeshes, also over Lux Via's, which its Lux Via patch carries.
+- **Added, new Trees & Grass section:** Nature of the Wild Lands 3.14
+  ([Nexus 63604](https://www.nexusmods.com/skyrimspecialedition/mods/63604), file 661793); NotWL - Nordic Cut 1.2.2
+  ([Nexus 161936](https://www.nexusmods.com/skyrimspecialedition/mods/161936), file 789072); NotWL - Nordic Cut -
+  Patch Collection 1.2.2 ([Nexus 161936](https://www.nexusmods.com/skyrimspecialedition/mods/161936), file 789073);
+  Nature of the Wild Lands - PBR 1.1.0 ([Nexus 150319](https://www.nexusmods.com/skyrimspecialedition/mods/150319),
+  file 819374); DrJacopo's - 3D Landscapes and Grass Library 16.53
+  ([Nexus 80687](https://www.nexusmods.com/skyrimspecialedition/mods/80687), file 689307); Merethic Grasslands -
+  Vanilla - Faultier's - Vanaheimr 2.3 ([Nexus 164058](https://www.nexusmods.com/skyrimspecialedition/mods/164058),
+  file 794998); Merethic Grasslands PBR 1.2.0
+  ([Nexus 193219](https://www.nexusmods.com/skyrimspecialedition/mods/193219), file 847297). Why: new trees, shrubs
+  and grass that keep the game's tree placement (Nordic Cut), with their PBR textures.
+  - **Checked:** NOTWL's page names game version 1.6.1130; the lab found every one of the 37 USSEP forms NOTWL and
+    Nordic Cut point at in USSEP 4.2.5b, so nothing is unresolved on 1.5.97.
+- **Added, new Plants section:** Cathedral - 3D Mountain Flowers 2.0
+  ([Nexus 41312](https://www.nexusmods.com/skyrimspecialedition/mods/41312), file 284821); Mountain Flowers - Base
+  Object Swapper 0.4 ([Nexus 60756](https://www.nexusmods.com/skyrimspecialedition/mods/60756), file 852161);
+  DrJacopo's - 3D Clover Plant (Nexus Version) 4
+  ([Nexus 68793](https://www.nexusmods.com/skyrimspecialedition/mods/68793), file 570812); DrJacopo's - 3D Deathbell
+  (Low Poly Nexus Version) 1.1 ([Nexus 76460](https://www.nexusmods.com/skyrimspecialedition/mods/76460), file
+  321269); DrJacopo's - 3D Dragons Tongue 1.2
+  ([Nexus 85694](https://www.nexusmods.com/skyrimspecialedition/mods/85694), file 363180); DrJacopo's - 3D Lavender
+  (Low Poly Nexus Version) 1.3 ([Nexus 68310](https://www.nexusmods.com/skyrimspecialedition/mods/68310), file
+  285641); DrJacopo's - 3D Nightshade 2.4 ([Nexus 81284](https://www.nexusmods.com/skyrimspecialedition/mods/81284),
+  file 347159); DrJacopo's - 3D Pine Shrubs 1.2
+  ([Nexus 94791](https://www.nexusmods.com/skyrimspecialedition/mods/94791), file 405900); DrJacopo's - 3D Snow
+  Berries 1.0 ([Nexus 69415](https://www.nexusmods.com/skyrimspecialedition/mods/69415), file 292317); DrJacopo - 3D
+  Stonecrop 1.2 ([Nexus 110726](https://www.nexusmods.com/skyrimspecialedition/mods/110726), file 469404);
+  DrJacopo's - 3D Sword Ferns (Low Poly Nexus Version) 4
+  ([Nexus 82978](https://www.nexusmods.com/skyrimspecialedition/mods/82978), file 399785); DrJacopo's - 3D Thicket and
+  Dead Shrub (Low Poly Nexus Version) 1 ([Nexus 86392](https://www.nexusmods.com/skyrimspecialedition/mods/86392),
+  file 365808); DrJacopo's - 3D Thistle 2.1 ([Nexus 67619](https://www.nexusmods.com/skyrimspecialedition/mods/67619),
+  file 351138); DrJacopo's - 3D Tundra Cotton 2.0
+  ([Nexus 68068](https://www.nexusmods.com/skyrimspecialedition/mods/68068), file 287564); DrJacopo - 3D Tundra Shrubs
+  1.1 ([Nexus 108747](https://www.nexusmods.com/skyrimspecialedition/mods/108747), file 459428); Cathedral - Mushrooms
+  1.0 ([Nexus 26103](https://www.nexusmods.com/skyrimspecialedition/mods/26103), file 93887); A Nirnroot 1.0
+  ([Nexus 80281](https://www.nexusmods.com/skyrimspecialedition/mods/80281), file 338755); PBR Waterplants 1.0
+  ([Nexus 129928](https://www.nexusmods.com/skyrimspecialedition/mods/129928), file 627769); PBR Flora Overhaul 2.8.3
+  ([Nexus 148782](https://www.nexusmods.com/skyrimspecialedition/mods/148782), file 778084); Cathedral PBR Plants 2.11
+  ([Nexus 135836](https://www.nexusmods.com/skyrimspecialedition/mods/135836), file 838061); Diverse high-quality PBR
+  shrubs 2.3.2 ([Nexus 154489](https://www.nexusmods.com/skyrimspecialedition/mods/154489), file 837915); Animated Ivy
+  1.1 ([Nexus 82048](https://www.nexusmods.com/skyrimspecialedition/mods/82048), file 346988); Tomato's PBR Vanilla
+  Ivy 1.0 ([Nexus 176636](https://www.nexusmods.com/skyrimspecialedition/mods/176636), file 739113). Why: the game's
+  flat plant cards become 3D plants, with PBR textures for them.
+  - **Conflicts:** Cathedral PBR Plants wins over PBR Flora Overhaul on 8 mountain flower textures, which match
+    Cathedral's 3D meshes, and over DrJacopo's pine shrubs on 4 meshes, on purpose. The Base Object Swapper version of
+    Cathedral's mountain flowers replaces its plugin, as its page asks.
+- **Added, new Architecture section** (after Lighting): Tomato's Imperial Forts Remake - PBR or Complex Material 2.0
+  ([Nexus 172845](https://www.nexusmods.com/skyrimspecialedition/mods/172845), file 776148); TomatoRim - Farmhouses
+  PBR and CM 9000 ([Nexus 135774](https://www.nexusmods.com/skyrimspecialedition/mods/135774), file 800717); Tomato's
+  Whiterun Remake - PBR or Complex Material 2.3.1
+  ([Nexus 173747](https://www.nexusmods.com/skyrimspecialedition/mods/173747), file 781995); Tomato's Riften and
+  Ratway - PBR or Complex Material 1.2 ([Nexus 157340](https://www.nexusmods.com/skyrimspecialedition/mods/157340),
+  file 767020); Vanaheimr - Mines and Caves - Complex Material - PBR 5.0
+  ([Nexus 137033](https://www.nexusmods.com/skyrimspecialedition/mods/137033), file 724119); Vanaheimr - Mines and
+  Caves - Blending Meshes 5.0 ([Nexus 137033](https://www.nexusmods.com/skyrimspecialedition/mods/137033), file
+  724089); Faultier's PBR Skyrim 3.0 ([Nexus 125308](https://www.nexusmods.com/skyrimspecialedition/mods/125308), file
+  736780). Why: Faultier's PBR Skyrim covers towns, ruins, clutter and dungeons; Tomato's and Vanaheimr's mods cover
+  the places it skips.
+  - **Installer:** Faultier's 2k AIO, over the others, as its page orders. It hides 5 files: Whiterun's Lux window
+    mask (Tomato's windows bring their own; the old list hid it too, with the owner's OK) and 4 fire meshes where
+    Embers XD's embers should show.
+  - **Conflicts:** Faultier's wins on purpose over the game on 655 meshes, USSEP on 112, SMIM on 101, Vanaheimr on 60
+    textures, TomatoRim on 45 files, Assorted Mesh Fixes on 29 and Particle Patch on 20 meshes. Details in each mod
+    file.
+- **Added to Foundation:** Base Object Swapper 3.5.0
+  ([Nexus 60805](https://www.nexusmods.com/skyrimspecialedition/mods/60805), file 794962), the 1.5.97 DLL; 4.0.0 moved
+  its config folders. **Added to Fixes:** Static Mesh Improvement Mod - SMIM 2.08
+  ([Nexus 659](https://www.nexusmods.com/skyrimspecialedition/mods/659), file 59069), Everything, which Faultier's
+  needs. **Added to Shaders:** Vanilla Hair Flow Maps 1.0
+  ([Nexus 149011](https://www.nexusmods.com/skyrimspecialedition/mods/149011), file 653312), the hair flow maps Hair
+  Specular uses. Why: the plant, ivy and road fixes swap objects with Base Object Swapper.
+- **Added, PGPatcher on the player's PC** ([decision 0003](decisions/0003-pgpatcher-on-the-players-pc.md)): the
+  `modlist` step downloads PGPatcher 2.5.0 (99 MB, GitHub) and runs it after the mods, nothing to click, into the mod
+  "Sovngarde PGPatcher" on top, its plugins last. Patchers: PBR, parallax, complex material, parallax upgraded to
+  complex material, the game's subsurface scattering fixed, and hair flow maps. Without it most of the PBR set doesn't
+  show.
+  - **Checked:** in the lab, 44 seconds by PGPatcher's count, 16,134 files, 2,478 PBR entries, no error. The one
+    warning is a game voice file with a non-ASCII name. The step runs it again whenever its output is out of date.
+- **Changed, snow on objects** (`projected-snow`, a setting the list always makes):
+  `bEnableProjecteUVDiffuseNormals = 1` under `[Display]` in SkyrimPrefs.ini, which TomatoRim needs. The Low preset
+  has 0.
+- **Load order:** LOOT, with the list's second rule: `Northern Roads.esp` after `NotWL - Nordic Cut.esp` and
+  `Lux Via - plugin.esp`, as both Northern Roads patch packs ask (`modlist/loot/userlist.yaml`).
+- **Plugins:** 105 of the list's own: 10 full and 95 light, then PGPatcher's `PGPatcher.esp` and `PG_1.esp`.
+- **Needs:** Sovngarde 0.1.6 or newer (`minAppVersion`), which runs PGPatcher (manifest schema 4).
+- **Saves:** a new game. Northern Roads, NOTWL and Nordic Cut, IcyFixes and Better Dynamic Snow's DisableRefs change
+  cells and placed objects a running save stores.
+- **Tested:** the owner played the release candidate for a few minutes: it looks good, with some bugs in the
+  architecture left for later. The candidate starts: main menu in 23 s, 11 of 11 SKSE plugins, nothing new in
+  Overwrite.
+- **Not tested:** distant terrain and trees, which keep the game's LOD until xLODGen and DynDOLOD run (expect seams at
+  the LOD edge); how long PGPatcher takes on a slower PC; VRAM at 2k on a mid-range card; an existing save.
+
 ## 0.4.0 (2026-12-05): new game required
 
 Lighting made for Community Shaders: Lux for interiors, Lux Orbis for towns, Lux Via for roads, Lux CS, CS Light

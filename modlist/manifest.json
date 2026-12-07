@@ -1,15 +1,15 @@
 {
-  "schema": 3,
+  "schema": 4,
   "name": "Sovngarde Starter",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "channel": "beta",
   "game": {
     "id": "skyrimse",
     "version": "1.5.97",
     "edition": "anniversary"
   },
-  "minAppVersion": "0.1.5",
-  "savesFrom": "0.4.0",
+  "minAppVersion": "0.1.6",
+  "savesFrom": "0.5.0",
   "mods": [
     {
       "id": "address-library",
@@ -193,6 +193,32 @@
       "blake3": "557b965f4d7a217355831f6a7f1458c918d808a23309c237ee0c7c414050de01"
     },
     {
+      "id": "base-object-swapper",
+      "name": "Base Object Swapper",
+      "why": "Lets mods swap or vary objects in the world without editing them. The plant, ivy and road fixes use it.",
+      "source": {
+        "nexus": {
+          "modId": 60805,
+          "fileId": 794962
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "Main",
+            "group": "DLL",
+            "select": [
+              "SSE v1.5.97 (\"Special Edition\")"
+            ]
+          }
+        ]
+      },
+      "version": "3.5.0",
+      "size": 8960093,
+      "blake3": "e9774b8ff292c9525fcd2b449e13ff9ab92cd31df43e033ed1a95e405e1a3dd1"
+    },
+    {
       "id": "particle-patch",
       "name": "Particle Patch",
       "why": "Better particle effects: light shafts, glows and sparks.",
@@ -267,6 +293,32 @@
       "version": "4.2.5b",
       "size": 157221268,
       "blake3": "8545cd44c284e785b76a8c13008c49fefba3a0b8b36a61620e81dc062ab0e46e"
+    },
+    {
+      "id": "smim",
+      "name": "Static Mesh Improvement Mod - SMIM",
+      "why": "Better models for thousands of objects: fences, barrels, furniture, rocks and more.",
+      "source": {
+        "nexus": {
+          "modId": 659,
+          "fileId": 59069
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "Main Installer Choice",
+            "group": "Skyrim Game Version and Install Choices",
+            "select": [
+              "Skyrim 2016 Special Edition: Everything"
+            ]
+          }
+        ]
+      },
+      "version": "2.08",
+      "size": 1057149277,
+      "blake3": "1b0217987aa16c17c7e6fcdea3b51bc81f01505f1e66f531018478a42d1dc01a"
     },
     {
       "id": "assorted-mesh-fixes",
@@ -369,6 +421,23 @@
       "version": "1.1.3",
       "size": 166122,
       "blake3": "384b107c712d0ec1007d03c69816d94013a7fa283f8d42734b8b2d50a3808ffa"
+    },
+    {
+      "id": "vanilla-hair-flow-maps",
+      "name": "Vanilla Hair Flow Maps",
+      "why": "Flow maps for the base game's hair, so Hair Specular lights it strand by strand.",
+      "source": {
+        "nexus": {
+          "modId": 149011,
+          "fileId": 653312
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.0",
+      "size": 14656755,
+      "blake3": "ab784fe24a5045c5a50e499ca904707b7f10947a47ed779c5aa9285b816681b7"
     },
     {
       "id": "cs-ssgi",
@@ -590,6 +659,1683 @@
       "version": "1.0.6",
       "size": 6286663,
       "blake3": "fe71c87e7ab7fc0bec8ead2dab8e204c1936dfd63ff96e8588b8e25803462281"
+    },
+    {
+      "id": "better-dynamic-snow",
+      "name": "Better Dynamic Snow SE",
+      "why": "Snow that lies on rocks and objects following their shape.",
+      "source": {
+        "nexus": {
+          "modId": 9121,
+          "fileId": 413653
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "Better Dynamic Snow SE - Plugins",
+            "group": "Color Options",
+            "select": [
+              "Brighter Material Color"
+            ]
+          },
+          {
+            "step": "Better Dynamic Snow SE - Plugins",
+            "group": "Walkway Material UVs",
+            "select": [
+              "Default UVs"
+            ]
+          },
+          {
+            "step": "Better Dynamic Snow SE - Options",
+            "group": "Projected Diffuse Textures",
+            "select": []
+          },
+          {
+            "step": "Better Dynamic Snow SE - Options",
+            "group": "Optional Addons",
+            "select": [
+              "No Glacier Snow"
+            ]
+          }
+        ]
+      },
+      "version": "3.6.0",
+      "size": 14097452,
+      "blake3": "08be50e747ede032de20a5ce015d09fd432e8d521f106aa718d6be4fe7706830"
+    },
+    {
+      "id": "erm-meshes",
+      "name": "Enhanced Rocks and Mountains - Meshes",
+      "why": "Rock and mountain models with better shapes, under TomatoRim's ground textures.",
+      "source": {
+        "nexus": {
+          "modId": 121336,
+          "fileId": 810908
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "Main",
+            "group": "Blending Type",
+            "select": [
+              "Blended ERM"
+            ]
+          }
+        ]
+      },
+      "version": "1.2.1",
+      "size": 14280600,
+      "blake3": "741d7919b86d2331ec5d8ad1282c28cca90f376bcd10356bcd975bd9005adfb0"
+    },
+    {
+      "id": "icy-mesh-remaster",
+      "name": "Icy Mesh Remaster",
+      "why": "Ice, glaciers and icebergs remade with better shapes and textures.",
+      "source": {
+        "nexus": {
+          "modId": 73381,
+          "fileId": 801268
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "3.40",
+      "size": 16835016,
+      "blake3": "8ba9b61717ae78c35a6aca321860b7824408bf414ba57895e33e1ae6999e7cee"
+    },
+    {
+      "id": "icy-mesh-remaster-fixes",
+      "name": "Icy Mesh Remaster - IcyFixes",
+      "why": "Fixes ice pieces that float or leave gaps, for Icy Mesh Remaster.",
+      "source": {
+        "nexus": {
+          "modId": 73381,
+          "fileId": 801266
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "3.40",
+      "size": 2643983,
+      "blake3": "4161566095eb9b1fea1ca106ac0ea1e2a3e9a6f01cc3e8a4dc534af5a09c945d"
+    },
+    {
+      "id": "northern-roads",
+      "name": "Northern Roads",
+      "why": "Roads rebuilt across Skyrim: paved near towns, with real edges, bridges and signs.",
+      "source": {
+        "nexus": {
+          "modId": 77530,
+          "fileId": 391852
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.3.1",
+      "size": 181128530,
+      "blake3": "8d8e2c23a91abdcc35985aeabc7b83e8e2fe6b2bf2223433ad043528f30f5df6"
+    },
+    {
+      "id": "northern-roads-compendium",
+      "name": "Northern Roads - Patches Compendium",
+      "why": "Northern Roads' own patches: rocks, extra roads, USSEP's changes and floating plants.",
+      "source": {
+        "nexus": {
+          "modId": 77893,
+          "fileId": 794461
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "Read",
+            "group": "Important Informations:",
+            "select": [
+              "I Have Read and Understand"
+            ]
+          },
+          {
+            "step": "Main File Choice",
+            "group": "Choose One Type of Roads:",
+            "select": [
+              "Regular Northern Roads"
+            ]
+          },
+          {
+            "step": "Landscape and Worldspaces Patches",
+            "group": "Rocks Patch (MANUAL SELECTION):",
+            "select": [
+              "Rocks Patch 💬"
+            ]
+          },
+          {
+            "step": "Miscellaneous Patches",
+            "group": "Additions:",
+            "select": [
+              "Additional Roads 💬",
+              "USSEP Additions 💬",
+              "Floating Plants Fix ⚠"
+            ]
+          },
+          {
+            "step": "Ultimate Grass Fix",
+            "group": "Do You Want the Ultimate Grass Fix",
+            "select": [
+              "No"
+            ]
+          },
+          {
+            "step": "Lanterns and Signs Patches",
+            "group": "Lanterns Patches:",
+            "select": []
+          },
+          {
+            "step": "Lanterns and Signs Patches",
+            "group": "Road Signs Patches",
+            "select": []
+          },
+          {
+            "step": "Cities and Towns Patches",
+            "group": "Arthmoor's Mods:",
+            "select": []
+          },
+          {
+            "step": "Cities and Towns Patches",
+            "group": "ClefJ's Mods:",
+            "select": []
+          },
+          {
+            "step": "Cities and Towns Patches",
+            "group": "City Mods:",
+            "select": []
+          },
+          {
+            "step": "Cities and Towns Patches",
+            "group": "Cities Combo:",
+            "select": []
+          },
+          {
+            "step": "Cities and Towns Patches",
+            "group": "Enhanced Solitude:",
+            "select": []
+          },
+          {
+            "step": "Cities and Towns Patches",
+            "group": "Enhanced Towns and Cities:",
+            "select": []
+          },
+          {
+            "step": "Cities and Towns Patches",
+            "group": "Orc Strongholds:",
+            "select": []
+          },
+          {
+            "step": "Cities and Towns Patches",
+            "group": "Player Homes:",
+            "select": []
+          },
+          {
+            "step": "Cities and Towns Patches",
+            "group": "Ryn's Whiterun:",
+            "select": []
+          },
+          {
+            "step": "Cities and Towns Patches",
+            "group": "TES Arena:",
+            "select": []
+          },
+          {
+            "step": "Cities and Towns Patches",
+            "group": "TGC of Dragon Bridge:",
+            "select": [
+              "None"
+            ]
+          },
+          {
+            "step": "Cities and Towns Patches",
+            "group": "The Great Cities:",
+            "select": []
+          },
+          {
+            "step": "Cities and Towns Patches",
+            "group": "The Great Cities Combo:",
+            "select": []
+          },
+          {
+            "step": "Cities and Towns Patches",
+            "group": "The Great City of Morthal Addons (MANUAL SELECTION):",
+            "select": [
+              "None"
+            ]
+          },
+          {
+            "step": "Landscape and Worldspaces Patches",
+            "group": "Landscapes Patches:",
+            "select": []
+          },
+          {
+            "step": "Landscape and Worldspaces Patches",
+            "group": "New Lands Patches:",
+            "select": []
+          },
+          {
+            "step": "Miscellaneous Patches",
+            "group": "Civil War Patches",
+            "select": []
+          },
+          {
+            "step": "Miscellaneous Patches",
+            "group": "Lux Via Combo patches:",
+            "select": []
+          },
+          {
+            "step": "Miscellaneous Patches",
+            "group": "Miscellaneous Patches:",
+            "select": []
+          }
+        ]
+      },
+      "version": "8.0.0",
+      "size": 22022385,
+      "blake3": "efdc6219116e14ace17464e609d3964ec2826e4386d698bf9f8167b4b20660a8"
+    },
+    {
+      "id": "northern-roads-fixes",
+      "name": "Northern Roads - Fixes and Optimization",
+      "why": "Fixed and lighter models for Northern Roads.",
+      "source": {
+        "nexus": {
+          "modId": 77893,
+          "fileId": 794460
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "8.0.0",
+      "size": 3660032,
+      "blake3": "70f3a465e934e7fc472acf2c75af08ffb4cbf7b3723d0c5c84ab80c71162b27b"
+    },
+    {
+      "id": "northern-roads-collision-fix",
+      "name": "Northern Roads - Collision and Placement Fix",
+      "why": "Fixes the collision and placement of Northern Roads' objects.",
+      "source": {
+        "nexus": {
+          "modId": 112554,
+          "fileId": 699898
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "2.1.1",
+      "size": 216862,
+      "blake3": "0fa505fa3463c7ae60bac4efa44698d7f0bf664711155327e975e445289aa228"
+    },
+    {
+      "id": "northern-roads-floating-fix",
+      "name": "Northern Roads - Floating Objects Fix",
+      "why": "Puts back on the ground the objects Northern Roads leaves floating.",
+      "source": {
+        "nexus": {
+          "modId": 112127,
+          "fileId": 699513
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.4",
+      "size": 9115,
+      "blake3": "da80106eaee9bbacbfddef85db21ad0c6300abc9c01ba24fada738033d5dde7f"
+    },
+    {
+      "id": "northern-roads-floating-fix-lux-via",
+      "name": "Northern Roads - Floating Objects Fix - Lux Via",
+      "why": "The same fix for Lux Via's objects next to the roads.",
+      "source": {
+        "nexus": {
+          "modId": 112127,
+          "fileId": 699514
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.2",
+      "size": 1077,
+      "blake3": "ba3ab512a37eab34ba6e29de07e79f6b024acdf56fb896338643545845440fa5"
+    },
+    {
+      "id": "northern-roads-whiterun-box-fix",
+      "name": "Northern Roads - Collision Box Fix in Whiterun",
+      "why": "Removes an invisible wall Northern Roads leaves in Whiterun.",
+      "source": {
+        "nexus": {
+          "modId": 137238,
+          "fileId": 575863
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.0.0",
+      "size": 25367,
+      "blake3": "56bf6021e24f5f96461e180051ff86ca4a322849f1d1345c7ef8315ac9ab662e"
+    },
+    {
+      "id": "northern-roads-patch-collection",
+      "name": "Northern Roads Patch Collection",
+      "why": "Makes Northern Roads fit Lux, Lux Orbis, Lux Via, Live Another Life and the Creation Club.",
+      "source": {
+        "nexus": {
+          "modId": 77386,
+          "fileId": 812353
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "Warning notice",
+            "group": "Read me!",
+            "select": [
+              "I'VE READ AND UNDERSTAND 💬"
+            ]
+          },
+          {
+            "step": "Main patches",
+            "group": "GGUNIT's mods",
+            "select": [
+              "Lux",
+              "Lux Orbis",
+              "Lux Via"
+            ]
+          },
+          {
+            "step": "Main patches",
+            "group": "Ryn's locations - Farms",
+            "select": [
+              "None"
+            ]
+          },
+          {
+            "step": "Main patches",
+            "group": "Ryn's locations - Standing Stones",
+            "select": [
+              "None"
+            ]
+          },
+          {
+            "step": "Creation Club patches",
+            "group": "Creation Club patches",
+            "select": [
+              "Farming",
+              "Fishing",
+              "Myrwatch",
+              "Saints and Seducers",
+              "The Cause",
+              "Tundra Homestead"
+            ]
+          },
+          {
+            "step": "Miscellaneous patches",
+            "group": "Miscellaneouse patches - REQUIRE MANUAL SELECTION",
+            "select": [
+              "Blended Roads Solitude Bridge Fix 💬"
+            ]
+          },
+          {
+            "step": "Miscellaneous patches",
+            "group": "Miscellaneous patches",
+            "select": [
+              "Alternate Start"
+            ]
+          },
+          {
+            "step": "Main patches",
+            "group": "Archinatic's locations - The Great Town of Ivarstead",
+            "select": []
+          },
+          {
+            "step": "Main patches",
+            "group": "Archinatic's locations - miscellaneous",
+            "select": []
+          },
+          {
+            "step": "Main patches",
+            "group": "Cities of the North",
+            "select": []
+          },
+          {
+            "step": "Main patches",
+            "group": "Cities of the North Addons",
+            "select": []
+          },
+          {
+            "step": "Main patches",
+            "group": "Expanded Towns and Cities",
+            "select": []
+          },
+          {
+            "step": "Main patches",
+            "group": "FuzzBeed's locations",
+            "select": []
+          },
+          {
+            "step": "Main patches",
+            "group": "JK's locations",
+            "select": []
+          },
+          {
+            "step": "Main patches",
+            "group": "Raven Rock overhauls",
+            "select": []
+          },
+          {
+            "step": "Main patches",
+            "group": "RedBag's locations",
+            "select": []
+          },
+          {
+            "step": "Main patches",
+            "group": "Ryn's locations - miscellaneous",
+            "select": []
+          },
+          {
+            "step": "Main patches",
+            "group": "Schlitzohr's locations",
+            "select": []
+          },
+          {
+            "step": "Main patches",
+            "group": "Snozz's locations",
+            "select": []
+          },
+          {
+            "step": "Main patches",
+            "group": "Whiterun exteriors",
+            "select": []
+          },
+          {
+            "step": "Main patches",
+            "group": "Winterhold overhauls",
+            "select": []
+          },
+          {
+            "step": "Creation Club patches",
+            "group": "Creation Club - additional mods patches",
+            "select": []
+          },
+          {
+            "step": "Version dependent patches",
+            "group": "Better Dynamic Snow",
+            "select": []
+          },
+          {
+            "step": "Version dependent patches",
+            "group": "Iggath - REQUIRES USER VERIFICATION",
+            "select": []
+          },
+          {
+            "step": "Version dependent patches",
+            "group": "Immersive Patrols",
+            "select": []
+          },
+          {
+            "step": "Version dependent patches",
+            "group": "JK's Skyrim",
+            "select": []
+          },
+          {
+            "step": "Version dependent patches",
+            "group": "More to Say",
+            "select": []
+          },
+          {
+            "step": "Version dependent patches",
+            "group": "Sky Haven Temple",
+            "select": []
+          },
+          {
+            "step": "Version dependent patches",
+            "group": "Unique Border Gates - Better DG Entrance",
+            "select": []
+          },
+          {
+            "step": "Consistency patches",
+            "group": "Consistency patches",
+            "select": []
+          },
+          {
+            "step": "Consistency patches",
+            "group": "Children of the North Wind",
+            "select": []
+          },
+          {
+            "step": "Consistency patches",
+            "group": "Cities of the North",
+            "select": []
+          },
+          {
+            "step": "Consistency patches",
+            "group": "ESO Imports",
+            "select": []
+          },
+          {
+            "step": "Consistency patches",
+            "group": "JK's Riften Outskirts",
+            "select": []
+          },
+          {
+            "step": "Consistency patches",
+            "group": "JK's Solitude Outskirts",
+            "select": []
+          },
+          {
+            "step": "Consistency patches",
+            "group": "JK's Windhelm Outskirts",
+            "select": []
+          },
+          {
+            "step": "Consistency patches",
+            "group": "Lux Via",
+            "select": []
+          },
+          {
+            "step": "Consistency patches",
+            "group": "Lux Via + Sky Haven Temple",
+            "select": []
+          },
+          {
+            "step": "Consistency patches",
+            "group": "Lux Via + Whiterun Exteriors",
+            "select": []
+          },
+          {
+            "step": "Consistency patches",
+            "group": "Ryn's Farms ans Standing Stones",
+            "select": []
+          },
+          {
+            "step": "Consistency patches",
+            "group": "Ryn's Whiterun City Limits + New Weynon",
+            "select": []
+          },
+          {
+            "step": "Consistency patches",
+            "group": "Whiterun Exteriors + CC Tundra Homestead",
+            "select": []
+          },
+          {
+            "step": "Lux Via - bridges patch",
+            "group": "Experimental bridges patch",
+            "select": []
+          },
+          {
+            "step": "Third-party patches",
+            "group": "Patches",
+            "select": []
+          }
+        ]
+      },
+      "version": "1.41.1",
+      "size": 51688465,
+      "blake3": "3f8e0c3c0ce1d457396cb00a650ecbc2a9de2feb53881525b73c310ebbbb09dd"
+    },
+    {
+      "id": "tomatorim-landscapes",
+      "name": "TomatoRim PBR Landscapes",
+      "why": "Skyrim's ground, rocks and mountains with textures that react to light (PBR).",
+      "source": {
+        "nexus": {
+          "modId": 177621,
+          "fileId": 752604
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "Mountain colour choice",
+            "group": "Choose One",
+            "select": [
+              "Default Mountain"
+            ]
+          },
+          {
+            "step": "Dirt colour choice",
+            "group": "Choose One",
+            "select": [
+              "Default dirt"
+            ]
+          },
+          {
+            "step": "Tundra colour choice",
+            "group": "Choose One",
+            "select": [
+              "Default Tundra"
+            ]
+          },
+          {
+            "step": "Riften leaves choice",
+            "group": "Choose One",
+            "select": [
+              "Default Rift with orange leaves"
+            ]
+          },
+          {
+            "step": "Ash mod choice",
+            "group": "Pick your preferred ash shader",
+            "select": [
+              "No Ash mod - Default"
+            ]
+          },
+          {
+            "step": "Patches",
+            "group": "Install Seasons patch?",
+            "select": [
+              "No"
+            ]
+          },
+          {
+            "step": "Patches",
+            "group": "Install Seasonal Landscapes Patch?",
+            "select": [
+              "No"
+            ]
+          },
+          {
+            "step": "Patches",
+            "group": "Install Seasonal Landscapes Unfrozen Patch?",
+            "select": [
+              "No"
+            ]
+          }
+        ]
+      },
+      "version": "1.6.PBR",
+      "size": 2079866640,
+      "blake3": "9533156081095c7d915ff2c160e079e9b1777135921b9ad09baf7f0311b72f7b"
+    },
+    {
+      "id": "tomatorim-landscapes-update",
+      "name": "TomatoRim PBR Landscapes - Update",
+      "why": "TomatoRim's 1.7 update, over its 1.6 files.",
+      "source": {
+        "nexus": {
+          "modId": 177621,
+          "fileId": 806998
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.7.PBR",
+      "size": 151144831,
+      "blake3": "3c76ea476dc5b38940ff92507a4c52002b88e716db792b9b008f2ffb9a19e761"
+    },
+    {
+      "id": "tomatorim-northern-roads",
+      "name": "TomatoRim PBR - Northern Roads",
+      "why": "Northern Roads' road textures in TomatoRim's style, matching the ground.",
+      "source": {
+        "nexus": {
+          "modId": 177621,
+          "fileId": 744322
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.0.PBR",
+      "size": 128939833,
+      "blake3": "649fe7d26d4bc6a05d897be146973c0258fee160c4f66a8c4a409c0a8f279d0f"
+    },
+    {
+      "id": "notwl",
+      "name": "Nature of the Wild Lands",
+      "why": "New trees, shrubs and forest debris across Skyrim, region by region.",
+      "source": {
+        "nexus": {
+          "modId": 63604,
+          "fileId": 661793
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "Main",
+            "group": "Optional",
+            "select": [
+              "Autumn Rift"
+            ]
+          },
+          {
+            "step": "Main",
+            "group": "Seasons of Skyrim",
+            "select": []
+          },
+          {
+            "step": "Main",
+            "group": "Seasonal Landscapes addons",
+            "select": []
+          }
+        ]
+      },
+      "version": "3.14",
+      "size": 1713771466,
+      "blake3": "c1b7739485593b8e0aad74f0518b76fe44b36505afa6ea5dc102bff008ed1df2"
+    },
+    {
+      "id": "notwl-nordic-cut",
+      "name": "NotWL - Nordic Cut",
+      "why": "Keeps the game's tree placement with NOTWL's shrubs and debris, and fuller spruce forests.",
+      "source": {
+        "nexus": {
+          "modId": 161936,
+          "fileId": 789072
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "BOS Swaps",
+            "group": "Happy Little Trees",
+            "select": []
+          },
+          {
+            "step": "BOS Swaps",
+            "group": "Scaling",
+            "select": []
+          }
+        ]
+      },
+      "version": "1.2.2",
+      "size": 2174084,
+      "blake3": "ac7c8c0d8624bd34fa6192a5fba132c7011eb66b62a2062d766c32fb6f8c5328"
+    },
+    {
+      "id": "notwl-nordic-cut-patches",
+      "name": "NotWL - Nordic Cut - Patch Collection",
+      "why": "Makes NOTWL and Nordic Cut fit Lux, Lux Via, Northern Roads, Live Another Life and Tundra Homestead.",
+      "source": {
+        "nexus": {
+          "modId": 161936,
+          "fileId": 789073
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "NotWL Official Patches",
+            "group": "Official Patches",
+            "select": [
+              "Alternate Start - Live Another Life",
+              "CC Tundra Homestead",
+              "Lux Via",
+              "Northern Roads"
+            ]
+          },
+          {
+            "step": "NotWL Misc Patches",
+            "group": "Misc Patches",
+            "select": [
+              "Lux Patch"
+            ]
+          },
+          {
+            "step": "NotWL Unofficial Patches",
+            "group": "Unofficial Patches",
+            "select": []
+          },
+          {
+            "step": "NotWL Ryn's and JK's patches",
+            "group": "Ryn's Patches",
+            "select": []
+          },
+          {
+            "step": "NotWL Ryn's and JK's patches",
+            "group": "JK's Patches",
+            "select": []
+          },
+          {
+            "step": "NotWL Ryn's and JK's patches",
+            "group": "Combo",
+            "select": []
+          }
+        ]
+      },
+      "version": "1.2.2",
+      "size": 62419294,
+      "blake3": "7da48e33dd25d8e46f71818282d81d69e7559c64c9bf7df566d8c2c3f9997863"
+    },
+    {
+      "id": "notwl-pbr",
+      "name": "Nature of the Wild Lands - PBR",
+      "why": "PBR textures for NOTWL's trees and plants.",
+      "source": {
+        "nexus": {
+          "modId": 150319,
+          "fileId": 819374
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.1.0",
+      "size": 1848836439,
+      "blake3": "c8ee534d5d9e1f6a4f96ef67f0ee52ce1020f729f7cfda6f24a2a57081605bc7"
+    },
+    {
+      "id": "drjacopo-grass-library",
+      "name": "DrJacopo's - 3D Landscapes and Grass Library",
+      "why": "3D grass models that Merethic Grasslands builds on.",
+      "source": {
+        "nexus": {
+          "modId": 80687,
+          "fileId": 689307
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "16.53",
+      "size": 11683560,
+      "blake3": "f12de3466ab2713a1982fcb269ffab7586b37ad9d1eba2c117fea7661510a67e"
+    },
+    {
+      "id": "merethic-grasslands",
+      "name": "Merethic Grasslands - Vanilla - Faultier's - Vanaheimr",
+      "why": "Grass picked to match Skyrim's original look, region by region, with modern 3D models.",
+      "source": {
+        "nexus": {
+          "modId": 164058,
+          "fileId": 794998
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "2.3",
+      "size": 81977777,
+      "blake3": "06ef3fb51000bb9e2aa855a726101904b5bfb7af2d7aefad9631a9e22f08e5b5"
+    },
+    {
+      "id": "merethic-grasslands-pbr",
+      "name": "Merethic Grasslands PBR",
+      "why": "PBR textures for Merethic Grasslands.",
+      "source": {
+        "nexus": {
+          "modId": 193219,
+          "fileId": 847297
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.2.0",
+      "size": 113937436,
+      "blake3": "8b787a4e06091bd3baac30baa1f585027a428891ab160a8541a707cbbd92d5e7"
+    },
+    {
+      "id": "cathedral-mountain-flowers",
+      "name": "Cathedral - 3D Mountain Flowers",
+      "why": "Mountain flowers as 3D plants instead of flat cards.",
+      "source": {
+        "nexus": {
+          "modId": 41312,
+          "fileId": 284821
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "2.0",
+      "size": 12836201,
+      "blake3": "688f0e46235413417c62e41fc8914138c103d2d73b7eb0e62faf0830239dc9be"
+    },
+    {
+      "id": "mountain-flowers-bos",
+      "name": "Mountain Flowers - Base Object Swapper",
+      "why": "Puts Cathedral's 3D mountain flowers everywhere the game has mountain flowers.",
+      "source": {
+        "nexus": {
+          "modId": 60756,
+          "fileId": 852161
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "Step1",
+            "group": "Mountain Flowers Mod",
+            "select": [
+              "Cathedral 3D Mountain Flowers"
+            ]
+          }
+        ]
+      },
+      "version": "0.4",
+      "size": 11182,
+      "blake3": "f62450604e89be243df44a5a798f5cf4de2ff4089e9315bdd0f7b9a5ee7e2aa5"
+    },
+    {
+      "id": "drjacopo-clover",
+      "name": "DrJacopo's - 3D Clover Plant (Nexus Version)",
+      "why": "Clover as a 3D plant.",
+      "source": {
+        "nexus": {
+          "modId": 68793,
+          "fileId": 570812
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "4",
+      "size": 5393273,
+      "blake3": "e0622965d8c60be75bde6f735a1497b8464aed1e2ae431f80dc6da096ef6e1f1"
+    },
+    {
+      "id": "drjacopo-deathbell",
+      "name": "DrJacopo's - 3D Deathbell (Low Poly Nexus Version)",
+      "why": "Deathbell as a 3D plant.",
+      "source": {
+        "nexus": {
+          "modId": 76460,
+          "fileId": 321269
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.1",
+      "size": 5662618,
+      "blake3": "688f16c820c8426cc54231d62cb52ed04cb1d233869df77376065ef7d78c4202"
+    },
+    {
+      "id": "drjacopo-dragons-tongue",
+      "name": "DrJacopo's - 3D Dragons Tongue",
+      "why": "Dragon's tongue as a 3D plant.",
+      "source": {
+        "nexus": {
+          "modId": 85694,
+          "fileId": 363180
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.2",
+      "size": 5928230,
+      "blake3": "b5166247edb40069988c1b225bd971d4055e11607cb51f1f4a0453b3cc7cd084"
+    },
+    {
+      "id": "drjacopo-lavender",
+      "name": "DrJacopo's - 3D Lavender (Low Poly Nexus Version)",
+      "why": "Lavender as a 3D plant.",
+      "source": {
+        "nexus": {
+          "modId": 68310,
+          "fileId": 285641
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.3",
+      "size": 1314878,
+      "blake3": "5230fc83cbd8e72b58d94b325384a5cf88343307a49582f298eaf0b453357ed9"
+    },
+    {
+      "id": "drjacopo-nightshade",
+      "name": "DrJacopo's - 3D Nightshade",
+      "why": "Nightshade as a 3D plant.",
+      "source": {
+        "nexus": {
+          "modId": 81284,
+          "fileId": 347159
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "Step1",
+            "group": "Textures",
+            "select": [
+              "Default"
+            ]
+          }
+        ]
+      },
+      "version": "2.4",
+      "size": 25995672,
+      "blake3": "05c23540ce98baefcb53ebae495f508bfe6e21f2f86b69a8665af1d0c3728756"
+    },
+    {
+      "id": "drjacopo-pine-shrubs",
+      "name": "DrJacopo's - 3D Pine Shrubs",
+      "why": "Pine shrubs as 3D plants.",
+      "source": {
+        "nexus": {
+          "modId": 94791,
+          "fileId": 405900
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.2",
+      "size": 6151161,
+      "blake3": "cc71874b7b7b5832e6055c4ee78d530e00d15852fce8ef6332ee0c65a6ae2574"
+    },
+    {
+      "id": "drjacopo-snow-berries",
+      "name": "DrJacopo's - 3D Snow Berries",
+      "why": "Snowberries as a 3D plant.",
+      "source": {
+        "nexus": {
+          "modId": 69415,
+          "fileId": 292317
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.0",
+      "size": 8477513,
+      "blake3": "91170030049a815d78774578583ceca14a6f3e8b58fa9c91b0007f154369625e"
+    },
+    {
+      "id": "drjacopo-stonecrop",
+      "name": "DrJacopo - 3D Stonecrop",
+      "why": "Stonecrop as a 3D plant.",
+      "source": {
+        "nexus": {
+          "modId": 110726,
+          "fileId": 469404
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.2",
+      "size": 10768322,
+      "blake3": "89701eab221bf21e7f2f90246045d6da9716c19123c921b1efbc5b1fe3e6f26d"
+    },
+    {
+      "id": "drjacopo-sword-ferns",
+      "name": "DrJacopo's - 3D Sword Ferns (Low Poly Nexus Version)",
+      "why": "Sword ferns as 3D plants.",
+      "source": {
+        "nexus": {
+          "modId": 82978,
+          "fileId": 399785
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "4",
+      "size": 24357290,
+      "blake3": "e0dc076cf05003ca31f9388cec15890010dc5f4f13201cc3f14d7eaf1b9752b9"
+    },
+    {
+      "id": "drjacopo-thicket",
+      "name": "DrJacopo's - 3D Thicket and Dead Shrub (Low Poly Nexus Version)",
+      "why": "Thickets and dead shrubs as 3D plants.",
+      "source": {
+        "nexus": {
+          "modId": 86392,
+          "fileId": 365808
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1",
+      "size": 5496372,
+      "blake3": "5ad287e80866af5a635cbffe4c2880d2b14517697752598d94c7a5db0d19d3be"
+    },
+    {
+      "id": "drjacopo-thistle",
+      "name": "DrJacopo's - 3D Thistle",
+      "why": "Thistle as a 3D plant.",
+      "source": {
+        "nexus": {
+          "modId": 67619,
+          "fileId": 351138
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "2.1",
+      "size": 21934662,
+      "blake3": "80f24ce4486ff252dde175b53c8b5d9c8cd2d118254c3fdaac8c4108fa9f7f27"
+    },
+    {
+      "id": "drjacopo-tundra-cotton",
+      "name": "DrJacopo's - 3D Tundra Cotton",
+      "why": "Tundra cotton as a 3D plant.",
+      "source": {
+        "nexus": {
+          "modId": 68068,
+          "fileId": 287564
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "2.0",
+      "size": 2943738,
+      "blake3": "cf29b1bf00199998a011548f5d6dcd2039bac0625abdbfed40f7490029b0985f"
+    },
+    {
+      "id": "drjacopo-tundra-shrubs",
+      "name": "DrJacopo - 3D Tundra Shrubs",
+      "why": "Tundra shrubs as 3D plants.",
+      "source": {
+        "nexus": {
+          "modId": 108747,
+          "fileId": 459428
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.1",
+      "size": 12463039,
+      "blake3": "f177227392c2453ca134548f5610a27d040c83224e90f4d0c934bb01184f156e"
+    },
+    {
+      "id": "cathedral-mushrooms",
+      "name": "Cathedral - Mushrooms",
+      "why": "Sharper textures for the game's mushrooms.",
+      "source": {
+        "nexus": {
+          "modId": 26103,
+          "fileId": 93887
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.0",
+      "size": 11746782,
+      "blake3": "270749fcb5e6ac9b9ba32eace74cb574e97525e95203ac89c588b3749ad27060"
+    },
+    {
+      "id": "a-nirnroot",
+      "name": "A Nirnroot",
+      "why": "A new nirnroot model.",
+      "source": {
+        "nexus": {
+          "modId": 80281,
+          "fileId": 338755
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.0",
+      "size": 38649606,
+      "blake3": "e2d17bcc0800f45fa83224b60fb5f9df641f2e4acaf205b0981e4adf3eaf9834"
+    },
+    {
+      "id": "pbr-nirnroot",
+      "name": "PBR Waterplants",
+      "why": "PBR textures for the new nirnroot.",
+      "source": {
+        "nexus": {
+          "modId": 129928,
+          "fileId": 627769
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.0",
+      "size": 14890477,
+      "blake3": "d6c5ab2fc638bbe1062d67ca0164f79325c9f7a4c4e07a1597df2b1dfc095497"
+    },
+    {
+      "id": "pbr-flora-overhaul",
+      "name": "PBR Flora Overhaul",
+      "why": "PBR textures and models for Skyrim's flowers, ferns and mushrooms.",
+      "source": {
+        "nexus": {
+          "modId": 148782,
+          "fileId": 778084
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "Seasons",
+            "group": "Seasons",
+            "select": [
+              "Non Seasonal plants"
+            ]
+          },
+          {
+            "step": "Grass and land plants",
+            "group": "Clover",
+            "select": []
+          },
+          {
+            "step": "Grass and land plants",
+            "group": "Spiky grass",
+            "select": [
+              "Optimised vanilla texture (default)"
+            ]
+          },
+          {
+            "step": "Grass and land plants",
+            "group": "Potato plant",
+            "select": [
+              "Vanilla Potato plant (default)"
+            ]
+          },
+          {
+            "step": "Grass and land plants",
+            "group": "Cabbage",
+            "select": []
+          },
+          {
+            "step": "Grass and land plants",
+            "group": "Wheat",
+            "select": [
+              "Vanilla Wheat (default)"
+            ]
+          },
+          {
+            "step": "Grass and land plants",
+            "group": "Hanging moss",
+            "select": [
+              "Jepsters native PBR Hanging moss (default)"
+            ]
+          },
+          {
+            "step": "Grass and land plants",
+            "group": "Jazbay",
+            "select": [
+              "Mari's Jazbay (default)"
+            ]
+          },
+          {
+            "step": "Grass and land plants",
+            "group": "Herbs",
+            "select": [
+              "Vanilla Herbs (default)"
+            ]
+          },
+          {
+            "step": "Grass and land plants",
+            "group": "Ground cover",
+            "select": [
+              "Basic ground cover grass (default)"
+            ]
+          },
+          {
+            "step": "Grass and land plants",
+            "group": "Juniper trees and berries",
+            "select": [
+              "Mari's Juniper trees (default)"
+            ]
+          },
+          {
+            "step": "Grass and land plants",
+            "group": "Reach Trees",
+            "select": []
+          },
+          {
+            "step": "Grass and land plants",
+            "group": "Tundra Driftwood",
+            "select": []
+          },
+          {
+            "step": "Swamp, water and cave plants",
+            "group": "Fungal pods",
+            "select": [
+              "Vanilla fungal pods (default)"
+            ]
+          },
+          {
+            "step": "Swamp, water and cave plants",
+            "group": "Giant lichen",
+            "select": [
+              "Vanilla Giant Lichen (default)"
+            ]
+          },
+          {
+            "step": "Swamp, water and cave plants",
+            "group": "Nordic Barnacles",
+            "select": [
+              "Vanilla Nordic Barnacles (default)"
+            ]
+          },
+          {
+            "step": "Swamp, water and cave plants",
+            "group": "Glowing Mushrooms",
+            "select": [
+              "Diverse Mari's glowing mushrooms (default)"
+            ]
+          },
+          {
+            "step": "Swamp, water and cave plants",
+            "group": "Coastal Driftwoods",
+            "select": []
+          },
+          {
+            "step": "Roots",
+            "group": "Vines",
+            "select": [
+              "Vines (default)"
+            ]
+          },
+          {
+            "step": "Roots",
+            "group": "Canis roots",
+            "select": [
+              "Canis Root 2k-4k Textures Redone (default)"
+            ]
+          },
+          {
+            "step": "Roots",
+            "group": "Jarrin roots",
+            "select": [
+              "Vanilla Jarrin Roots (default)"
+            ]
+          },
+          {
+            "step": "DLC01 Dawnguard",
+            "group": "Vanilla AiO",
+            "select": [
+              "Vanilla AiO PBR (default)"
+            ]
+          },
+          {
+            "step": "DLC02 Dragonborn",
+            "group": "Creep cluster",
+            "select": [
+              "Creep Clusters High Poly (default)"
+            ]
+          },
+          {
+            "step": "DLC02 Dragonborn",
+            "group": "Scathecraw",
+            "select": [
+              "Scathecraw HD (default)"
+            ]
+          },
+          {
+            "step": "DLC02 Dragonborn",
+            "group": "All others",
+            "select": [
+              "Vanilla PBR (default)"
+            ]
+          }
+        ]
+      },
+      "version": "2.8.3",
+      "size": 900400877,
+      "blake3": "2bc53ad27a55b61bc843dcb1c123656254e289afbf33db32e988cd4c3db852d5"
+    },
+    {
+      "id": "cathedral-pbr-plants",
+      "name": "Cathedral PBR Plants",
+      "why": "PBR textures for the game's plants and Cathedral's 3D ones.",
+      "source": {
+        "nexus": {
+          "modId": 135836,
+          "fileId": 838061
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "Seasons",
+            "group": "Seasons",
+            "select": [
+              "Non Seasonal plants"
+            ]
+          },
+          {
+            "step": "Plants",
+            "group": "Deathbell",
+            "select": [
+              "Non-glowing default"
+            ]
+          },
+          {
+            "step": "Plants",
+            "group": "Mountain Flowers",
+            "select": [
+              "Default"
+            ]
+          },
+          {
+            "step": "Plants",
+            "group": "Dragon Tongue",
+            "select": [
+              "Dark Orange color"
+            ]
+          },
+          {
+            "step": "Plants",
+            "group": "Dragon Tongue glow",
+            "select": [
+              "off: No glow"
+            ]
+          },
+          {
+            "step": "Plants",
+            "group": "Nightshade",
+            "select": [
+              "Default"
+            ]
+          },
+          {
+            "step": "Plants",
+            "group": "Snow Berries",
+            "select": [
+              "Default"
+            ]
+          },
+          {
+            "step": "Plants",
+            "group": "Lavender",
+            "select": []
+          },
+          {
+            "step": "Plants",
+            "group": "Stone Crop",
+            "select": [
+              "Default"
+            ]
+          },
+          {
+            "step": "Plants",
+            "group": "Sword Ferns",
+            "select": [
+              "Default"
+            ]
+          },
+          {
+            "step": "Plants",
+            "group": "Thistle",
+            "select": [
+              "Default"
+            ]
+          },
+          {
+            "step": "Plants",
+            "group": "Tundra Cotton",
+            "select": [
+              "Default"
+            ]
+          },
+          {
+            "step": "Plants",
+            "group": "Thickets and Dead Shrubs",
+            "select": [
+              "Default"
+            ]
+          },
+          {
+            "step": "Plants",
+            "group": "Pine Shrubs",
+            "select": [
+              "Default"
+            ]
+          },
+          {
+            "step": "Plants",
+            "group": "Tundra Scrubs",
+            "select": [
+              "Default"
+            ]
+          },
+          {
+            "step": "Plants",
+            "group": "Mushrooms",
+            "select": [
+              "All dry mushrooms"
+            ]
+          }
+        ]
+      },
+      "version": "2.11",
+      "size": 424727141,
+      "blake3": "ca01e04a017cc7cc48b180a74e3d792d70617ecb653adb052abf376398d5a725"
+    },
+    {
+      "id": "diverse-pbr-shrubs",
+      "name": "Diverse high-quality PBR shrubs",
+      "why": "Over 100 variations of 22 shrub types, as 3D PBR models with leaves that move.",
+      "source": {
+        "nexus": {
+          "modId": 154489,
+          "fileId": 837915
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "Main",
+            "group": "Installation mode",
+            "select": [
+              "Selective"
+            ]
+          },
+          {
+            "step": "Selective install",
+            "group": "Tundra Shrubs",
+            "select": []
+          },
+          {
+            "step": "Selective install",
+            "group": "Reach shrubs",
+            "select": [
+              "ReachBush01",
+              "ReachBush02",
+              "ReachShrub01",
+              "ReachShrub02"
+            ]
+          },
+          {
+            "step": "Selective install",
+            "group": "Other shrubs",
+            "select": [
+              "FallforestShrubs",
+              "Vinemaple",
+              "YellowShrub01",
+              "YellowShrub02",
+              "YellowShrub03"
+            ]
+          }
+        ]
+      },
+      "version": "2.3.2",
+      "size": 204411958,
+      "blake3": "2b743728628424b27aedef71bd09ac0c96ffd62331ecdadefbdfcaa6beae3dfa"
+    },
+    {
+      "id": "animated-ivy",
+      "name": "Animated Ivy",
+      "why": "Ivy that moves in the wind on farmhouses and stone walls.",
+      "source": {
+        "nexus": {
+          "modId": 82048,
+          "fileId": 346988
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "Module",
+            "group": "Ivies",
+            "select": [
+              "Farmhouse Ivy",
+              "Stonewall Ivy - Requires BOS"
+            ]
+          },
+          {
+            "step": "Farmhouse Ivy",
+            "group": "Farmhouse Ivy",
+            "select": [
+              "Farmhouse Ivy - Base Object Swapper"
+            ]
+          },
+          {
+            "step": "Stonewall Ivy",
+            "group": "Stonewall Ivy",
+            "select": [
+              "Vanilla Stonewall"
+            ]
+          }
+        ]
+      },
+      "version": "1.1",
+      "size": 7192008,
+      "blake3": "47371fce18567e2e08e57072b185daa8b110c1abae81fa3305aa65dae6ce6d28"
+    },
+    {
+      "id": "tomato-pbr-ivy",
+      "name": "Tomato's PBR Vanilla Ivy",
+      "why": "PBR textures for the game's ivy.",
+      "source": {
+        "nexus": {
+          "modId": 176636,
+          "fileId": 739113
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.0.PBR",
+      "size": 23109877,
+      "blake3": "e1114ff2292c490fce8c583cc3b49b46f69239611c1789530ebfbe38b709ffad"
     },
     {
       "id": "lux-via",
@@ -2194,6 +3940,222 @@
       "blake3": "418b072e06509ea9636d852998970fb02108aaf5d1d1015edbb2a397dd037fa7"
     },
     {
+      "id": "tomato-imperial-forts",
+      "name": "Tomato's Imperial Forts Remake - PBR or Complex Material",
+      "why": "Imperial forts in PBR, a place Faultier's PBR Skyrim skips.",
+      "source": {
+        "nexus": {
+          "modId": 172845,
+          "fileId": 776148
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "2.0",
+      "size": 349518679,
+      "blake3": "8611664fc2ee4d282314b7f7ce4ccd900626891b4224aadaffd76a59fd494252"
+    },
+    {
+      "id": "tomatorim-farmhouses",
+      "name": "TomatoRim - Farmhouses PBR and CM",
+      "why": "Farmhouses in PBR.",
+      "source": {
+        "nexus": {
+          "modId": 135774,
+          "fileId": 800717
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "9000",
+      "size": 200655782,
+      "blake3": "9ea3b46d16d79f54c1a1c8f4bc1186794ecf3f06016f1db255c84d9d5e52e741"
+    },
+    {
+      "id": "tomato-whiterun",
+      "name": "Tomato's Whiterun Remake - PBR or Complex Material",
+      "why": "Whiterun remade in PBR: walls, roofs, carvings and windows.",
+      "source": {
+        "nexus": {
+          "modId": 173747,
+          "fileId": 781995
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "Whiterun Fieldgrass Choice",
+            "group": "Pick one",
+            "select": [
+              "TomatoRim PBR Tundra Grass"
+            ]
+          },
+          {
+            "step": "Exterior Architecture Choices",
+            "group": "Roof Selection",
+            "select": [
+              "Remake Roof"
+            ]
+          },
+          {
+            "step": "Exterior Architecture Choices",
+            "group": "Carving Selection",
+            "select": [
+              "Remake Trim Carving"
+            ]
+          },
+          {
+            "step": "Interior Carving Choice",
+            "group": "Pick one",
+            "select": [
+              "Remake Carving"
+            ]
+          },
+          {
+            "step": "Jorrvaskr Shields Choice",
+            "group": "Pick one",
+            "select": [
+              "New Fancy Wood Shields"
+            ]
+          },
+          {
+            "step": "New Walls Choice",
+            "group": "Pick your walls",
+            "select": [
+              "New Walls - 2.3"
+            ]
+          },
+          {
+            "step": "Windows Choice",
+            "group": "Pick your windows.",
+            "select": [
+              "NEW Multilayer Parallax Windows."
+            ]
+          }
+        ]
+      },
+      "version": "2.3.1",
+      "size": 832534577,
+      "blake3": "32b11e4d85d8afd7b0c6d6b8913d3f7a1b03651a6618098fe3ac7ebb109faa8d"
+    },
+    {
+      "id": "tomato-riften",
+      "name": "Tomato's Riften and Ratway - PBR or Complex Material",
+      "why": "Riften and the Ratway in PBR.",
+      "source": {
+        "nexus": {
+          "modId": 157340,
+          "fileId": 767020
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "Tomato's Riften and Ratway",
+            "group": "Welcome and thanks for downloading",
+            "select": [
+              "Continue"
+            ]
+          },
+          {
+            "step": "Wood colour choice",
+            "group": "Pick your wood",
+            "select": [
+              "Original wood  - Purple paint"
+            ]
+          },
+          {
+            "step": "Roof style choice",
+            "group": "Pick your roof style",
+            "select": [
+              "New purple slate roof - With Trims"
+            ]
+          },
+          {
+            "step": "Installation complete",
+            "group": "Thank you and enjoy!",
+            "select": [
+              "Make sure you run PGPatcher for parallax! Have fun."
+            ]
+          }
+        ]
+      },
+      "version": "1.2",
+      "size": 323779194,
+      "blake3": "f4c4f62f11a783489f5e81fb877d15c88ed55fc8e478f2a6f866c11695c57ae9"
+    },
+    {
+      "id": "vanaheimr-mines-pbr",
+      "name": "Vanaheimr - Mines and Caves - Complex Material - PBR",
+      "why": "Mines and caves in PBR, places Faultier's PBR Skyrim skips.",
+      "source": {
+        "nexus": {
+          "modId": 137033,
+          "fileId": 724119
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "5.0",
+      "size": 546620802,
+      "blake3": "be5495a9630296f2791bfd386a918ad86c8561493b885e7ec76346d4c9cfbd18"
+    },
+    {
+      "id": "vanaheimr-mines-blending",
+      "name": "Vanaheimr - Mines and Caves - Blending Meshes",
+      "why": "Blends mine and cave entrances into the ground.",
+      "source": {
+        "nexus": {
+          "modId": 137033,
+          "fileId": 724089
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "Version",
+            "group": "Version",
+            "select": [
+              "Lux"
+            ]
+          }
+        ]
+      },
+      "version": "5.0",
+      "size": 3358336,
+      "blake3": "7adc3d88657d330ac0c152c0550e8b6d767cc64dee97d184146a9c488e5fde57"
+    },
+    {
+      "id": "faultier-pbr",
+      "name": "Faultier's PBR Skyrim",
+      "why": "Skyrim's towns, ruins, clutter and dungeons in PBR, the base of the set.",
+      "source": {
+        "nexus": {
+          "modId": 125308,
+          "fileId": 736780
+        }
+      },
+      "install": {
+        "kind": "plain",
+        "hide": [
+          "meshes/clutter/giant/giantsmokestack01.nif",
+          "meshes/clutter/helgen/burntrubblecart01.nif",
+          "meshes/clutter/woodfires/cookingstand01.nif",
+          "meshes/_byoh/furniture/ovenmarker.nif",
+          "textures/Lux window panels/wrwindowmaps_mask.dds"
+        ]
+      },
+      "version": "3.0",
+      "size": 9906471120,
+      "blake3": "8988836bd80c3a9363f19c2af7097afb18935692eaa36c84797f4e7b0ff9c96c"
+    },
+    {
       "id": "skyui",
       "name": "SkyUI",
       "why": "PC-friendly inventory, magic and map menus, and the Mod Configuration Menu most mods use.",
@@ -2241,7 +4203,8 @@
         "po3-tweaks",
         "display-tweaks",
         "crash-logger",
-        "light-placer"
+        "light-placer",
+        "base-object-swapper"
       ]
     },
     {
@@ -2250,6 +4213,7 @@
       "mods": [
         "particle-patch",
         "unofficial-patch",
+        "smim",
         "assorted-mesh-fixes"
       ]
     },
@@ -2262,6 +4226,7 @@
         "cs-upscaling",
         "cs-advanced-skin",
         "cs-hair-specular",
+        "vanilla-hair-flow-maps",
         "cs-ssgi",
         "cs-skylighting",
         "cs-wetness-effects",
@@ -2275,6 +4240,69 @@
         "cs-tree-wind",
         "ngio",
         "isl-helper"
+      ]
+    },
+    {
+      "name": "Landscape",
+      "blurb": "The ground, rocks, mountains, ice, snow and roads, with textures that react to light.",
+      "mods": [
+        "better-dynamic-snow",
+        "erm-meshes",
+        "icy-mesh-remaster",
+        "icy-mesh-remaster-fixes",
+        "northern-roads",
+        "northern-roads-compendium",
+        "northern-roads-fixes",
+        "northern-roads-collision-fix",
+        "northern-roads-floating-fix",
+        "northern-roads-floating-fix-lux-via",
+        "northern-roads-whiterun-box-fix",
+        "northern-roads-patch-collection",
+        "tomatorim-landscapes",
+        "tomatorim-landscapes-update",
+        "tomatorim-northern-roads"
+      ]
+    },
+    {
+      "name": "Trees & Grass",
+      "blurb": "Trees, shrubs and grass across Skyrim, region by region.",
+      "mods": [
+        "notwl",
+        "notwl-nordic-cut",
+        "notwl-nordic-cut-patches",
+        "notwl-pbr",
+        "drjacopo-grass-library",
+        "merethic-grasslands",
+        "merethic-grasslands-pbr"
+      ]
+    },
+    {
+      "name": "Plants",
+      "blurb": "Flowers, herbs, mushrooms, shrubs and ivy as 3D plants with textures that react to light.",
+      "mods": [
+        "cathedral-mountain-flowers",
+        "mountain-flowers-bos",
+        "drjacopo-clover",
+        "drjacopo-deathbell",
+        "drjacopo-dragons-tongue",
+        "drjacopo-lavender",
+        "drjacopo-nightshade",
+        "drjacopo-pine-shrubs",
+        "drjacopo-snow-berries",
+        "drjacopo-stonecrop",
+        "drjacopo-sword-ferns",
+        "drjacopo-thicket",
+        "drjacopo-thistle",
+        "drjacopo-tundra-cotton",
+        "drjacopo-tundra-shrubs",
+        "cathedral-mushrooms",
+        "a-nirnroot",
+        "pbr-nirnroot",
+        "pbr-flora-overhaul",
+        "cathedral-pbr-plants",
+        "diverse-pbr-shrubs",
+        "animated-ivy",
+        "tomato-pbr-ivy"
       ]
     },
     {
@@ -2298,6 +4326,19 @@
       ]
     },
     {
+      "name": "Architecture",
+      "blurb": "Towns, forts, farmhouses, mines and ruins with textures that react to light.",
+      "mods": [
+        "tomato-imperial-forts",
+        "tomatorim-farmhouses",
+        "tomato-whiterun",
+        "tomato-riften",
+        "vanaheimr-mines-pbr",
+        "vanaheimr-mines-blending",
+        "faultier-pbr"
+      ]
+    },
+    {
       "name": "Interface",
       "blurb": "Menus, and the Mod Configuration Menu other mods use.",
       "mods": [
@@ -2315,33 +4356,78 @@
   "plugins": [
     "Unofficial Skyrim Special Edition Patch.esp",
     "Lux Orbis - Master plugin.esm",
+    "Better Dynamic Snow SE - DisableRefs.esm",
     "Lux - Resources.esp",
     "Lux Via.esp",
     "Lux - Master plugin.esm",
+    "Cathedral - 3D Mountain Flowers.esp",
+    "SMIM-SE-Merged-All.esp",
     "SkyUI_SE.esp",
     "Particle Patch.esp",
+    "Better Dynamic Snow SE.esp",
     "TerrainHelper.esp",
+    "Nature of the Wild Lands.esp",
+    "NotWL - Nordic Cut.esp",
     "Lux Via - plugin.esp",
+    "Northern Roads.esp",
     "Lux Orbis.esp",
+    "Northern Roads - Lux Via patch.esp",
     "Lux Orbis CS.esp",
+    "Northern Roads - Collision and Placement Fix.esp",
+    "Northern Roads - Additional Roads.esp",
+    "IcyFixes.esp",
+    "Northern Roads - Rocks Patch.esp",
+    "Nature of the Wild Lands - Northern Roads Patch.esp",
+    "Northern Roads - Lux Orbis Patch.esp",
+    "Nature of the Wild Lands - Lux Via.esp",
+    "Northern Roads - USSEP Additions.esp",
+    "Northern Roads - CC Fishing patch.esp",
+    "Northern Roads - CC Farming patch.esp",
     "Lux Orbis - Saints and Seducers patch.esp",
     "Lux Orbis - CC Fish patch.esp",
     "Lux Orbis - Tundra Homestead patch.esp",
+    "Nature of the Wild Lands - CC Tundra Homestead.esp",
     "Lux Orbis - USSEP patch.esp",
     "Lux Orbis - Farming CC patch.esp",
     "Embers XD.esp",
     "Lux Orbis - Embers XD patch.esp",
+    "Northern Roads - CC Tundra Homestead patch.esp",
+    "Northern Roads - CC The Cause patch.esp",
     "Lux Orbis - Arms of Chaos CC.esp",
+    "Northern Roads - Floating Plants Fix.esp",
+    "Northern Roads - CC Myrwatch patch.esp",
     "Lux Orbis - Bow of Shadow CC.esp",
     "Lux Orbis - Lord's Mail CC.esp",
     "Lux Orbis - Saturalia CC.esp",
     "Lux Orbis - Spell Knight Armor CC.esp",
+    "Northern Roads - CC Saints and Seducers patch.esp",
+    "Northern Roads - Whiterun Collision Box Fix.esp",
     "Lux Via - CC Farming Patch.esp",
     "Lux Orbis - Goblins CC.esp",
     "Embers XD - Patch - Goldenhills Plantation.esp",
     "Embers XD - Patch - Survival Mode.esp",
+    "Tomato's PBR Landscapes.esp",
+    "Vanaheimr - Mines and Caves - PBR.esp",
+    "TomatoRim PBR - Northern Roads.esp",
+    "Better Dynamic Snow SE - No Glacier Snow.esp",
+    "Northern Roads - Blended Roads Solitude Bridge Fix.esp",
+    "NotWL - Autumn Rift.esp",
+    "Merethic Grasslands.esp",
+    "Diverse Glowing Mushroom by Mari.esp",
+    "Diverse HQ PBR Shrubs.esp",
+    "IvyAnim.esp",
+    "StonewallIvy.esp",
+    "Faultier's PBR Clutter.esp",
+    "Faultier's PBR DLC01 architecture.esp",
+    "Faultier's PBR DLC02 architecture.esp",
+    "Faultier's PBR Nordic Ruins.esp",
+    "Faultier's PBR Shacks, Stockades, Mines.esp",
+    "Faultier's PBR Soul Cairn.esp",
+    "Faultier's PBR Windhelm.esp",
     "Alternate Start - Live Another Life.esp",
     "Lux Orbis - Alternate Start patch.esp",
+    "Nature of the Wild Lands - Alternate Start Patch.esp",
+    "Northern Roads - Alternate Start Live Another Life patch.esp",
     "Lux.esp",
     "Lux - USSEP patch.esp",
     "Lux - Bittercup Patch.esp",
@@ -2370,6 +4456,8 @@
     "Lux - HDR.esp",
     "Lux CS - Bulbs.esp",
     "Lux CS Templates - Default.esp",
+    "Northern Roads - Lux patch.esp",
+    "NotWL - Nordic Cut - Lux Patch.esp",
     "CS Light.esp"
   ],
   "options": [
@@ -2479,6 +4567,26 @@
               "section": "Particles",
               "key": "iMaxDesired",
               "value": "10000"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "projected-snow",
+      "name": "Snow on objects",
+      "why": "Draws the snow that covers rocks and objects from above. TomatoRim's landscapes need it.",
+      "default": "on",
+      "choices": [
+        {
+          "id": "on",
+          "name": "On",
+          "ini": [
+            {
+              "file": "SkyrimPrefs.ini",
+              "section": "Display",
+              "key": "bEnableProjecteUVDiffuseNormals",
+              "value": "1"
             }
           ]
         }
@@ -2703,6 +4811,17 @@
         "before": "0372abe749e1cf2f5bcfd09f45fd8d6e58d0ec959c062fbe0ead50a104dde9ec",
         "after": "ab4c24f63191ae45b08baafaf9ba06f2e28d493e6f219454682a3e80af809c44"
       }
+    ]
+  },
+  "pgpatcher": {
+    "version": "2.5.0",
+    "patchers": [
+      "truepbr",
+      "parallax",
+      "complex-material",
+      "parallax-to-cm",
+      "fix-sss",
+      "hair-flow-map"
     ]
   }
 }

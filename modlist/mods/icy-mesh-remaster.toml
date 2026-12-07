@@ -1,0 +1,14 @@
+name = "Icy Mesh Remaster"
+why = "Ice, glaciers and icebergs remade with better shapes and textures."
+
+[source]
+# 3.40. TomatoRim PBR Landscapes recommends it.
+nexus = { mod = 73381, file = 801268 }
+
+[install]
+kind = "plain"
+
+# Conflicts (checked 2026-12-07, list 0.5.0): wins over the game on 2 files. Loses 3 meshes to TomatoRim PBR
+#   Landscapes, on purpose.
+# Load order: no plugin.
+# Save safety: safe for an existing save: models and textures only.

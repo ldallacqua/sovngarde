@@ -1,0 +1,27 @@
+name = "Faultier's PBR Skyrim"
+why = "Skyrim's towns, ruins, clutter and dungeons in PBR, the base of the set."
+
+[source]
+# 3.0, the 2k AIO (9.2 GB). Its landscapes file is separate and not used. Its page: without a PGPatcher run "most of
+# it won't show up in the game".
+nexus = { mod = 125308, file = 736780 }
+
+[install]
+kind = "plain"
+# Hidden: Whiterun's Lux window mask (Tomato's windows bring their own; the old list hid it too, with the owner's OK),
+# and four fire meshes where Embers XD's embers should show. PGPatcher still makes Embers XD's copies PBR.
+hide = [
+  "meshes/clutter/giant/giantsmokestack01.nif",
+  "meshes/clutter/helgen/burntrubblecart01.nif",
+  "meshes/clutter/woodfires/cookingstand01.nif",
+  "meshes/_byoh/furniture/ovenmarker.nif",
+  "textures/Lux window panels/wrwindowmaps_mask.dds",
+]
+
+# Requires: community-shaders, smim, PGPatcher ([pgpatcher]). Its page orders: mesh fixes, Lux, the PBR mods for the
+#   places it skips, then this AIO over them, then PGPatcher's output.
+# Conflicts (checked 2026-12-07, list 0.5.0): wins on purpose over the game (655 meshes), USSEP (112), SMIM (101),
+#   Assorted Mesh Fixes (29), Particle Patch (20), Vanaheimr (60 textures), TomatoRim (45 files), Farmhouses (13), PBR
+#   Flora (8), Lux (5), Tomato's ivy (5) and Whiterun (4).
+# Load order: seven plugins, where LOOT sorts them.
+# Save safety: safe for an existing save, its page says: its plugins make no critical changes.

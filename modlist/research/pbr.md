@@ -152,7 +152,7 @@ What each one does and why it was picked is in the old list's notes [O]; this se
   own. Counted after the lab install (CONFLICTS.md, "Plugin budget").
 - **LOD:** distant terrain and trees keep vanilla LOD until xLODGen and DynDOLOD run, which is another generator
   and another decision. Expect seams at the LOD edge [O].
-- **Save safety:** Northern Roads and Nordic Cut change the world: a new game. List 0.4.0 already asks for one.
+- **Save safety:** Northern Roads and Nordic Cut change the world: a new game. List 0.5.0 asks for one.
 
 ## Lab install
 
@@ -217,10 +217,14 @@ The 54 files above went into `Curation` on 2026-12-07, with `curate install` and
   asks for PGPatcher's output to win over it, which it does: the output is on top.
 - **Startup test of the candidate** after that run: main menu 23 s after Play, 11 of 11 SKSE plugins, the one known
   Community Shaders error (no FullScreenBlur adapters), and nothing new in Overwrite.
+- **The owner's test** (2026-12-07): a few minutes in the candidate. It looks good; there are some bugs in the
+  architecture, not important to solve now. Which ones isn't recorded yet.
+- **In list 0.5.0** (2026-12-07): all 55 files, in the lab's order, with the projected UV setting (`projected-snow`)
+  and `[pgpatcher]`. ERM's PBR textures stay out.
 
 ## Not verified
 
-- No mod was seen in this list's game. The look depends on the owner's test.
+- Which architecture bugs the owner saw, and which mod makes them.
 - How long PGPatcher takes on a slower PC than the lab's.
 - Whether Landscape Fixer's blending is missed next to Community Shaders' Terrain Blending. Look again when it gets
   a command line.

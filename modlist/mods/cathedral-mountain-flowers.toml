@@ -1,0 +1,14 @@
+name = "Cathedral - 3D Mountain Flowers"
+why = "Mountain flowers as 3D plants instead of flat cards."
+
+[source]
+# 2.0.
+nexus = { mod = 41312, file = 284821 }
+
+[install]
+kind = "plain"
+
+# Conflicts (checked 2026-12-07, list 0.5.0): its plugin loses to the Base Object Swapper version's copy, on purpose.
+# Load order: Cathedral - 3D Mountain Flowers.esp, the copy from mountain-flowers-bos.
+# Save safety: its plugin changes base objects, not placed ones; not tried on a running save. List 0.5.0 asks for a
+#   new game anyway.

@@ -1,0 +1,15 @@
+name = "Vanilla Hair Flow Maps"
+why = "Flow maps for the base game's hair, so Hair Specular lights it strand by strand."
+
+[source]
+# 1.0, the optional file of Hair Specular's page. The owner said yes on 2026-12-07.
+nexus = { mod = 149011, file = 653312 }
+
+[install]
+kind = "plain"
+
+# Requires: cs-hair-specular (in the list), and PGPatcher's "Add Hair Flow Map" ([pgpatcher], decision 0003).
+# Conflicts (checked 2026-12-07, list 0.5.0): no file in common. Its page asks for PGPatcher's output to win over it:
+#   the output is on top.
+# Load order: no plugin.
+# Save safety: safe for an existing save: models and textures only.
