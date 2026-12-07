@@ -16,3 +16,4 @@ The evidence behind the list's choices, one note per question. Part of the
 | [community-shaders.md](community-shaders.md) | Community Shaders 2.0 with its recommended features, Display Tweaks and the base plugins; the Riverwood bridge freeze (NGIO) | 2026-12-05 |
 | [crash-logger.md](crash-logger.md) | Which crash logger and file, on 1.5.97 | 2026-12-04 |
 | [lighting.md](lighting.md) | The lighting mods Community Shaders lists use most: Lux with Lux CS, installed in the lab | 2026-12-05 |
+| [pbr.md](pbr.md) | The old list's PBR textures, landscape, roads, trees, grass and plants, researched again; PGPatcher as the first generator | 2026-12-07 |
