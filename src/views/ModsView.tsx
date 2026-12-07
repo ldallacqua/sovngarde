@@ -26,10 +26,20 @@ import { EmptyState, ViewHeader, ViewShell } from "./ViewShell";
 /** From this many mods and plugins, the toolbar (search, filters) shows and big sections start folded. */
 const BIG_LIST = 25;
 const UNSORTED = "\u0000unsorted";
+const OWN = "\u0000own";
+/**
+ * From 1440 px wide, mods and plugins sit side by side, as in MO2. In a big list each pane scrolls by itself, and
+ * once the page has scrolled the header away, both fill the window below the toolbar: the window less the title bar
+ * (58 px), the toolbar (57), a gap and the page's bottom padding (64).
+ */
+const PANES = "min-[1440px]:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]";
+const PANE = "min-[1440px]:max-h-[calc(100vh-12rem)]";
+const PANE_BODY = "min-[1440px]:-mx-2 min-[1440px]:min-h-0 min-[1440px]:overflow-y-auto min-[1440px]:px-2";
 
 type Filter = "all" | "trial" | "diff";
 type Ranked = { mod: BuildMod; rank: number };
-type Group = { key: string; section: BuildSection | null; mods: Ranked[] };
+/** `unsorted`: list mods outside every section. `own`: the mods Sovngarde makes on this PC, which need none. */
+type Group = { key: string; kind: "section" | "unsorted" | "own"; section: BuildSection | null; mods: Ranked[] };
 
 const differs = (row: { inList: boolean; inCandidate: boolean }) => row.inList !== row.inCandidate;
 const fold = (text: string) =>
@@ -55,6 +65,8 @@ export function ModsView() {
   const [instant, setInstant] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const modsCardRef = useRef<HTMLDivElement>(null);
+  const modsBodyRef = useRef<HTMLDivElement>(null);
+  const pluginsBodyRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
     if (!backend) return;
@@ -98,6 +110,11 @@ export function ModsView() {
   const activeFilter: Filter = compare ? filter : "all";
   const needle = fold(search.trim());
   const filtering = needle !== "" || activeFilter !== "all";
+
+  // In side-by-side panes, new results start at the top of each pane.
+  useEffect(() => {
+    for (const body of [modsBodyRef.current, pluginsBodyRef.current]) body?.scrollTo({ top: 0 });
+  }, [needle, activeFilter]);
   const passes = (row: { trial: boolean; inList: boolean; inCandidate: boolean }) =>
     activeFilter === "all" || (activeFilter === "trial" ? row.trial : differs(row));
   const modVisible = (m: BuildMod) => passes(m) && (!needle || fold(m.name).includes(needle));
@@ -134,7 +151,7 @@ export function ModsView() {
   );
 
   return (
-    <ViewShell>
+    <ViewShell wide>
       <ViewHeader icon={Puzzle} title={t("mods.title")} lead={t(compare ? "mods.leadCandidate" : "mods.lead")}>
         <div className="flex shrink-0 items-center gap-2">
           {backend && (
@@ -152,7 +169,7 @@ export function ModsView() {
       ) : (
         <>
           {builds && compare && (
-            <motion.div variants={stageItem} className="grid grid-cols-2 gap-5">
+            <motion.div variants={stageItem} className={clsx("grid grid-cols-2 gap-5", PANES)}>
               <BuildCard
                 tone="gold"
                 icon={Package}
@@ -191,78 +208,82 @@ export function ModsView() {
               onCollapseAll={() => setFolded(new Set(groups.map((g) => g.key)), false)}
             />
           )}
-          <div className="flex flex-col gap-5">
-            <Card ref={modsCardRef} data-mods-card variants={stageItem} className="flex flex-col p-5">
+          <div className={clsx("grid grid-cols-1 gap-5", PANES)}>
+            <Card ref={modsCardRef} data-mods-card variants={stageItem} className={clsx("flex flex-col p-5", big && PANE)}>
               <ListHeader compare={compare} count={filtering ? t("mods.matches", { n: visibleMods, total: allMods.length }) : null}>
                 {t("mods.mods")} · {t("mods.priority")}
               </ListHeader>
-              {builds && builds.mods.length === 0 && builds.gameContent === 0 ? (
-                <p className="mt-6 text-[13px] text-snow-400">{t("mods.emptyMods")}</p>
-              ) : (
-                <div className="mt-2 flex flex-col gap-1">
-                  {groups.map((group) => {
-                    const shown = group.mods.filter((r) => modVisible(r.mod));
-                    if (filtering && shown.length === 0) return null;
-                    const open = filtering || !(collapsed?.has(group.key) ?? false);
-                    const rows = group.mods.map((r, i) => (
-                      <ModRow key={r.mod.name} mod={r.mod} index={i} rank={r.rank} compare={compare} hidden={!modVisible(r.mod)} />
-                    ));
-                    if (!sectioned) return <ul key={group.key} className="flex flex-col gap-0.5">{rows}</ul>;
-                    return (
-                      <SectionGroup
-                        key={group.key}
-                        group={group}
-                        compare={compare}
-                        open={open}
-                        instant={instant}
-                        shown={filtering ? shown.length : null}
-                        onToggle={filtering ? undefined : () => toggle(group.key)}
-                      >
-                        {rows}
-                      </SectionGroup>
-                    );
-                  })}
-                  {filtering && visibleMods === 0 && noMatch}
-                  {builds && builds.gameContent > 0 && !filtering && (
-                    <ul className="flex flex-col">
-                      <GroupRow
-                        index={0}
-                        icon={Castle}
-                        label={t("mods.gameContent")}
-                        hint={t("mods.gameContentHint", { n: builds.gameContent })}
-                        compare={compare}
-                      />
-                    </ul>
-                  )}
-                </div>
-              )}
+              <div ref={modsBodyRef} className={clsx("flex flex-col", big && PANE_BODY)}>
+                {builds && builds.mods.length === 0 && builds.gameContent === 0 ? (
+                  <p className="mt-6 text-[13px] text-snow-400">{t("mods.emptyMods")}</p>
+                ) : (
+                  <div className="mt-2 flex flex-col gap-1">
+                    {groups.map((group) => {
+                      const shown = group.mods.filter((r) => modVisible(r.mod));
+                      if (filtering && shown.length === 0) return null;
+                      const open = filtering || !(collapsed?.has(group.key) ?? false);
+                      const rows = group.mods.map((r, i) => (
+                        <ModRow key={r.mod.name} mod={r.mod} index={i} rank={r.rank} compare={compare} hidden={!modVisible(r.mod)} />
+                      ));
+                      if (!sectioned) return <ul key={group.key} className="flex flex-col gap-0.5">{rows}</ul>;
+                      return (
+                        <SectionGroup
+                          key={group.key}
+                          group={group}
+                          compare={compare}
+                          open={open}
+                          instant={instant}
+                          shown={filtering ? shown.length : null}
+                          onToggle={filtering ? undefined : () => toggle(group.key)}
+                        >
+                          {rows}
+                        </SectionGroup>
+                      );
+                    })}
+                    {filtering && visibleMods === 0 && noMatch}
+                    {builds && builds.gameContent > 0 && !filtering && (
+                      <ul className="flex flex-col">
+                        <GroupRow
+                          index={0}
+                          icon={Castle}
+                          label={t("mods.gameContent")}
+                          hint={t("mods.gameContentHint", { n: builds.gameContent })}
+                          compare={compare}
+                        />
+                      </ul>
+                    )}
+                  </div>
+                )}
+              </div>
             </Card>
-            <Card variants={stageItem} className="flex flex-col p-5">
+            <Card variants={stageItem} className={clsx("flex flex-col p-5", big && PANE)}>
               <ListHeader compare={compare} count={filtering ? t("mods.matches", { n: visiblePlugins, total: allPlugins.length }) : null}>
                 {t("mods.plugins")} · {t("mods.loadOrder")}
               </ListHeader>
-              {builds && builds.plugins.length === 0 && builds.anniversaryPlugins === 0 ? (
-                <p className="mt-6 text-[13px] text-snow-400">{t("mods.emptyPlugins")}</p>
-              ) : (
-                <ul className="mt-2 flex flex-col gap-0.5">
-                  {builds && builds.anniversaryPlugins > 0 && !filtering && (
-                    <GroupRow
-                      index={0}
-                      icon={Sparkles}
-                      label={t("mods.anniversary")}
-                      hint={t("mods.anniversaryHint", { n: builds.anniversaryPlugins })}
-                      compare={compare}
-                    />
-                  )}
-                  {allPlugins.map((p, i) => (
-                    <PluginRow key={p.name} plugin={p} index={i + 1} compare={compare} hidden={!pluginVisible(p)} />
-                  ))}
-                </ul>
-              )}
-              {filtering && visiblePlugins === 0 && allPlugins.length > 0 && noMatch}
-              {builds && builds.plugins.length === 0 && builds.anniversaryPlugins > 0 && (
-                <p className="mt-4 text-[12.5px] text-snow-400">{t("mods.emptyPlugins")}</p>
-              )}
+              <div ref={pluginsBodyRef} className={clsx("flex flex-col", big && PANE_BODY)}>
+                {builds && builds.plugins.length === 0 && builds.anniversaryPlugins === 0 ? (
+                  <p className="mt-6 text-[13px] text-snow-400">{t("mods.emptyPlugins")}</p>
+                ) : (
+                  <ul className="mt-2 flex flex-col gap-0.5">
+                    {builds && builds.anniversaryPlugins > 0 && !filtering && (
+                      <GroupRow
+                        index={0}
+                        icon={Sparkles}
+                        label={t("mods.anniversary")}
+                        hint={t("mods.anniversaryHint", { n: builds.anniversaryPlugins })}
+                        compare={compare}
+                      />
+                    )}
+                    {allPlugins.map((p, i) => (
+                      <PluginRow key={p.name} plugin={p} index={i + 1} compare={compare} hidden={!pluginVisible(p)} />
+                    ))}
+                  </ul>
+                )}
+                {filtering && visiblePlugins === 0 && allPlugins.length > 0 && noMatch}
+                {builds && builds.plugins.length === 0 && builds.anniversaryPlugins > 0 && (
+                  <p className="mt-4 text-[12.5px] text-snow-400">{t("mods.emptyPlugins")}</p>
+                )}
+              </div>
             </Card>
           </div>
         </>
@@ -271,19 +292,23 @@ export function ModsView() {
   );
 }
 
-/** The mods by section, in the order MO2 shows them; mods above every separator first, flagged. */
+/** The mods by section, in the order MO2 shows them: list mods above every separator first, flagged; Sovngarde's last. */
 function groupMods(builds: Builds | null): Group[] {
   if (!builds) return [];
   const ranked = builds.mods.map((mod, i) => ({ mod, rank: builds.mods.length - i }));
-  if (builds.sections.length === 0) return [{ key: "", section: null, mods: ranked }];
+  if (builds.sections.length === 0) return [{ key: "", kind: "section", section: null, mods: ranked }];
   const known = (name: string | null) => name !== null && builds.sections.some((s) => s.name.toLowerCase() === name.toLowerCase());
+  const theirs = ranked.filter((r) => !r.mod.own);
   const groups: Group[] = [];
-  const unsorted = ranked.filter((r) => !known(r.mod.section));
-  if (unsorted.length > 0) groups.push({ key: UNSORTED, section: null, mods: unsorted });
+  const unsorted = theirs.filter((r) => !known(r.mod.section));
+  if (unsorted.length > 0) groups.push({ key: UNSORTED, kind: "unsorted", section: null, mods: unsorted });
   for (const section of builds.sections) {
-    const mods = ranked.filter((r) => r.mod.section?.toLowerCase() === section.name.toLowerCase());
-    if (mods.length > 0) groups.push({ key: section.name, section, mods });
+    const mods = theirs.filter((r) => r.mod.section?.toLowerCase() === section.name.toLowerCase());
+    if (mods.length > 0) groups.push({ key: section.name, kind: "section", section, mods });
   }
+  // Sovngarde's own mods last, next to the lowest priority: each row keeps its rank.
+  const own = ranked.filter((r) => r.mod.own);
+  if (own.length > 0) groups.push({ key: OWN, kind: "own", section: null, mods: own });
   return groups;
 }
 
@@ -447,9 +472,11 @@ function SectionGroup({
   const ranks = mods.map((r) => r.rank);
   const top = Math.max(...ranks);
   const bottom = Math.min(...ranks);
-  const unsorted = section === null;
-  const name = section?.name ?? t("mods.unsorted");
-  const blurb = section ? sectionBlurb(language, section.name, section.blurb) : null;
+  const unsorted = group.kind === "unsorted";
+  const name = section?.name ?? t(group.kind === "own" ? "mods.own" : "mods.unsorted");
+  const blurb = section ? sectionBlurb(language, section.name, section.blurb) : group.kind === "own" ? t("mods.ownBlurb") : null;
+  // Sovngarde's own mods load at both ends: a range would claim the ranks between. A section keeps its range.
+  const contiguous = group.kind !== "own" || top - bottom + 1 === mods.length;
   // A new section whose mods are all on trial says so once.
   const allTrial = section !== null && !section.inList && trial === mods.length;
 
@@ -511,7 +538,7 @@ function SectionGroup({
             : t(mods.length === 1 ? "mods.countModsOne" : "mods.countMods", { n: mods.length })}
         </span>
         <span className="w-[76px] shrink-0 text-right font-mono text-[11px] text-snow-400 tabular-nums">
-          {top === bottom ? `#${top}` : `#${top}–${bottom}`}
+          {top === bottom ? `#${top}` : contiguous ? `#${top}–${bottom}` : null}
         </span>
       </button>
       {/* Grid rows from 0fr to 1fr: the height follows the content, also while a search hides rows. */}

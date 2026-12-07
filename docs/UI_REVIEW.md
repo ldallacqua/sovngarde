@@ -47,6 +47,7 @@ were subsequently reviewed in the browser mock. See the [review report](review/2
 | 29 | Mod list, Ready | The list could only change with an app release, and nothing checked the Visual C++ runtime that Community Shaders, Crash Logger and other SKSE plugins need: without it they don't load. | The app reads newer published lists (signed) and shows the update on the Ready screen and in the Mod list stage: what it adds, updates and removes, the download size, "What's new", and whether saves keep working. An update that needs a new game is amber and waits for a confirmation switch, with "Open the saves folder". Without the runtime 14.40+, the Mod list stage shows a gold card with "Download from Microsoft" and "Check again", and won't install. Scenarios `modlist-vcruntime*`, `modlist-update*`, `ready-list-*`; [review](review/2026-12-04.md#list-updates-and-the-visual-c-runtime). |
 | 30 | Game tab, Game options, Mod list, Ready | The list couldn't carry the settings its mods need (NGIO's grass distance, the trees Tree Wind moves), and a list update gave no hint that a setting had arrived. | A "From the mod list" block in the Game tab and the Game options stage: each list setting with Auto (what Sovngarde picks for this PC) and its choices. The update card names the settings it adds or changes and says where to change them. After the update, the Ready screen points to the Game tab, which scrolls to the block, with a gold "New" mark on each new setting the first time. Scenarios `game-list-options-*`, `ready-list-options-new`, `options-list-settings`; [review](review/2026-12-04.md#list-settings). |
 | 31 | Mod list, Ready | Cleaning the game's plugins (decision 0002) added a 5 to 10 minute SSEEdit run to the install, and nothing on screen showed it. The owner asked for a screen. | A "Clean the game's plugins" row after SKSE, shaped like a mod's row: while it runs, "Cleaning", the plugin it is on and "11 of 43 done"; when done, "43 cleaned" or an amber count of the plugins left as they are, with their names. Opened, it lists the 43 plugins with what was removed or restored and the navmeshes left as they are, and credits xEdit with "Support xEdit". The rail says "Cleaning the game's plugins", the stage estimate is 10–30 min, and the update cards say when an update brings a cleaning. Scenarios `modlist-clean-*`; [review](review/2026-12-07.md). |
+| 32 | Mods view | The owner asked whether "needs a section" on Sovngarde Clean Masters was theirs to fix: the mods Sovngarde makes sat under the amber "Unsorted". On a maximized window the plugins sat below a long mod list, with empty sides. | Sovngarde's own mods (list settings, cleaned masters, PGPatcher's output) get their own "Made by Sovngarde" group, last, without the flag. From 1440 px, mods and plugins sit side by side in two panes of one height; in a big list each pane scrolls by itself. See [review/2026-12-07.md](review/2026-12-07.md). |
 
 ## Open findings
 
@@ -75,7 +76,8 @@ show what a folded row holds, `open` names a `<details>` element to unfold first
 - One running, done and failed scenario for every other stage, plus `fresh`, `all-done`, `rail-hidden` and
   `new-install-all-done` (a finished setup with no remembered clicks).
 - Mods view: `mods-list` (installed list only), `mods-candidate` (list and release candidate), `mods-large`
-  (13 sections, about 140 mods, a candidate with three trial mods: search, filters and folded sections).
+  (13 sections, about 140 mods, a candidate with four trial mods, one that needs a section, and Sovngarde's own
+  mods: search, filters, folded sections and, from 1440 px, the two panes).
 - Game options, graphics block: `options-graphics` (RTX, 4K 144 Hz), `options-graphics-amd` (AMD, a 165 Hz monitor
   Windows runs at 60 Hz), `options-graphics-fullscreen`, `options-graphics-custom`, `options-graphics-unknown`
   (no GPU or monitor read) and `options-graphics-candidate` (only the release candidate has Community Shaders).
@@ -140,7 +142,7 @@ Layout
 
 - The primary action is visible without scrolling at 1280×800: directly under the content it acts on, or stuck
   to the bottom of the pane while the page scrolls. Only the whole page scrolls; no scroll areas inside the
-  content (the step log is the one exception).
+  content (the step log, and the Mods view's two panes from 1440 px, are the exceptions).
 - No large empty areas. A stage that is waiting says what it waits for and shows it.
 - One primary button per state. Secondary actions look secondary.
 - The same kind of information sits in the same place on every stage (status, progress, actions, log link).

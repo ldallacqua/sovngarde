@@ -424,6 +424,8 @@ export interface BuildMod {
   inCandidate: boolean;
   /** A trial mod of the curation lab. */
   trial: boolean;
+  /** Sovngarde makes it on this PC (list settings, cleaned masters, PGPatcher's output): it needs no section. */
+  own: boolean;
 }
 
 export interface BuildPlugin {

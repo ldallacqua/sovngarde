@@ -38,14 +38,19 @@ export function mockBuilds(state: MockState, candidate: boolean): Builds {
       inList: true,
       inCandidate: candidate,
       trial: false,
+      own: false,
     }));
+  // Sovngarde makes the list settings on top, outside the list's mods but inside its top section.
+  if (listed.length > 0) {
+    listed.unshift({ name: "Sovngarde List Settings", version: null, modId: null, section: listed[0]!.section, inList: true, inCandidate: candidate, trial: false, own: true });
+  }
   if (state.skse) {
-    listed.push({ name: "SKSE64", version: "2.0.20", modId: 30379, section: sections[0]?.name ?? null, inList: true, inCandidate: candidate, trial: false });
+    listed.push({ name: "SKSE64", version: "2.0.20", modId: 30379, section: sections[0]?.name ?? null, inList: true, inCandidate: candidate, trial: false, own: false });
   }
   const trial: BuildMod[] = candidate
     ? [
-        { name: "Static Mesh Improvement Mod - SMIM", version: "2.08", modId: 659, section: "Visuals", inList: false, inCandidate: true, trial: true },
-        { name: "Immersive Citizens - AI Overhaul SSE", version: "0.4.0", modId: 173, section: "Gameplay", inList: false, inCandidate: true, trial: true },
+        { name: "Static Mesh Improvement Mod - SMIM", version: "2.08", modId: 659, section: "Visuals", inList: false, inCandidate: true, trial: true, own: false },
+        { name: "Immersive Citizens - AI Overhaul SSE", version: "0.4.0", modId: 173, section: "Gameplay", inList: false, inCandidate: true, trial: true, own: false },
       ]
     : [];
   const listSections: BuildSection[] = listed.length
@@ -60,7 +65,7 @@ export function mockBuilds(state: MockState, candidate: boolean): Builds {
       ? [{ name: "Visuals", blurb: null, inList: false, inCandidate: true }, ...listSections]
       : listSections,
     // MO2 order: highest priority first. The trial mods sit at the top of their sections.
-    mods: candidate ? [trial[0]!, ...insertAfterSectionTop(listed, trial[1]!)] : listed,
+    mods: [...(candidate ? [trial[0]!, ...insertAfterSectionTop(listed, trial[1]!)] : listed), ...cleaned(state, candidate)],
     gameContent: state.mo2 ? 78 : 0,
     plugins: candidate
       ? [
@@ -71,6 +76,12 @@ export function mockBuilds(state: MockState, candidate: boolean): Builds {
       : listPlugins,
     anniversaryPlugins: state.mo2 ? 17 : 0,
   };
+}
+
+/** The cleaned masters, at the lowest priority below every separator, once the list is installed. */
+function cleaned(state: MockState, candidate: boolean): BuildMod[] {
+  if (state.installed.length === 0) return [];
+  return [{ name: "Sovngarde Clean Masters", version: null, modId: null, section: null, inList: true, inCandidate: candidate, trial: false, own: true }];
 }
 
 function insertAfterSectionTop(mods: BuildMod[], mod: BuildMod): BuildMod[] {
@@ -114,13 +125,26 @@ export function largeBuilds(): Builds {
         inList: !isTrial,
         inCandidate: name !== dropped,
         trial: isTrial,
+        own: false,
       });
     }
   }
+  // Sovngarde's own mods: both builds' PGPatcher output and the list settings on top, the cleaned masters at the
+  // bottom. Above them, a trial mod not under a separator yet: the one that needs a section.
+  const own = { version: null, modId: null, section: "Patches", trial: false, own: true };
+  mods.unshift(
+    { ...own, name: "Sovngarde PGPatcher (RC)", inList: false, inCandidate: true },
+    { ...own, name: "Sovngarde PGPatcher", inList: true, inCandidate: false },
+    { ...own, name: "Sovngarde List Settings", inList: true, inCandidate: true },
+  );
+  mods.push(
+    { name: "Wet and Cold SE", version: "2.0.2", modId: 644, section: null, inList: false, inCandidate: true, trial: true, own: false },
+    { ...own, name: "Sovngarde Clean Masters", section: null, inList: true, inCandidate: true },
+  );
   // Plugins: most mods bring one, in load order (the lowest priority first, roughly).
   const plugins: BuildPlugin[] = [...mods]
     .reverse()
-    .filter((_, i) => i % 4 !== 3)
+    .filter((m, i) => !m.own && i % 4 !== 3)
     .map((m) => ({
       name: `${m.name.replace(/[^A-Za-z0-9 -]/g, "")}.esp`,
       provider: m.name,

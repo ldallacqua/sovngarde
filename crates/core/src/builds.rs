@@ -13,7 +13,7 @@ use serde::Serialize;
 use crate::ini::IniDocument;
 use crate::mo2::ModEntry;
 use crate::workspace::Layout;
-use crate::{gametest, graphics, lab, manifest, mo2, modlist};
+use crate::{clean, gametest, graphics, lab, listoptions, manifest, mo2, modlist, pgpatcher};
 
 /// Both builds, merged.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -64,6 +64,8 @@ pub struct BuildMod {
     pub in_candidate: bool,
     /// A trial mod `curate install` made.
     pub trial: bool,
+    /// Sovngarde makes it on this PC (see [`is_own`]): no list section is expected for it.
+    pub own: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -142,6 +144,7 @@ pub fn overview(layout: &Layout) -> Builds {
                 in_list: enabled(&list_mods, &m.name),
                 in_candidate: candidate && enabled(&lab_mods, &m.name),
                 trial: trial_mods.contains(m.name.as_str()),
+                own: is_own(&m.name),
             }
         })
         .collect();
@@ -189,6 +192,13 @@ pub fn overview(layout: &Layout) -> Builds {
         .collect();
 
     Builds { candidate, sections, mods, game_content, plugins, anniversary_plugins }
+}
+
+/// The mods Sovngarde makes on the player's PC, from the game and the list: the list's settings, the cleaned
+/// masters (decision 0002) and PGPatcher's output (decision 0003). They sit where they must load, outside the list's
+/// sections. The player's own settings mod and the in-world test's mods aren't shown at all.
+pub fn is_own(name: &str) -> bool {
+    [listoptions::LIST_MOD, clean::MOD_NAME, pgpatcher::OUTPUT_DEFAULT, pgpatcher::OUTPUT_CANDIDATE].contains(&name)
 }
 
 /// A profile's separators, highest priority first, and the section of each mod (by lowercase name).
@@ -275,13 +285,23 @@ mod tests {
         // Highest priority first: C sits under "Top", A and B under "Base"; Loose is above every separator.
         write(
             &layout.profile().join("modlist.txt"),
-            "# h\r\n+C\r\n-Top_separator\r\n+B\r\n+A\r\n-Base_separator\r\n+Loose\r\n",
+            "# h\r\n+C\r\n-Top_separator\r\n+B\r\n+A\r\n-Base_separator\r\n+Loose\r\n+Sovngarde Clean Masters\r\n",
         );
         let list = overview(&layout);
         let sections: Vec<_> = list.sections.iter().map(|s| (s.name.as_str(), s.in_list, s.in_candidate)).collect();
         assert_eq!(sections, [("Top", true, false), ("Base", true, false)]);
-        let mods: Vec<_> = list.mods.iter().map(|m| (m.name.as_str(), m.section.as_deref())).collect();
-        assert_eq!(mods, [("C", Some("Top")), ("B", Some("Base")), ("A", Some("Base")), ("Loose", None)]);
+        let mods: Vec<_> = list.mods.iter().map(|m| (m.name.as_str(), m.section.as_deref(), m.own)).collect();
+        assert_eq!(
+            mods,
+            [
+                ("C", Some("Top"), false),
+                ("B", Some("Base"), false),
+                ("A", Some("Base"), false),
+                ("Loose", None, false),
+                // Sovngarde made the cleaned masters: unlike Loose, no section is missing for them.
+                ("Sovngarde Clean Masters", None, true),
+            ]
+        );
 
         // The release candidate drops a trial mod under a new separator.
         write(

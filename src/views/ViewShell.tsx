@@ -1,12 +1,16 @@
+import clsx from "clsx";
 import type { LucideIcon } from "lucide-react";
 import { motion } from "motion/react";
 import type { ReactNode } from "react";
 import { stageItem, viewPage } from "@/lib/motion";
 
-export function ViewShell({ children }: { children: ReactNode }) {
+/** `wide`: from 1440 px, the view grows to 1680 px for content laid out in columns (the Mods view's two panes). */
+export function ViewShell({ wide, children }: { wide?: boolean; children: ReactNode }) {
   return (
     <motion.div variants={viewPage} initial="enter" animate="center" exit="exit" className="h-full overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-[1040px] flex-col gap-7 px-10 pt-9 pb-16">{children}</div>
+      <div className={clsx("mx-auto flex w-full max-w-[1040px] flex-col gap-7 px-10 pt-9 pb-16", wide && "min-[1440px]:max-w-[1680px]")}>
+        {children}
+      </div>
     </motion.div>
   );
 }

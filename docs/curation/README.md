@@ -167,7 +167,8 @@ Curation happens in a test profile. Never in the player's profile.
   what a test adds there, without opening MO2. Its header links to `manifest.json` on GitHub.
 - **Put a trial mod in its section.** The lab profile has the list's separators. Drop the trial mod under the
   separator of the section it will join (a new separator for a new section), so the Mods view groups it there. A mod
-  above every separator shows under "Unsorted", flagged "needs a section".
+  above every separator shows under "Unsorted", flagged "needs a section". The mods Sovngarde makes (the list
+  settings, the cleaned masters, PGPatcher's output) show under "Made by Sovngarde" instead: they need none.
 
 ## Tools
 

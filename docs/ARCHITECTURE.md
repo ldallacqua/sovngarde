@@ -90,7 +90,7 @@ Settings live in `%APPDATA%\Sovngarde\settings.json` (`SOVNGARDE_CONFIG_DIR` ove
 - `src/lib/i18n.ts` — en-US / pt-BR dictionaries; the language follows settings or the OS.
 - Views: `JourneyView` (rail + stage pages; the rail folds into a strip once every stage is done),
   `IniStudioView`, `ModsView` (the installed list and, for curators, the release candidate side by side, from
-  `builds::overview`), `BridgeView`, `SettingsView`.
+  `builds::overview`; from 1440 px the mods and the plugins sit in two panes), `BridgeView`, `SettingsView`.
 - Design system: [DESIGN.md](DESIGN.md).
 
 ## Why these choices
