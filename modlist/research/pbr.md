@@ -178,8 +178,10 @@ The 54 files above went into `Curation` on 2026-12-07, with `curate install` and
     mushrooms. PBR Flora Overhaul: its defaults without clover, cabbage, Reach trees and driftwood, as in the old
     list [O]. Diverse shrubs: the Reach, yellow and fall forest shrubs and the vine maple only. Animated Ivy:
     farmhouse ivy through Base Object Swapper and the vanilla stonewall.
-- **One file short:** the Floating Objects Fix's Lux Via file (112127 / 699514, 1.1 KB) was not in the approved
-  set. The old list had it [O]. It waits for the owner's yes.
+- **One file added:** the Floating Objects Fix's Lux Via file (112127 / 699514, 1.1 KB), which the old list had
+  [O]. It wasn't in the approved set; the owner said yes to it on 2026-12-07. It is one Base Object Swapper INI
+  that moves 18 of Lux Via's objects, all of which exist in the installed `Lux Via.esp`. It sits just above the
+  main fix and shares no file or record.
 - **Sections:** Base Object Swapper in Foundation, SMIM just before Assorted Mesh Fixes, and four new sections:
   Landscape after Shaders, then Trees & Grass and Plants, and Architecture after Lighting, with Faultier's AIO
   last, as its page orders it.
