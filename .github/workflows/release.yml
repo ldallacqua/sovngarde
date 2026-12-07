@@ -20,12 +20,11 @@ jobs:
   release:
     name: Build, sign and publish
     runs-on: windows-latest
-    env:
-      CARGO_TARGET_DIR: C:\t
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      # No Rust cache: the release build shares nothing with CI's debug one, and a cache saved on a tag can't be
+      # read by the next tag.
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -53,7 +52,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force release | Out-Null
-          C:\t\release\sovngarde-pack.exe --setup C:\t\release\sovngarde-setup.exe --app C:\t\release\sovngarde-desktop.exe --license LICENSE --out release\Sovngarde-Setup.exe
+          target\release\sovngarde-pack.exe --setup target\release\sovngarde-setup.exe --app target\release\sovngarde-desktop.exe --license LICENSE --out release\Sovngarde-Setup.exe
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Sign for the updater

@@ -21,12 +21,14 @@ jobs:
   publish:
     name: Check, sign and publish the list
     runs-on: windows-latest
-    env:
-      CARGO_TARGET_DIR: C:\t
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      # CI's debug build from main (see ci.yml). A tag's own cache could never be read again, so it saves none.
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: debug
+          save-if: false
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:

@@ -13,14 +13,17 @@ jobs:
   rust:
     name: Rust (test + clippy)
     runs-on: windows-latest
-    env:
-      CARGO_TARGET_DIR: C:\t
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
+      # The build stays in target/, the folder rust-cache saves (it doesn't follow CARGO_TARGET_DIR). Only main
+      # saves: other refs, tags included, read main's cache but can't share their own.
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: debug
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       # src-tauri's build script embeds the frontend; a placeholder dist/ is enough to compile.
       - name: Placeholder frontend build
         shell: pwsh
