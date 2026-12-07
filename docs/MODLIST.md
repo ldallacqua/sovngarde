@@ -316,7 +316,7 @@ plugins = [
   `.sovngarde\clean\Data`, hard-links its BSAs, and runs SSEEdit's Quick Auto Clean on each plugin, in load order,
   minimized, nothing to click. A copy counts only when its BLAKE3 is `after`. The copies go into the mod
   "Sovngarde Clean Masters", at the lowest priority, so every list mod loads over it. The Stock Game is only read.
-  About 6 minutes for the four masters and the Creation Club plugins.
+  6 to 8 minutes for the four masters and the Creation Club plugins.
 - It is skipped when the mod already holds the copies (`.sovngarde\clean.json`). A list without `[clean]` takes
   the mod away. The list counts as installed only when the cleaning is the list's, so a deleted copy comes back at
   the next setup.
@@ -325,6 +325,11 @@ plugins = [
   plugin left that way isn't tried again until the list changes.
 - The hashes hold for one SSEEdit build. An app that pins another SSEEdit leaves the plugins as they are, and
   `modlist lint` fails until the curator cleans again with that build.
+- **What the player sees:** a "Clean the game's plugins" row in the Mod list stage, after SKSE. While it runs, the
+  plugin it is on and how many are done; then how many were cleaned and which were left as they are, and why.
+  Opened, it lists every plugin with what SSEEdit removed, restored or fixed. It reads
+  `.sovngarde\clean-report.json`, which the step writes after each plugin; `clean::view` gives `ModlistStatus.clean`.
+  The list update cards say when an update brings a cleaning not yet run (`ListUpdate.cleanPlugins`).
 
 ### List updates (built 2026-12-04)
 

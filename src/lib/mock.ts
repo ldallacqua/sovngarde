@@ -25,6 +25,7 @@ import type {
   ListUpdate,
   Builds,
   ModView,
+  CleanPluginView,
   ModlistStatus,
   PipelineEvent,
   RunFinished,
@@ -165,6 +166,31 @@ const VC_MINIMUM = "14.40";
 const VC_URL = "https://aka.ms/vs/17/release/vc_redist.x64.exe";
 /** The mods list 0.2.1 had: what an update scenario starts from. */
 const OLD_LIST_MODS = ["address-library", "bees", "bees-scripts", "unofficial-patch", "skyui", "alternate-start-lal"];
+
+/** SSEEdit 4.1.5f's counts in the lab (2026-12-05): records removed, references undeleted, navmeshes left. */
+const CLEAN_COUNTS: Record<string, [number, number, number]> = {
+  "Update.esm": [334, 92, 3], "Dawnguard.esm": [766, 82, 57], "HearthFires.esm": [221, 11, 5], "Dragonborn.esm": [82, 8, 1],
+  "ccBGSSSE003-Zombies.esl": [1, 0, 0], "ccBGSSSE004-RuinsEdge.esl": [2, 0, 0], "ccQDRSSE001-SurvivalMode.esl": [1, 0, 0],
+  "ccTWBSSE001-PuzzleDungeon.esm": [8, 1, 0], "ccEEJSSE001-Hstead.esm": [1, 0, 0], "ccBGSSSE018-Shadowrend.esl": [1, 0, 0],
+  "ccEDHSSE001-NorJewel.esl": [8, 0, 0], "ccVSVSSE002-Pets.esl": [0, 8, 0], "ccBGSSSE034-MntUni.esl": [26, 0, 0],
+  "ccBGSSSE045-Hasedoki.esl": [6, 0, 0], "ccBGSSSE008-Wraithguard.esl": [20, 0, 0], "ccFFBSSE001-ImperialDragon.esl": [6, 0, 0],
+  "ccMTYSSE002-VE.esl": [11, 0, 0], "ccBGSSSE043-CrossElv.esl": [0, 4, 0], "ccBGSSSE016-Umbra.esm": [0, 10, 0],
+  "ccBGSSSE031-AdvCyrus.esm": [11, 0, 0], "ccBGSSSE040-AdvObGobs.esl": [1, 4, 0], "ccBGSSSE050-BA_Daedric.esl": [2, 0, 0],
+  "ccBGSSSE059-BA_Dragonplate.esl": [4, 0, 0], "ccBGSSSE061-BA_Dwarven.esl": [3, 0, 0], "ccPEWSSE002-ArmsOfChaos.esl": [9, 0, 0],
+  "ccBGSSSE041-NetchLeather.esl": [3, 0, 0], "ccEDHSSE002-SplKntSet.esl": [11, 0, 0], "ccBGSSSE062-BA_DwarvenMail.esl": [1, 0, 0],
+  "ccBGSSSE060-BA_Dragonscale.esl": [2, 0, 0], "ccBGSSSE051-BA_DaedricMail.esl": [3, 0, 0], "ccBGSSSE057-BA_Stalhrim.esl": [1, 0, 0],
+  "ccVSVSSE003-NecroArts.esl": [0, 1, 0], "ccBGSSSE025-AdvDSGS.esm": [3, 0, 0], "ccRMSSSE001-NecroHouse.esl": [7, 4, 0],
+  "ccEEJSSE004-Hall.esl": [5, 0, 0], "ccasvsse001-almsivi.esm": [1, 0, 0], "ccbgssse001-fish.esm": [3, 0, 0],
+  "ccbgssse005-goldbrand.esl": [0, 4, 0], "ccbgssse038-bowofshadows.esl": [1, 0, 0], "ccbgssse067-daedinv.esm": [117, 0, 0],
+  "ccedhsse003-redguard.esl": [3, 0, 0], "cckrtsse001_altar.esl": [10, 12, 5], "ccvsvsse004-beafarmer.esl": [2, 14, 0],
+};
+const CLEAN_PLUGINS = modlistManifest.clean?.plugins.map((p) => p.plugin) ?? [];
+
+/** A cleaned plugin as clean::PluginView reports it. */
+function cleanedView(plugin: string): CleanPluginView {
+  const [removed, undeleted, navmeshes] = CLEAN_COUNTS[plugin] ?? [1, 0, 0];
+  return { plugin, state: "cleaned", counts: { removed, undeleted, navmeshes } };
+}
 
 /** The in-world test's stops, as in gametest::world::TOUR. */
 const WORLD_TOUR: [WorldTest["suite"], string, string][] = [
@@ -535,6 +561,9 @@ export function createMockBackend(): Backend {
     mods: [] as string[],
     /** The list version the lockfile records, once an install finished. */
     listVersion: null as string | null,
+    /** The game's plugins the list cleans, as clean::view reports them, and whether the cleaning is the list's. */
+    clean: CLEAN_PLUGINS.map((plugin): CleanPluginView => ({ plugin, state: "pending" })),
+    cleanDone: CLEAN_PLUGINS.length === 0,
     /** The Visual C++ runtime's version, null when it isn't installed. */
     vcVersion: "14.51.36247" as string | null,
     /** Options the last list update added or changed that Game options haven't shown yet (the lockfile's). */
@@ -611,7 +640,7 @@ export function createMockBackend(): Backend {
   });
 
   function modlistInstalled() {
-    return state.listVersion === modlistManifest.version && modlistManifest.mods.every((m) => state.mods.includes(m.id));
+    return state.listVersion === modlistManifest.version && modlistManifest.mods.every((m) => state.mods.includes(m.id)) && state.cleanDone;
   }
 
   function vcOk() {
@@ -656,6 +685,7 @@ export function createMockBackend(): Backend {
       // 0.2.1 had no options: every one is new.
       optionsAdded: modlistManifest.options.filter(shown).map((o) => ({ id: o.id, name: o.name })),
       optionsChanged: [],
+      cleanPlugins: state.cleanDone ? 0 : CLEAN_PLUGINS.length,
     };
   }
 
@@ -688,6 +718,7 @@ export function createMockBackend(): Backend {
       downloadSize: mods.filter((m) => m.state !== "installed").reduce((n, m) => n + m.size, 0),
       installedVersion: state.listVersion,
       upToDate: modlistInstalled(),
+      clean: modlistManifest.clean ? { sseedit: modlistManifest.clean.sseedit, done: state.cleanDone, plugins: state.clean.map((p) => ({ ...p })) } : null,
     };
   }
 
@@ -858,6 +889,22 @@ export function createMockBackend(): Backend {
         requireNexusPremium();
         const pending = list.mods.filter((m) => !state.mods.includes(m.id));
         log(step, "info", `${list.name} ${list.version}: ${list.mods.length} mods, ${formatBytes(pending.reduce((n, m) => n + m.size, 0))} to download`);
+        // Like clean::apply: Bethesda's plugins first, one SSEEdit run each.
+        if (!state.cleanDone) {
+          log(step, "info", `Cleaning ${CLEAN_PLUGINS.length} of Bethesda's plugins with SSEEdit ${list.clean?.sseedit}. SSEEdit is xEdit, by ElminsterAU and the xEdit team (https://tes5edit.github.io).`);
+          for (const [i, plugin] of CLEAN_PLUGINS.entries()) {
+            guard();
+            state.clean[i] = { plugin, state: "working" };
+            progress(step, i / CLEAN_PLUGINS.length, `Cleaning ${plugin} (${i + 1}/${CLEAN_PLUGINS.length})`, "clean-plugins");
+            await sleep(i < 4 ? 900 : 260);
+            state.clean[i] = cleanedView(plugin);
+            const [removed, undeleted] = CLEAN_COUNTS[plugin] ?? [1, 0];
+            log(step, "info", `${plugin}: ${removed} identical-to-master records removed, ${undeleted} deleted references undeleted`);
+          }
+          progress(step, 1, `Cleaned ${CLEAN_PLUGINS.length} plugins`, "clean-plugins");
+          state.cleanDone = true;
+          log(step, "success", `Cleaned ${CLEAN_PLUGINS.length} of Bethesda's plugins into Sovngarde Clean Masters`);
+        }
         for (const [i, m] of list.mods.entries()) {
           const label = `[${i + 1}/${list.mods.length}] ${m.name} ${m.version}`;
           if (state.mods.includes(m.id)) {
@@ -980,11 +1027,33 @@ export function createMockBackend(): Backend {
     if (completed.has("modlist")) {
       state.mods = modlistManifest.mods.map((mod) => mod.id);
       state.listVersion = modlistManifest.version;
+      state.clean = CLEAN_PLUGINS.map(cleanedView);
+      state.cleanDone = true;
+    }
+    // The mods install after the cleaning: a run on its mods has cleaned already.
+    if (id === "modlist-running") {
+      state.clean = CLEAN_PLUGINS.map(cleanedView);
+      state.cleanDone = true;
+    }
+    // SSEEdit on the 12th plugin, no mod installed yet.
+    if (id.startsWith("modlist-clean-") && id.endsWith("-running")) {
+      state.skse = true;
+      state.clean = CLEAN_PLUGINS.map((plugin, i): CleanPluginView => (i < 11 ? cleanedView(plugin) : { plugin, state: i === 11 ? "working" : "pending" }));
+    }
+    // Done, with two plugins left as they are: one Bethesda updated, one SSEEdit failed on.
+    if (id === "modlist-clean-left-done") {
+      state.clean = state.clean.map((p) =>
+        p.plugin === "ccBGSSSE016-Umbra.esm" ? { plugin: p.plugin, state: "skipped", reason: "updated" }
+          : p.plugin === "ccbgssse067-daedinv.esm" ? { plugin: p.plugin, state: "skipped", reason: "failed", detail: "SSEEdit stopped after 900 s on ccbgssse067-daedinv.esm" }
+            : p);
     }
     // Updates: the 0.2.1 list is installed, and the app offers the bundled one.
     if (listUpdateScenario) {
       state.mods = OLD_LIST_MODS.slice();
       state.listVersion = "0.2.1";
+      // 0.2.1 cleaned nothing: the update cleans the game's plugins first.
+      state.clean = CLEAN_PLUGINS.map((plugin): CleanPluginView => ({ plugin, state: "pending" }));
+      state.cleanDone = CLEAN_PLUGINS.length === 0;
     }
     if (id.startsWith("modlist-vcruntime")) {
       state.skse = true;
@@ -1058,9 +1127,10 @@ export function createMockBackend(): Backend {
     return {
       id, stage, ack, runningStep,
       progress: runningStep ? {
-        fraction: consoleFlow || id === "depots-qr-running" || id === "depots-user-running" ? null : 0.46,
+        fraction: consoleFlow || id === "depots-qr-running" || id === "depots-user-running" ? null : id.startsWith("modlist-clean-") ? 11 / CLEAN_PLUGINS.length : 0.46,
         message: "",
         progressPhase: id === "depots-qr-running" ? "steam-qr-sign-in"
+          : id.startsWith("modlist-clean-") ? "clean-plugins"
           : id === "depots-user-running" ? "depot-downloader-console"
           : id === "console-applying" ? "console-applying"
           : id === "console-downloading" ? "console-downloading"

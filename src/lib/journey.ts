@@ -38,7 +38,7 @@ export const STAGES: StageDef[] = [
   { id: "options", steps: ["ini"], estimate: "5 s" },
   { id: "nexus", steps: [] },
   // SKSE is an MO2 mod like the list's mods, so it installs in the same stage.
-  { id: "modlist", steps: ["skse", "modlist"], estimate: "1–3 min" },
+  { id: "modlist", steps: ["skse", "modlist"], estimate: "10–30 min" },
   { id: "ready", steps: ["finalize"] },
 ];
 

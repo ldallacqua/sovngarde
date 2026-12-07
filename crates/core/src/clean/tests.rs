@@ -125,6 +125,37 @@ fn the_status_sees_a_missing_or_stale_cleaning() {
 }
 
 #[test]
+fn the_stage_follows_each_plugin_of_the_lists_cleaning() {
+    let dir = tempfile::tempdir().unwrap();
+    let layout = Layout::new(dir.path());
+    std::fs::create_dir_all(layout.internal()).unwrap();
+    let spec = spec();
+    assert_eq!(view(&layout, None), None);
+    let fresh = view(&layout, Some(&spec)).unwrap();
+    assert!(!fresh.done);
+    assert!(fresh.plugins.iter().all(|p| p.state == PluginState::Pending));
+
+    let mut live = Live::start(&layout, &spec);
+    live.set("Update.esm", PluginState::Working, None, None);
+    let now = view(&layout, Some(&spec)).unwrap();
+    assert_eq!((now.plugins[0].state, now.plugins[1].state), (PluginState::Working, PluginState::Pending));
+
+    let counts = Counts { removed: 334, undeleted: 92, navmeshes: 3 };
+    live.set("Update.esm", PluginState::Cleaned, Some(counts), None);
+    live.skip_rest(SkipReason::Different, None);
+    let after = view(&layout, Some(&spec)).unwrap();
+    assert_eq!(after.plugins[0].counts, Some(counts));
+    assert_eq!((after.plugins[1].state, after.plugins[1].reason), (PluginState::Skipped, Some(SkipReason::Different)));
+    let json = serde_json::to_string(&after).unwrap();
+    assert!(json.contains("\"state\":\"skipped\"") && json.contains("\"reason\":\"different\""), "{json}");
+
+    // A report for another list is not this one's.
+    let mut other = spec.clone();
+    other.plugins.truncate(1);
+    assert!(view(&layout, Some(&other)).unwrap().plugins.iter().all(|p| p.state == PluginState::Pending));
+}
+
+#[test]
 fn the_report_lists_what_changed_for_the_toml() {
     let done = |plugin: &str, before: &str, after: &str| Cleaned {
         plugin: plugin.into(),

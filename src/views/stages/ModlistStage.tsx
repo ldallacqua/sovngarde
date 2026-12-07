@@ -9,6 +9,7 @@ import clsx from "clsx";
 import {
   ArrowRight,
   Braces,
+  BrushCleaning,
   ChevronDown,
   CircleCheck,
   Crown,
@@ -30,7 +31,7 @@ import { formatBytes } from "@/lib/format";
 import { listOptionNames, modDescription, useT, type Translate } from "@/lib/i18n";
 import { listStagger, stageItem } from "@/lib/motion";
 import { useStore } from "@/lib/store";
-import type { ListUpdate, ModView, ModlistStatus } from "@/lib/types";
+import type { CleanPluginView, CleanView, ListUpdate, ModView, ModlistStatus } from "@/lib/types";
 import { StageShell, useStage } from "./StageShell";
 
 const PREMIUM_URL = "https://www.nexusmods.com/premium";
@@ -44,6 +45,8 @@ const blockedCard: Variants = {
 };
 // SKSE64 2.0.20 is file 233411 of mod 30379, under "Old files" (crates/core/src/constants.rs).
 const SKSE_URL = "https://www.nexusmods.com/skyrimspecialedition/mods/30379?tab=files";
+// The support link xEdit's developer shows in SSEEdit's own message, which the cleaning skips (crates/core/src/clean.rs).
+const XEDIT_SUPPORT_URL = "https://www.patreon.com/ElminsterAU";
 
 /** Reads the list once, then every second while the step runs (the lockfile is saved after each mod). */
 function useModlistStatus(running: boolean, installedVersion: string | null): ModlistStatus | null {
@@ -100,8 +103,10 @@ export function ModlistStage() {
     }
   };
   const skseRunning = useStore((s) => s.liveStatus.skse === "running");
-  // SKSE goes first; then mods install in list order, so the first one not installed yet is the one being worked on.
-  const activeId = skseRunning ? "skse" : running ? list?.mods.find((m) => m.state !== "installed")?.id : undefined;
+  // SKSE goes first, then the game's plugins are cleaned; then mods install in list order, so the first one not
+  // installed yet is the one being worked on.
+  const cleaning = running && (list?.clean?.plugins.some((p) => p.state === "working") ?? false);
+  const activeId = skseRunning ? "skse" : running && !cleaning ? list?.mods.find((m) => m.state !== "installed")?.id : undefined;
   const skse: ModView = {
     id: "skse",
     name: "SKSE64",
@@ -239,6 +244,9 @@ export function ModlistStage() {
                 linkLabel={t("modlist.openNexus")}
                 onOpen={() => void backend?.openLink(SKSE_URL)}
               />
+              {list.clean && (
+                <CleanRow clean={list.clean} running={running} onSupport={() => void backend?.openLink(XEDIT_SUPPORT_URL)} />
+              )}
               {list.mods.map((mod, i) => {
                 const page = mod.pageUrl;
                 return (
@@ -284,6 +292,141 @@ export function ModlistStage() {
         </StageBlock>
       )}
     </StageShell>
+  );
+}
+
+/** What an update cleans first, and how long it takes. Nothing when the game's plugins are already cleaned. */
+export function UpdateCleanLine({ update }: { update: ListUpdate }) {
+  const t = useT();
+  if (update.cleanPlugins === 0) return null;
+  return (
+    <p className="mt-1.5 flex items-start gap-2 text-[12.5px] leading-relaxed text-frost-200">
+      <BrushCleaning className="mt-[3px] size-3.5 shrink-0" strokeWidth={2.2} />
+      <span>{t("modlist.updateClean", { n: update.cleanPlugins })}</span>
+    </p>
+  );
+}
+
+/** One plugin's line: SSEEdit's counts once cleaned, or why it stays as it is. */
+function cleanDetail(t: Translate, p: CleanPluginView): string {
+  if (p.state === "working") return t("modlist.cleanWorking");
+  if (p.state === "pending") return t("modlist.cleanWaiting");
+  if (p.state === "skipped") return t(`modlist.cleanReason.${p.reason ?? "failed"}`);
+  const c = p.counts;
+  if (!c) return t("modlist.cleanNothing");
+  const count = (n: number, key: "cleanRemoved" | "cleanUndeleted" | "cleanNavmeshes") =>
+    n === 0 ? null : t(n === 1 ? `modlist.${key}One` : `modlist.${key}`, { n });
+  const parts = [count(c.removed, "cleanRemoved"), count(c.undeleted, "cleanUndeleted"), count(c.navmeshes, "cleanNavmeshes")].filter(Boolean);
+  return parts.length > 0 ? parts.join(" · ") : t("modlist.cleanNothing");
+}
+
+/**
+ * Bethesda's plugins the list cleans with SSEEdit, which the step does after SKSE and before the mods: a row like a
+ * mod's, with the plugin SSEEdit is on and how many are done while it runs, and each plugin's result when it opens.
+ * A plugin left as it is is amber, not red: the game runs with it as it came.
+ */
+function CleanRow({ clean, running, onSupport }: { clean: CleanView; running: boolean; onSupport: () => void }) {
+  const t = useT();
+  // Outside a run, a report that isn't final (a run that stopped) isn't what the game has: it all waits again.
+  const live = running || clean.done;
+  const plugins = clean.plugins.map((p): CleanPluginView => (live ? p : { plugin: p.plugin, state: "pending" }));
+  const total = plugins.length;
+  const cleaned = plugins.filter((p) => p.state === "cleaned").length;
+  const left = plugins.filter((p) => p.state === "skipped");
+  const working = running ? plugins.find((p) => p.state === "working") : undefined;
+  const active = working !== undefined;
+  const done = clean.done && !active;
+  const good = done && cleaned > 0;
+  // Once done, the plugins left as they are come first: they're the ones worth reading. While SSEEdit runs, load order.
+  const shown = done ? [...left, ...plugins.filter((p) => p.state !== "skipped")] : plugins;
+
+  return (
+    <motion.li
+      variants={stageItem}
+      data-review="clean-row"
+      className={clsx(
+        "grid grid-cols-[minmax(0,1fr)_auto] items-start rounded-xl border px-2 transition-colors duration-500",
+        good ? "border-moss-400/20 bg-moss-400/[0.04]" : active ? "border-aurora-teal/30 bg-aurora-teal/[0.05]" : "border-white/8 bg-black/20",
+      )}
+    >
+      <details className="group min-w-0">
+        <summary className="flex min-h-9 cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 rounded-lg px-1 py-1 text-left hover:bg-white/[0.04] [&::-webkit-details-marker]:hidden">
+          <span
+            aria-hidden="true"
+            className={clsx(
+              "grid size-6 shrink-0 place-items-center rounded-md",
+              good ? "bg-moss-400/10 text-moss-300" : active ? "bg-aurora-teal/10 text-aurora-teal" : "bg-white/[0.04] text-snow-300",
+            )}
+          >
+            {good ? <CircleCheck className="size-3.5" /> : active ? <LoaderCircle className="size-3.5 animate-spin" /> : <BrushCleaning className="size-3.5" />}
+          </span>
+          <span className="text-[13.5px] font-medium text-snow-50">{t("modlist.cleanName")}</span>
+          <span className="font-mono text-[11px] text-snow-400">SSEEdit {clean.sseedit}</span>
+          {done ? (
+            <>
+              {cleaned > 0 && <Badge tone="moss">{t("modlist.cleanDone", { n: cleaned })}</Badge>}
+              {left.length > 0 && <Badge tone="amber">{t("modlist.cleanLeft", { n: left.length })}</Badge>}
+            </>
+          ) : (
+            <Badge tone={active ? "teal" : "muted"} pulse={active}>
+              {active ? t("modlist.stateCleaning") : t("modlist.statePending")}
+            </Badge>
+          )}
+          <span className="ml-auto shrink-0 font-mono text-[11.5px] text-snow-400">{t("modlist.cleanCount", { n: total })}</span>
+          <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-snow-300 group-open:rotate-180" />
+        </summary>
+        <div className="px-2 pt-1 pb-3 pl-9">
+          <p className="text-[12.5px] leading-relaxed text-snow-300">{t("modlist.cleanWhy", { n: total })}</p>
+          <ul className="mt-3 grid gap-1 sm:grid-cols-2" data-review="clean-plugins">
+            {shown.map((p) => (
+              <CleanPluginLine key={p.plugin} plugin={p} />
+            ))}
+          </ul>
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-snow-400">
+            <span>{t("modlist.cleanCredit")}</span>
+            <Button variant="ghost" size="sm" trailingIcon={ExternalLink} onClick={onSupport}>
+              {t("modlist.cleanSupport")}
+            </Button>
+          </div>
+        </div>
+      </details>
+      {/* No page to open: an empty slot keeps the chevron in line with the mods' rows. */}
+      <span aria-hidden="true" className="size-8 shrink-0" />
+      {active && (
+        <div className="col-span-2 flex flex-wrap items-center gap-x-4 gap-y-1 px-1 pb-2 pl-9 text-[12.5px]" aria-live="polite">
+          <span className="min-w-0 truncate font-mono text-aurora-teal">{t("modlist.cleanNow", { plugin: working.plugin })}</span>
+          <span className="ml-auto font-mono text-snow-300">{t("modlist.cleanProgress", { done: cleaned + left.length, total })}</span>
+        </div>
+      )}
+      {done && left.length > 0 && (
+        <p className="col-span-2 px-1 pb-2 pl-9 text-[12.5px] leading-relaxed text-amber-200">
+          {t("modlist.cleanLeftList", { plugins: left.map((p) => p.plugin).join(", ") })}
+        </p>
+      )}
+    </motion.li>
+  );
+}
+
+function CleanPluginLine({ plugin: p }: { plugin: CleanPluginView }) {
+  const t = useT();
+  const icon =
+    p.state === "cleaned" ? <CircleCheck className="size-3.5 text-moss-300" />
+      : p.state === "working" ? <LoaderCircle className="size-3.5 animate-spin text-aurora-teal" />
+        : p.state === "skipped" ? <TriangleAlert className="size-3.5 text-amber-300" />
+          : <span className="size-1.5 rounded-full bg-snow-500" />;
+  return (
+    <li className={clsx("flex items-start gap-2 rounded-lg px-2 py-1.5", p.state === "working" ? "bg-aurora-teal/[0.06]" : "bg-white/[0.02]")}>
+      <span aria-hidden="true" className="mt-0.5 grid size-3.5 shrink-0 place-items-center">{icon}</span>
+      <div className="min-w-0">
+        <div className="truncate font-mono text-[12px] text-snow-100" title={p.plugin}>{p.plugin}</div>
+        <div className={clsx("text-[11.5px] leading-snug", p.state === "skipped" ? "text-amber-200" : "text-snow-400")}>
+          {cleanDetail(t, p)}
+        </div>
+        {p.state === "skipped" && p.detail && (
+          <div className="mt-0.5 font-mono text-[11px] break-words text-snow-500">{p.detail}</div>
+        )}
+      </div>
+    </li>
   );
 }
 
@@ -365,6 +508,7 @@ function UpdateCard({
             {safe ? t("modlist.updateSavesSafe") : t("modlist.updateNewGame")}
           </p>
           <UpdateOptionsLine update={update} />
+          <UpdateCleanLine update={update} />
         </div>
         <Button variant="ghost" size="sm" trailingIcon={ExternalLink} onClick={onNotes} className="shrink-0">
           {t("modlist.updateNotes")}

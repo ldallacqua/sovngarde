@@ -161,6 +161,8 @@ pub struct ModlistStatus {
     pub installed_version: Option<String>,
     /// The lockfile matches the list, every mod is installed, and Bethesda's plugins are cleaned as the list says.
     pub up_to_date: bool,
+    /// Bethesda's plugins the list cleans, each with its state (`crate::clean::view`). None: the list cleans none.
+    pub clean: Option<crate::clean::CleanView>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -259,6 +261,7 @@ pub fn status(layout: &Layout, manifest: &Manifest) -> ModlistStatus {
         download_size,
         installed_version: lock.map(|l| l.version),
         up_to_date,
+        clean: crate::clean::view(layout, manifest.clean.as_ref()),
     }
 }
 

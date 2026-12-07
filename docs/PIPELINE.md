@@ -156,7 +156,9 @@ Needs SKSE and a connected Nexus Mods **Premium** account: Nexus only gives apps
 1. Mods that left the list are removed (folder + `modlist.txt` line).
 2. Bethesda's dirty plugins the list names are cleaned with SSEEdit into the mod "Sovngarde Clean Masters", at
    the lowest priority (`clean::apply`, "Cleaning" in [MODLIST.md](MODLIST.md)). SSEEdit runs minimized, one
-   plugin at a time, about 6 minutes in all. A problem is a warning: that plugin stays as it is.
+   plugin at a time, 6 to 8 minutes in all. A problem is a warning: that plugin stays as it is. It writes
+   `.sovngarde/clean-report.json` after each plugin, with the `clean-plugins` progress phase, so the Mod list stage
+   shows the plugin it is on.
 3. Each mod, in list order: download into `Downloads/Nexus/<id>-<fileId>.archive` (reused when the size
    matches), check size and optional BLAKE3, extract (`.7z` / `.zip`, and `.rar` with Windows' `tar.exe`), build
    `MO2/mods/<name>` (a plain install copies the Data root; a FOMOD install runs the archive's installer with the

@@ -110,6 +110,8 @@ pub enum ProgressPhase {
     ConsoleComplete,
     SteamQrSignIn,
     DepotDownloaderConsole,
+    /// The `modlist` step cleans Bethesda's plugins (`crate::clean`); the fraction is the plugins done.
+    CleanPlugins,
 }
 
 #[derive(Debug, Clone, Serialize)]

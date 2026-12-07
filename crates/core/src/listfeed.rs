@@ -67,6 +67,8 @@ pub struct ListUpdate {
     /// Settings the update adds to Game options, and settings it changes: the player may want to look.
     pub options_added: Vec<listoptions::OptionName>,
     pub options_changed: Vec<listoptions::OptionName>,
+    /// Bethesda's plugins the update cleans first (SSEEdit, minutes): 0 when the cleaning is already the list's.
+    pub clean_plugins: usize,
 }
 
 /// A published list that needs a newer Sovngarde.
@@ -149,6 +151,11 @@ pub fn pending_update(layout: &Layout, offered: &Manifest) -> Option<ListUpdate>
         notes_url: format!("{RELEASE_PAGE}{}", offered.version),
         options_added,
         options_changed,
+        clean_plugins: offered
+            .clean
+            .as_ref()
+            .filter(|c| !crate::clean::is_current(layout, Some(c)))
+            .map_or(0, |c| c.plugins.len()),
     })
 }
 

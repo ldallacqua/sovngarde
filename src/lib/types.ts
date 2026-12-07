@@ -34,7 +34,8 @@ export type ProgressPhase =
   | "console-applying"
   | "console-complete"
   | "steam-qr-sign-in"
-  | "depot-downloader-console";
+  | "depot-downloader-console"
+  | "clean-plugins";
 
 export type PipelineEvent =
   | { kind: "log"; step: StepId | null; level: LogLevel; message: string; timestamp: string }
@@ -283,6 +284,8 @@ export interface ListUpdate {
   /** Settings the update adds to Game options, and settings whose effect it changes. */
   optionsAdded: OptionName[];
   optionsChanged: OptionName[];
+  /** Bethesda's plugins the update cleans first (SSEEdit, minutes). 0 when they're already cleaned. */
+  cleanPlugins: number;
 }
 
 /** listoptions::OptionName */
@@ -343,6 +346,29 @@ export interface ModlistStatus {
   downloadSize: number;
   installedVersion: string | null;
   upToDate: boolean;
+  /** Bethesda's plugins the list cleans (clean::view). null: the list cleans none. */
+  clean: CleanView | null;
+}
+
+/** clean::CleanView: the list's cleaning of Bethesda's plugins, live while the step runs. */
+export interface CleanView {
+  sseedit: string;
+  /** The cleaning is what the list asks for: the states are final. */
+  done: boolean;
+  plugins: CleanPluginView[];
+}
+
+export type CleanPluginState = "pending" | "working" | "cleaned" | "skipped";
+export type CleanSkipReason = "updated" | "missing" | "different" | "sseedit" | "failed";
+
+/** clean::PluginView */
+export interface CleanPluginView {
+  plugin: string;
+  state: CleanPluginState;
+  counts?: { removed: number; undeleted: number; navmeshes: number };
+  reason?: CleanSkipReason;
+  /** The error, for "failed". */
+  detail?: string;
 }
 
 export interface TweakSetting {

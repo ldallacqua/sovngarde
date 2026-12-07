@@ -19,7 +19,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { Button, SectionLabel, StageBlock } from "@/components/ui";
 import { formatBytes } from "@/lib/format";
-import { UpdateOptionsLine, updateSummary } from "./ModlistStage";
+import { UpdateCleanLine, UpdateOptionsLine, updateSummary } from "./ModlistStage";
 import { listOptionNames, useT } from "@/lib/i18n";
 import { currentStage } from "@/lib/journey";
 import { EASE_OUT_EXPO, bouncy } from "@/lib/motion";
@@ -261,6 +261,7 @@ function ListUpdateCard({ update, disabled, onOpen }: { update: ListUpdate; disa
           {update.savesSafe ? t("modlist.updateSavesSafe") : t("modlist.updateNewGame")}
         </p>
         <UpdateOptionsLine update={update} />
+        <UpdateCleanLine update={update} />
       </div>
       <Button variant="secondary" trailingIcon={ArrowRight} disabled={disabled} onClick={onOpen} className="shrink-0">
         {t("ready.listUpdate.update")}

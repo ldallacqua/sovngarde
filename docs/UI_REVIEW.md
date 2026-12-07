@@ -46,6 +46,7 @@ were subsequently reviewed in the browser mock. See the [review report](review/2
 | 28 | Journey: Welcome and DLC | The owner opened the installed app over a finished setup: Welcome and "DLCs and AE" said "Waiting" (10/11) and needed a click each. Their "seen" clicks lived in the WebView's storage, which a new install or `tauri dev` (another origin) doesn't share. | Both come from detection: Welcome is done once clicked or once Sovngarde's copy of the game exists; DLC is done when every Anniversary file is found (or the sealed copy has them), with no click. A new player still starts at Welcome. Scenario `new-install-all-done`; [review](review/2026-12-04.md#welcome-and-dlc-from-detection). |
 | 29 | Mod list, Ready | The list could only change with an app release, and nothing checked the Visual C++ runtime that Community Shaders, Crash Logger and other SKSE plugins need: without it they don't load. | The app reads newer published lists (signed) and shows the update on the Ready screen and in the Mod list stage: what it adds, updates and removes, the download size, "What's new", and whether saves keep working. An update that needs a new game is amber and waits for a confirmation switch, with "Open the saves folder". Without the runtime 14.40+, the Mod list stage shows a gold card with "Download from Microsoft" and "Check again", and won't install. Scenarios `modlist-vcruntime*`, `modlist-update*`, `ready-list-*`; [review](review/2026-12-04.md#list-updates-and-the-visual-c-runtime). |
 | 30 | Game tab, Game options, Mod list, Ready | The list couldn't carry the settings its mods need (NGIO's grass distance, the trees Tree Wind moves), and a list update gave no hint that a setting had arrived. | A "From the mod list" block in the Game tab and the Game options stage: each list setting with Auto (what Sovngarde picks for this PC) and its choices. The update card names the settings it adds or changes and says where to change them. After the update, the Ready screen points to the Game tab, which scrolls to the block, with a gold "New" mark on each new setting the first time. Scenarios `game-list-options-*`, `ready-list-options-new`, `options-list-settings`; [review](review/2026-12-04.md#list-settings). |
+| 31 | Mod list, Ready | Cleaning the game's plugins (decision 0002) added a 5 to 10 minute SSEEdit run to the install, and nothing on screen showed it. The owner asked for a screen. | A "Clean the game's plugins" row after SKSE, shaped like a mod's row: while it runs, "Cleaning", the plugin it is on and "11 of 43 done"; when done, "43 cleaned" or an amber count of the plugins left as they are, with their names. Opened, it lists the 43 plugins with what was removed, restored or fixed, and credits xEdit with "Support xEdit". The rail says "Cleaning the game's plugins", the stage estimate is 10–30 min, and the update cards say when an update brings a cleaning. Scenarios `modlist-clean-*`; [review](review/2026-12-07.md). |
 
 ## Open findings
 
@@ -64,7 +65,8 @@ Capture and review the affected states before marking a UI change complete.
 Open `pnpm dev` with `?scenario=steam-installing&lang=pt-BR`. The mock in `src/lib/mock.ts` seeds the state
 before the first render. Add scenarios to [the catalog](../src/lib/review-scenarios.json) as screens change. A
 scenario opens on its journey `stage`, or on another view when it sets `view` (for example `"mods"`). A scenario
-about a block lower on the page sets `scroll`, a CSS selector: the screenshot scrolls that block to the top.
+about a block lower on the page sets `scroll`, a CSS selector: the screenshot scrolls that block to the top. To
+show what a folded row holds, `open` names a `<details>` element to unfold first.
 
 - Skyrim: `skyrim-missing`, `steam-installing` (with progress), `skyrim-found`.
 - DLC: `ae-downloading` (x of y), `ae-complete`, `ae-missing`.
@@ -85,7 +87,9 @@ about a block lower on the page sets `scroll`, a CSS selector: the screenshot sc
 - Other views: `settings-app` (Settings) and `studio-tweaks` (INI Studio).
 - Mod list: `modlist-vcruntime` (no Visual C++ runtime), `modlist-vcruntime-old` (14.38), `modlist-own-files`
   (the last two mods are the list's own files and a link: a source badge, no Nexus link), `modlist-update` and
-  `modlist-update-new-game` (0.2.1 installed, the app offers the bundled list). Ready: `ready-list-update`,
+  `modlist-update-new-game` (0.2.1 installed, the app offers the bundled list), `modlist-clean-running` (11 of 43
+  plugins cleaned, the 12th running), `modlist-clean-details-running` (the same, opened on the plugin list) and
+  `modlist-clean-left-done` (two plugins left as they are). Ready: `ready-list-update`,
   `ready-list-update-new-game` and `ready-list-needs-app` (a published list for a newer app).
 - Updates: `update-ready` (the title bar pill), `update-downloading` (its ring), `update-dialog`,
   `update-dialog-playing` (the game runs, so the update waits), and the Settings card in

@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::constants::{SSEEDIT_SIZE, SSEEDIT_VERSION};
 use crate::error::IoContext;
-use crate::events::StepContext;
+use crate::events::{ProgressPhase, StepContext};
 use crate::ini::IniDocument;
 use crate::manifest::{Clean, CleanPlugin};
 use crate::workspace::Layout;
@@ -33,6 +33,8 @@ pub const MOD_NAME: &str = "Sovngarde Clean Masters";
 const WORK_DIR: &str = "clean";
 /// What the mod holds, so the next run can tell it's done: `.sovngarde\clean.json`.
 const STATE_FILE: &str = "clean.json";
+/// The last run, plugin by plugin, for the Mod list stage: `.sovngarde\clean-report.json`.
+const REPORT_FILE: &str = "clean-report.json";
 /// `Update.esm` takes about two minutes; past this, SSEEdit waits on something.
 const PLUGIN_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 /// Half-second tries at closing the developer message before giving up on the plugin.
@@ -64,7 +66,82 @@ pub struct Cleaned {
 #[serde(rename_all = "camelCase")]
 pub struct Skipped {
     pub plugin: String,
-    pub reason: String,
+    pub reason: SkipReason,
+    /// The error, for [`SkipReason::Failed`].
+    pub detail: Option<String>,
+}
+
+/// Why a plugin stays as it is. The Mod list stage translates these.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SkipReason {
+    /// The Stock Game's file isn't the one the list cleaned: a Bethesda update changed it.
+    Updated,
+    /// The file isn't in the Stock Game.
+    Missing,
+    /// SSEEdit's result isn't the one the list recorded.
+    Different,
+    /// The list was cleaned with another SSEEdit build than this app's.
+    Sseedit,
+    /// SSEEdit couldn't be installed, or failed on the plugin.
+    Failed,
+}
+
+impl SkipReason {
+    fn text(self) -> &'static str {
+        match self {
+            Self::Updated => "the game's copy isn't the one the list cleaned (an update changed it)",
+            Self::Missing => "it isn't in the Stock Game",
+            Self::Different => "SSEEdit's result isn't the one the list tested",
+            Self::Sseedit => "the list was cleaned with another SSEEdit build than this Sovngarde's",
+            Self::Failed => "SSEEdit failed",
+        }
+    }
+}
+
+/// Where a plugin of the list's `[clean]` stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PluginState {
+    Pending,
+    Working,
+    Cleaned,
+    Skipped,
+}
+
+/// SSEEdit's counts for a cleaned plugin (see [`Cleaned`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Counts {
+    pub removed: u32,
+    pub undeleted: u32,
+    pub navmeshes: u32,
+}
+
+/// One plugin of the list's `[clean]`, for the Mod list stage.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginView {
+    pub plugin: String,
+    pub state: PluginState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub counts: Option<Counts>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<SkipReason>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+/// The list's cleaning, for the Mod list stage ([`view`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CleanView {
+    pub sseedit: String,
+    /// The cleaning is what the list asks for ([`is_current`]): the plugins' states are final.
+    pub done: bool,
+    /// Each plugin, live while the `modlist` step cleans: the last run's report when it was for this list, else
+    /// pending (or cleaned, when the lab's copies already match).
+    pub plugins: Vec<PluginView>,
 }
 
 /// What [`apply`] did.
@@ -105,6 +182,98 @@ impl LabReport {
     }
 }
 
+/// `.sovngarde\clean-report.json`: the last run of [`apply`], plugin by plugin, written as it goes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Report {
+    spec: Clean,
+    plugins: Vec<PluginView>,
+}
+
+/// [`Report`] while [`apply`] runs: every change is written at once, so the Mod list stage can follow it.
+struct Live<'a> {
+    layout: &'a Layout,
+    report: Report,
+}
+
+impl<'a> Live<'a> {
+    fn start(layout: &'a Layout, clean: &Clean) -> Self {
+        let plugins = clean
+            .plugins
+            .iter()
+            .map(|p| PluginView {
+                plugin: p.plugin.clone(),
+                state: PluginState::Pending,
+                counts: None,
+                reason: None,
+                detail: None,
+            })
+            .collect();
+        let live = Self { layout, report: Report { spec: clean.clone(), plugins } };
+        live.save();
+        live
+    }
+
+    fn set(
+        &mut self,
+        plugin: &str,
+        state: PluginState,
+        counts: Option<Counts>,
+        skip: Option<(SkipReason, Option<String>)>,
+    ) {
+        if let Some(p) = self.report.plugins.iter_mut().find(|p| p.plugin == plugin) {
+            p.state = state;
+            p.counts = counts;
+            (p.reason, p.detail) = skip.map_or((None, None), |(r, d)| (Some(r), d));
+        }
+        self.save();
+    }
+
+    /// Every plugin still pending (or working) is left as it is, for `reason`.
+    fn skip_rest(&mut self, reason: SkipReason, detail: Option<String>) {
+        for p in &mut self.report.plugins {
+            if matches!(p.state, PluginState::Pending | PluginState::Working) {
+                p.state = PluginState::Skipped;
+                (p.reason, p.detail) = (Some(reason), detail.clone());
+            }
+        }
+        self.save();
+    }
+
+    /// The report is for the Mod list stage only: a failed write costs a live view, not the cleaning.
+    fn save(&self) {
+        let path = self.layout.internal().join(REPORT_FILE);
+        if let Ok(text) = serde_json::to_string_pretty(&self.report) {
+            let _ = std::fs::write(path, text);
+        }
+    }
+}
+
+/// The list's cleaning for the Mod list stage: None when the list cleans nothing.
+pub fn view(layout: &Layout, clean: Option<&Clean>) -> Option<CleanView> {
+    let clean = clean?;
+    let done = is_current(layout, Some(clean));
+    let report = std::fs::read_to_string(layout.internal().join(REPORT_FILE))
+        .ok()
+        .and_then(|text| serde_json::from_str::<Report>(&text).ok())
+        .filter(|r| r.spec == *clean);
+    let plugins = match report {
+        Some(report) => report.plugins,
+        None => clean
+            .plugins
+            .iter()
+            .map(|p| PluginView {
+                plugin: p.plugin.clone(),
+                state: if done { PluginState::Cleaned } else { PluginState::Pending },
+                counts: None,
+                reason: None,
+                detail: None,
+            })
+            .collect(),
+    };
+    Some(CleanView { sseedit: clean.sseedit.clone(), done, plugins })
+}
+
 /// `.sovngarde\clean.json`: the plugins the mod holds, with their hashes, and the list's `[clean]` they came from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -133,14 +302,6 @@ pub fn apply(ctx: &StepContext, layout: &Layout, clean: Option<&Clean>, profile:
         }
         return Ok(report);
     };
-    if clean.sseedit != SSEEDIT_VERSION {
-        ctx.warn(format!(
-            "The list's cleaned plugins come from SSEEdit {}, and this app has {SSEEDIT_VERSION}. Bethesda's plugins stay as \
-             they are; update Sovngarde.",
-            clean.sseedit
-        ));
-        return Ok(report);
-    }
     if is_done(layout, clean) {
         report.already = true;
         if folder.is_dir() {
@@ -155,20 +316,36 @@ pub fn apply(ctx: &StepContext, layout: &Layout, clean: Option<&Clean>, profile:
         return Ok(report);
     }
 
+    let mut live = Live::start(layout, clean);
+    if clean.sseedit != SSEEDIT_VERSION {
+        ctx.warn(format!(
+            "The list's cleaned plugins come from SSEEdit {}, and this app has {SSEEDIT_VERSION}. Bethesda's plugins stay \
+             as they are.",
+            clean.sseedit
+        ));
+        live.skip_rest(SkipReason::Sseedit, None);
+        report.skipped = clean
+            .plugins
+            .iter()
+            .map(|p| Skipped { plugin: p.plugin.clone(), reason: SkipReason::Sseedit, detail: None })
+            .collect();
+        return nothing_cleaned(layout, clean, profile, report);
+    }
+
     let data = layout.stock_game().join("Data");
     let mut todo = Vec::new();
     for p in &clean.plugins {
-        match find_file(&data, &p.plugin).map(|path| modlist::hash_file(&path)) {
-            Some(Ok(hash)) if hash == p.before => todo.push(p),
-            Some(Ok(_)) => report.skipped.push(Skipped {
-                plugin: p.plugin.clone(),
-                reason: "the game's copy isn't the one the list cleaned (an update changed it)".into(),
-            }),
-            Some(Err(e)) => report.skipped.push(Skipped { plugin: p.plugin.clone(), reason: e.to_string() }),
-            None => {
-                report.skipped.push(Skipped { plugin: p.plugin.clone(), reason: "it isn't in the Stock Game".into() })
+        let skip = match find_file(&data, &p.plugin).map(|path| modlist::hash_file(&path)) {
+            Some(Ok(hash)) if hash == p.before => {
+                todo.push(p);
+                continue;
             }
-        }
+            Some(Ok(_)) => (SkipReason::Updated, None),
+            Some(Err(e)) => (SkipReason::Failed, Some(e.to_string())),
+            None => (SkipReason::Missing, None),
+        };
+        live.set(&p.plugin, PluginState::Skipped, None, Some(skip.clone()));
+        report.skipped.push(Skipped { plugin: p.plugin.clone(), reason: skip.0, detail: skip.1 });
     }
     if !todo.is_empty() {
         ctx.info(format!(
@@ -178,31 +355,52 @@ pub fn apply(ctx: &StepContext, layout: &Layout, clean: Option<&Clean>, profile:
         let exe = match sseedit::install(ctx, layout, SSEEDIT_SIZE) {
             Ok(plan) => plan.folder.join(crate::constants::SSEEDIT_EXE),
             Err(e) => {
+                // No state: the next setup tries again (a download that failed may work then).
                 ctx.warn(format!("SSEEdit couldn't be installed ({e}). Bethesda's plugins stay as they are."));
+                live.skip_rest(SkipReason::Failed, Some(e.to_string()));
                 return Ok(report);
             }
         };
         let work = prepare(layout)?;
         let total = todo.len();
         for (i, p) in todo.iter().enumerate() {
-            ctx.check_cancelled()?;
-            ctx.progress(Some(i as f64 / total as f64), format!("Cleaning {} ({}/{total})", p.plugin, i + 1));
+            if let Err(e) = ctx.check_cancelled() {
+                live.set(&p.plugin, PluginState::Pending, None, None);
+                return Err(e);
+            }
+            live.set(&p.plugin, PluginState::Working, None, None);
+            ctx.phase_progress(
+                ProgressPhase::CleanPlugins,
+                Some(i as f64 / total as f64),
+                format!("Cleaning {} ({}/{total})", p.plugin, i + 1),
+            );
             match clean_one(ctx, &exe, &work, &p.plugin) {
-                Ok(mut done) => {
+                Ok(mut done) if done.after == p.after => {
                     done.before = p.before.clone();
-                    if done.after == p.after {
-                        report.cleaned.push(done);
-                    } else {
-                        report.skipped.push(Skipped {
-                            plugin: p.plugin.clone(),
-                            reason: "SSEEdit's result isn't the one the list tested".into(),
-                        });
-                    }
+                    let counts = Counts { removed: done.removed, undeleted: done.undeleted, navmeshes: done.navmeshes };
+                    live.set(&p.plugin, PluginState::Cleaned, Some(counts), None);
+                    report.cleaned.push(done);
                 }
-                Err(Error::Cancelled) => return Err(Error::Cancelled),
-                Err(e) => report.skipped.push(Skipped { plugin: p.plugin.clone(), reason: e.to_string() }),
+                Ok(_) => {
+                    live.set(&p.plugin, PluginState::Skipped, None, Some((SkipReason::Different, None)));
+                    report.skipped.push(Skipped {
+                        plugin: p.plugin.clone(),
+                        reason: SkipReason::Different,
+                        detail: None,
+                    });
+                }
+                Err(Error::Cancelled) => {
+                    live.set(&p.plugin, PluginState::Pending, None, None);
+                    return Err(Error::Cancelled);
+                }
+                Err(e) => {
+                    let detail = Some(e.to_string());
+                    live.set(&p.plugin, PluginState::Skipped, None, Some((SkipReason::Failed, detail.clone())));
+                    report.skipped.push(Skipped { plugin: p.plugin.clone(), reason: SkipReason::Failed, detail });
+                }
             }
         }
+        ctx.phase_progress(ProgressPhase::CleanPlugins, Some(1.0), format!("Cleaned {total} plugins"));
         let kept: Vec<(String, PathBuf, String)> =
             report.cleaned.iter().map(|c| (c.plugin.clone(), work.data.join(&c.plugin), c.after.clone())).collect();
         if !kept.is_empty() {
@@ -211,16 +409,11 @@ pub fn apply(ctx: &StepContext, layout: &Layout, clean: Option<&Clean>, profile:
         let _ = std::fs::remove_dir_all(&work.root);
     }
     for s in &report.skipped {
-        ctx.warn(format!("{} stays as it is: {}", s.plugin, s.reason));
+        let detail = s.detail.as_deref().map(|d| format!(" ({d})")).unwrap_or_default();
+        ctx.warn(format!("{} stays as it is: {}{detail}", s.plugin, s.reason.text()));
     }
     if report.cleaned.is_empty() {
-        // Nothing to hold: no mod. The state still says this list was tried, so the step doesn't run SSEEdit again
-        // until the list changes.
-        if folder.is_dir() || mo2::read_modlist_in(profile).iter().any(|m| m.name == MOD_NAME) {
-            remove_mod(layout, profile)?;
-        }
-        write_state(layout, &State { spec: Some(clean.clone()), files: Vec::new() })?;
-        return Ok(report);
+        return nothing_cleaned(layout, clean, profile, report);
     }
     mo2::ensure_enabled_at_bottom(profile, MOD_NAME)?;
     ctx.success(format!(
@@ -228,6 +421,17 @@ pub fn apply(ctx: &StepContext, layout: &Layout, clean: Option<&Clean>, profile:
         report.cleaned.len(),
         if report.skipped.is_empty() { String::new() } else { format!("; {} left as they are", report.skipped.len()) }
     ));
+    Ok(report)
+}
+
+/// No plugin cleaned: no mod. The state still says this list was tried, so the step doesn't run SSEEdit again until
+/// the list changes.
+fn nothing_cleaned(layout: &Layout, clean: &Clean, profile: &Path, report: ApplyReport) -> Result<ApplyReport> {
+    let folder = layout.mo2_mods().join(MOD_NAME);
+    if folder.is_dir() || mo2::read_modlist_in(profile).iter().any(|m| m.name == MOD_NAME) {
+        remove_mod(layout, profile)?;
+    }
+    write_state(layout, &State { spec: Some(clean.clone()), files: Vec::new() })?;
     Ok(report)
 }
 
