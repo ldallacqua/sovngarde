@@ -511,9 +511,33 @@
     "scroll": "[data-review=world-test]"
   },
   {
+    "id": "ready-world-shaders-live",
+    "stage": "ready",
+    "goal": "The in-world test before its tour: Community Shaders' cache was out of date, so a start waits at the main menu while it compiles. Prepare is the active step, and the line says why the tour waits.",
+    "scroll": "[data-review=world-test]"
+  },
+  {
     "id": "ready-world-passed",
     "stage": "ready",
     "goal": "A passed in-world test: the verdict, the facts, every stop, the NPC screenshots and what the test turned off.",
+    "scroll": "[data-review=world-test]"
+  },
+  {
+    "id": "ready-world-shaders",
+    "stage": "ready",
+    "goal": "A passed in-world test that started with a start for Community Shaders' shaders: the starts count it, and say how long the shaders took.",
+    "scroll": "[data-review=world-test]"
+  },
+  {
+    "id": "ready-world-shaders-crash",
+    "stage": "ready",
+    "goal": "A failed in-world test: the game crashed at the main menu in the start for Community Shaders' shaders, before the tour. The finding says where, and opens its crash log.",
+    "scroll": "[data-review=world-test]"
+  },
+  {
+    "id": "ready-world-shaders-frozen",
+    "stage": "ready",
+    "goal": "Community Shaders was still compiling after 20 minutes, so the test closed the game and toured anyway: a warning, not a failure, and what happened.",
     "scroll": "[data-review=world-test]"
   },
   {

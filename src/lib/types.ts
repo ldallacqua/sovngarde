@@ -588,6 +588,10 @@ export interface WorldReport {
   verdict: GameTestVerdict;
   totalSecs: number;
   halt: WorldHalt | null;
+  /** The start before the tour that stayed at the main menu while Community Shaders compiled its shaders (its cache was out of date). Not one of `launches`. */
+  warmUp: WorldLaunch | null;
+  /** How long Community Shaders compiled its shaders at the main menu, when it did. */
+  shadersSecs: number | null;
   launches: WorldLaunch[];
   tests: WorldTest[];
   saveLoad: WorldSaveLoad;
@@ -608,7 +612,7 @@ export interface WorldReport {
 }
 
 /** Where a running in-world test is (`gametest::world::WorldPhase`). */
-export type WorldPhase = "preparing" | "launching" | "loading" | "testing" | "saveLoad" | "closing";
+export type WorldPhase = "preparing" | "shaders" | "launching" | "loading" | "testing" | "saveLoad" | "closing";
 /** A running in-world test's progress (`gametest::world::WorldProgress`). */
 export interface WorldProgress {
   phase: WorldPhase;

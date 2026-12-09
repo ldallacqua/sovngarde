@@ -74,6 +74,39 @@ fn knows_when_community_shaders_is_compiling() {
     assert_eq!(shader_seconds(overnight), Some(30));
 }
 
+/// Installed features' versions, by `Shaders\Features` INI name.
+fn features(installed: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
+    let installed: Vec<(String, String)> =
+        installed.iter().map(|(n, v)| (n.to_ascii_lowercase(), (*v).into())).collect();
+    move |name| installed.iter().find(|(n, _)| *n == name.to_ascii_lowercase()).map(|(_, v)| v.clone())
+}
+
+#[test]
+fn knows_when_community_shaders_cache_is_current() {
+    // As Community Shaders 2.0.5 writes it: Horizon Fix is installed but off without its plugin, and Effects11
+    // isn't installed.
+    let info = IniDocument::parse(
+        "\u{feff}[Cache]\r\nPluginVersion = 2-0-5-0\r\n\r\n\r\n[TruePBR]\r\nEnabled = true\r\nVersion = 1-3-0\r\n\r\n\r\n\
+         [HorizonFix]\r\nEnabled = false\r\nVersion = 1-1-0\r\n\r\n\r\n[Effects11]\r\nEnabled = false\r\nVersion = \r\n",
+    );
+    let now = [("TruePBR", "1-3-0"), ("HorizonFix", "1-1-0")];
+    assert!(shader_cache_current(&info, "2-0-5-0", &features(&now)));
+    // Horizon Fix removed: it was off anyway.
+    assert!(shader_cache_current(&info, "2-0-5-0", &features(&[("TruePBR", "1-3-0")])));
+
+    // A new Community Shaders.
+    assert!(!shader_cache_current(&info, "2-0-6-0", &features(&now)));
+    // A feature updated, removed, or installed.
+    assert!(!shader_cache_current(&info, "2-0-5-0", &features(&[("TruePBR", "1-4-0"), ("HorizonFix", "1-1-0")])));
+    assert!(!shader_cache_current(&info, "2-0-5-0", &features(&[("HorizonFix", "1-1-0")])));
+    let effects = [("TruePBR", "1-3-0"), ("HorizonFix", "1-1-0"), ("Effects11", "1-0-0")];
+    assert!(!shader_cache_current(&info, "2-0-5-0", &features(&effects)));
+    // An off feature with another version installed.
+    assert!(!shader_cache_current(&info, "2-0-5-0", &features(&[("TruePBR", "1-3-0"), ("HorizonFix", "1-2-0")])));
+    // No cache yet.
+    assert!(!shader_cache_current(&IniDocument::default(), "2-0-5-0", &features(&now)));
+}
+
 #[test]
 fn groups_new_overwrite_files_by_folder() {
     let then = SystemTime::UNIX_EPOCH;
