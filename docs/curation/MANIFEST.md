@@ -123,6 +123,9 @@ This is the step that proves the manifest reproduces the lab.
    `curate_diff` with `record: true`). The installer replaces a mod folder of the same name, so this keeps the file
    list and sizes of every mod `Curation` enables, in `<workspace>\.sovngarde\lab-files.json`.
 2. **Run the Mod list stage** in Sovngarde (the `modlist` step). It installs the new entries into `Default`.
+   It downloads nothing the lab already has: an archive `curate get` put in MO2's downloads goes into the step's
+   cache (`Downloads\Nexus\`, `Downloads\Url\`) as a hard link when its BLAKE3 is the manifest's (step 4's
+   `--hash` recorded it). A mod without a `blake3`, or a lab copy that doesn't match it, is downloaded again.
 3. **Compare: `sovngarde curate diff`.** It reads both profiles (MO2 may stay open) and reports:
    - mods only one profile enables, and mods in another place (MO2 priority, separators included);
    - plugins only one profile has active, and plugins in another place;

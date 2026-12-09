@@ -160,7 +160,8 @@ Needs SKSE and a connected Nexus Mods **Premium** account: Nexus only gives apps
    `.sovngarde/clean-report.json` after each plugin, with the `clean-plugins` progress phase, so the Mod list stage
    shows the plugin it is on.
 3. Each mod, in list order: download into `Downloads/Nexus/<id>-<fileId>.archive` (reused when the size
-   matches), check size and optional BLAKE3, extract (`.7z` / `.zip`, and `.rar` with Windows' `tar.exe`), build
+   matches; on a curator's PC, the lab's copy in MO2's downloads is hard-linked there instead when its BLAKE3 is
+   the list's), check size and optional BLAKE3, extract (`.7z` / `.zip`, and `.rar` with Windows' `tar.exe`), build
    `MO2/mods/<name>` (a plain install copies the Data root; a FOMOD install runs the archive's installer with the
    list's recorded choices) with a `meta.ini`, and save the lockfile (`.sovngarde/modlist.lock.json`).
 4. Mods are enabled in list order, so the last one has the highest priority.

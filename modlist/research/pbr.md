@@ -225,7 +225,8 @@ The 54 files above went into `Curation` on 2026-12-07, with `curate install` and
   wrote the same 16,134 files and 2,478 TruePBR entries in 39 s. Its fingerprint differs from the lab's, as it
   should: the settings name each profile's output, and the installer records its own archive names. The installed
   list starts in 20 s and passed the in-world test (16 of 16, save and load). The modlist step downloaded the 55
-  files again (20 GB): its cache doesn't read the lab's archives in MO2's downloads.
+  files again (20 GB): its cache didn't read the lab's archives in MO2's downloads. Since 2026-12-09 it does: a lab
+  archive whose BLAKE3 is the list's is hard-linked into the cache, so the next check downloads none of them.
 
 ## Not verified
 
