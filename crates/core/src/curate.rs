@@ -15,7 +15,7 @@
 //! | [`plan_get`] | What [`get`] would download, and where                                |
 //! | [`get`]      | Download one file into MO2's downloads, checked against Nexus's MD5   |
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
@@ -1001,8 +1001,19 @@ const ARCHIVE_TYPES: [&str; 3] = ["7z", "zip", "rar"];
 /// A file already in MO2's downloads, found through the `.meta` file next to it (written by [`get`] or
 /// MO2), so no network is needed.
 pub fn local_archive(layout: &Layout, mod_id: u64, file_id: u64) -> Option<PathBuf> {
+    nexus_downloads(layout).find_map(|(ids, archive)| (ids == (mod_id, file_id)).then_some(archive))
+}
+
+/// Every Nexus file in MO2's downloads, by mod and file id: [`local_archive`] for many files, reading the
+/// folder once.
+pub fn local_archives(layout: &Layout) -> HashMap<(u64, u64), PathBuf> {
+    nexus_downloads(layout).collect()
+}
+
+/// The files in MO2's downloads whose `.meta` names a Nexus mod and file: `((mod id, file id), archive)`.
+fn nexus_downloads(layout: &Layout) -> impl Iterator<Item = ((u64, u64), PathBuf)> {
     let downloads = layout.mo2().join("downloads");
-    std::fs::read_dir(&downloads).ok()?.flatten().find_map(|entry| {
+    std::fs::read_dir(&downloads).into_iter().flatten().flatten().filter_map(move |entry| {
         let name = entry.file_name().to_string_lossy().into_owned();
         let archive = downloads.join(name.strip_suffix(".meta")?);
         let meta = std::fs::read_to_string(entry.path()).ok()?;
@@ -1011,7 +1022,8 @@ pub fn local_archive(layout: &Layout, mod_id: u64, file_id: u64) -> Option<PathB
                 .find_map(|l| l.trim().strip_prefix(key).and_then(|v| v.strip_prefix('=')).map(str::trim))
                 .and_then(|v| v.parse::<u64>().ok())
         };
-        (archive.is_file() && value("modID") == Some(mod_id) && value("fileID") == Some(file_id)).then_some(archive)
+        let ids = (value("modID")?, value("fileID")?);
+        archive.is_file().then_some((ids, archive))
     })
 }
 
