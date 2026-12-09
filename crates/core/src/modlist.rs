@@ -2,9 +2,10 @@
 //!
 //! For each mod: a Nexus Premium download link (or a URL source's link) → the archive cached in
 //! `Downloads/Nexus/` (`Downloads/Url/`) → size check (and BLAKE3, when the manifest has one) → extract →
-//! copy its data folder to `MO2/mods/<name>/` with a `meta.ini`, leaving out its `hide` files. A bundled
-//! mod's files come from the manifest itself. Then the profile's
-//! `modlist.txt`, `plugins.txt` and `loadorder.txt` are written from the manifest, and
+//! copy its data folder to `MO2/mods/<name>/` with a `meta.ini`, leaving out its `hide` files. On a
+//! curator's PC, the lab's copy in MO2's downloads goes into the cache instead of a download, when its
+//! BLAKE3 is the list's ([`reuse_lab_archive`]). A bundled mod's files come from the manifest itself.
+//! Then the profile's `modlist.txt`, `plugins.txt` and `loadorder.txt` are written from the manifest, and
 //! `.sovngarde/modlist.lock.json` records what is installed, so the next run only
 //! touches mods that changed.
 //!
@@ -402,8 +403,12 @@ fn install_mod(
         });
     }
     let archive_path = cached_archive(layout, m);
+    // The lab's copy is checked before it's used: its BLAKE3 needn't be read a second time.
+    let mut checked = None;
     if std::fs::metadata(&archive_path).is_ok_and(|meta| meta.len() == m.size) {
         ctx.info(format!("Using the downloaded archive of {}", m.name));
+    } else if let Some(hash) = reuse_lab_archive(ctx, layout, m, &archive_path)? {
+        checked = Some(hash);
     } else {
         match &m.source {
             Source::Nexus(file) => {
@@ -416,23 +421,10 @@ fn install_mod(
         }
     }
 
-    ctx.progress(None, format!("Checking {}", m.name));
-    let size = std::fs::metadata(&archive_path).at(&archive_path)?.len();
-    if size != m.size {
-        let _ = std::fs::remove_file(&archive_path);
-        return Err(Error::Other(format!("{}: downloaded {size} bytes, expected {}", m.name, m.size)));
-    }
-    let hash = hash_file(&archive_path)?;
-    if let Some(expected) = &m.blake3
-        && !expected.eq_ignore_ascii_case(&hash)
-    {
-        let _ = std::fs::remove_file(&archive_path);
-        return Err(Error::Other(format!(
-            "{}: the archive does not match the list's checksum. Run the step again; if it keeps failing, \
-             the file changed on Nexus Mods and the list needs an update.",
-            m.name
-        )));
-    }
+    let hash = match checked {
+        Some(hash) => hash,
+        None => check_archive(ctx, m, &archive_path)?,
+    };
 
     ctx.progress(None, format!("Extracting {}", m.name));
     let facts = list_facts(layout, manifest, &m.id);
@@ -447,6 +439,80 @@ fn install_mod(
         blake3: hash,
         files,
     })
+}
+
+/// Check the cached archive's size and the list's BLAKE3, if it has one. A wrong archive is dropped, so the
+/// next run downloads it again. Returns its BLAKE3.
+fn check_archive(ctx: &StepContext, m: &ManifestMod, archive_path: &Path) -> Result<String> {
+    ctx.progress(None, format!("Checking {}", m.name));
+    let size = std::fs::metadata(archive_path).at(archive_path)?.len();
+    if size != m.size {
+        let _ = std::fs::remove_file(archive_path);
+        return Err(Error::Other(format!("{}: downloaded {size} bytes, expected {}", m.name, m.size)));
+    }
+    let hash = hash_file(archive_path)?;
+    if let Some(expected) = &m.blake3
+        && !expected.eq_ignore_ascii_case(&hash)
+    {
+        let _ = std::fs::remove_file(archive_path);
+        return Err(Error::Other(format!(
+            "{}: the archive does not match the list's checksum. Run the step again; if it keeps failing, \
+             the file changed on Nexus Mods and the list needs an update.",
+            m.name
+        )));
+    }
+    Ok(hash)
+}
+
+/// The lab's copy of a mod's archive, in MO2's downloads: where `curate get` puts it. A Nexus file is found
+/// through its `.meta`, a link's file by its name. None for the list's own files, and on a player's PC, which
+/// has no lab.
+fn lab_archive(layout: &Layout, m: &ManifestMod) -> Option<PathBuf> {
+    match &m.source {
+        Source::Nexus(file) => crate::curate::local_archive(layout, file.mod_id, file.file_id),
+        Source::Url(url) => crate::curate::local_url_archive(layout, url),
+        Source::Bundled(_) => None,
+    }
+}
+
+/// On a curator's PC, put the lab's copy of the archive ([`lab_archive`]) in the installer's cache at `cache`
+/// instead of downloading it again. Only a copy with the list's size and BLAKE3 counts: without a BLAKE3 in the
+/// list, the step downloads as before. The cache gets a hard link to the lab's file, or a copy where a link
+/// can't be made (another drive). The lab's file is never moved, deleted or written: the installer only reads a
+/// cached archive or deletes its own entry, and a download goes to a `.part` file that replaces the entry.
+/// Returns the archive's BLAKE3 when the lab's copy is used.
+fn reuse_lab_archive(ctx: &StepContext, layout: &Layout, m: &ManifestMod, cache: &Path) -> Result<Option<String>> {
+    let Some(expected) = m.blake3.as_deref() else {
+        return Ok(None);
+    };
+    let Some(lab) = lab_archive(layout, m).filter(|p| std::fs::metadata(p).is_ok_and(|meta| meta.len() == m.size))
+    else {
+        return Ok(None);
+    };
+    let file_name = lab.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    ctx.progress(None, format!("Checking the lab's archive of {}", m.name));
+    match hash_file(&lab) {
+        Ok(hash) if hash.eq_ignore_ascii_case(expected) => {
+            if let Some(parent) = cache.parent() {
+                std::fs::create_dir_all(parent).at(parent)?;
+            }
+            // An archive of another size in the cache is an unfinished or stale download.
+            let _ = std::fs::remove_file(cache);
+            if std::fs::hard_link(&lab, cache).is_err() {
+                std::fs::copy(&lab, cache).at(cache)?;
+            }
+            ctx.info(format!("Using the lab's archive of {} ({file_name} in MO2's downloads)", m.name));
+            Ok(Some(hash))
+        }
+        Ok(_) => {
+            ctx.info(format!("{file_name} in MO2's downloads doesn't match the list's BLAKE3: not using it"));
+            Ok(None)
+        }
+        Err(e) => {
+            ctx.info(format!("Couldn't read {file_name} in MO2's downloads ({e}): not using it"));
+            Ok(None)
+        }
+    }
 }
 
 /// Where the installer keeps a mod's archive: `Downloads/Nexus/<id>-<file>.archive`, or for a URL source
@@ -605,15 +671,11 @@ pub fn pin_archives(layout: &Layout, manifest: &mut Manifest) -> Result<Vec<Stri
     let (mut lines, mut problems) = (Vec::new(), Vec::new());
     for i in 0..manifest.mods.len() {
         let m = manifest.mods[i].clone();
-        let local = match &m.source {
-            Source::Nexus(file) => crate::curate::local_archive(layout, file.mod_id, file.file_id),
-            Source::Url(url) => crate::curate::local_url_archive(layout, url),
-            Source::Bundled(_) => {
-                lines.push(format!("{}: the list's own files, pinned by the build", m.id));
-                continue;
-            }
-        };
-        let found = [Some(cached_archive(layout, &m)), local]
+        if matches!(m.source, Source::Bundled(_)) {
+            lines.push(format!("{}: the list's own files, pinned by the build", m.id));
+            continue;
+        }
+        let found = [Some(cached_archive(layout, &m)), lab_archive(layout, &m)]
             .into_iter()
             .flatten()
             .find(|p| std::fs::metadata(p).is_ok_and(|meta| meta.len() == m.size));
@@ -1219,6 +1281,64 @@ mod tests {
         manifest.mods.clear();
         assert_eq!(install(&ctx, &layout, &manifest, "unused").unwrap().removed, 1);
         assert!(!mod_dir.exists());
+    }
+
+    #[test]
+    fn installs_from_the_labs_archive_when_it_matches() {
+        let dir = tempfile::tempdir().unwrap();
+        let layout = Layout::new(dir.path());
+        std::fs::create_dir_all(layout.profile()).unwrap();
+
+        // `curate get` put the file in MO2's downloads under Nexus's name, with a `.meta` naming it.
+        let lab_downloads = layout.mo2().join("downloads");
+        std::fs::create_dir_all(&lab_downloads).unwrap();
+        let lab = lab_downloads.join("SkyUI_5_2_SE-12604-5-2SE.zip");
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&lab).unwrap());
+        for name in ["SkyUI_SE.esp", "SkyUI_SE.bsa"] {
+            zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            zip.write_all(b"data").unwrap();
+        }
+        zip.finish().unwrap();
+        std::fs::write(lab_downloads.join("SkyUI_5_2_SE-12604-5-2SE.zip.meta"), "[General]\r\nmodID=1\r\nfileID=2\r\n")
+            .unwrap();
+        let lab_bytes = std::fs::read(&lab).unwrap();
+
+        let mut manifest = manifest::bundled().unwrap();
+        manifest.pgpatcher = None;
+        manifest.mods = vec![ManifestMod {
+            id: "skyui".into(),
+            name: "SkyUI".into(),
+            why: "Test".into(),
+            source: Source::Nexus(NexusFile { mod_id: 1, file_id: 2 }),
+            install: Install::default(),
+            version: "5.2".into(),
+            size: lab_bytes.len() as u64,
+            blake3: Some("0".repeat(64)),
+        }];
+        let cache = cached_archive(&layout, &manifest.mods[0]);
+        let ctx = StepContext::detached(StepId::Modlist);
+
+        // A lab archive that doesn't match the list's BLAKE3 is ignored: the step would download the file.
+        assert_eq!(reuse_lab_archive(&ctx, &layout, &manifest.mods[0], &cache).unwrap(), None);
+        assert!(!cache.exists());
+        // So is one when the list has no BLAKE3 to check it against.
+        let mut unpinned = manifest.mods[0].clone();
+        unpinned.blake3 = None;
+        assert_eq!(reuse_lab_archive(&ctx, &layout, &unpinned, &cache).unwrap(), None);
+        assert!(!cache.exists());
+
+        // A matching one installs with no download (the API key is no key), and the lab keeps its copy.
+        manifest.mods[0].blake3 = Some(blake3::hash(&lab_bytes).to_hex().to_string());
+        let report = install(&ctx, &layout, &manifest, "unused").unwrap();
+        assert_eq!(report.installed, 1);
+        assert!(layout.mo2_mods().join("SkyUI/SkyUI_SE.esp").is_file());
+        assert_eq!(std::fs::read(&cache).unwrap(), lab_bytes, "the installer's cache has the archive");
+        assert_eq!(std::fs::read(&lab).unwrap(), lab_bytes, "the lab's copy stays as it was");
+        assert_eq!(load_lock(&layout).unwrap().mods[0].blake3, manifest.mods[0].blake3.clone().unwrap());
+
+        // Dropping the cache's entry leaves the lab's file.
+        std::fs::remove_file(&cache).unwrap();
+        assert_eq!(std::fs::read(&lab).unwrap(), lab_bytes);
     }
 
     #[test]

@@ -257,6 +257,13 @@ installer with its choices and fails when they no longer fit, and the installer 
 cache, or MO2's downloads through `curate get`) with the size the list has, it records the BLAKE3. An archive that
 doesn't match a BLAKE3 the list already has fails the build.
 
+The `modlist` step reuses those lab archives (built 2026-12-09). Before it downloads a mod, it looks in MO2's
+downloads for the lab's copy, the way `modlist build --hash` finds it: a Nexus file by its `.meta`, a link's file by
+its name. A copy with the list's size and BLAKE3 goes into the installer's cache as a hard link, or as a copy when
+the two folders are on different drives. So a curator's one-click check downloads only what the lab doesn't have.
+The lab's file is never moved or deleted. A copy that doesn't match, or a mod with no BLAKE3 in the list, is
+downloaded as before. Players have no lab, so their install doesn't change.
+
 Install state is recorded locally in `<workspace>/.sovngarde/modlist.lock.json`, so an update is a diff between
 the lockfile and the new manifest: added, removed and changed mods. The `modlist` step already works this way:
 it removes mods that left the list, keeps unchanged ones and reinstalls changed ones.
