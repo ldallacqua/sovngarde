@@ -12,6 +12,7 @@
 //! Load order is pinned by the manifest, never computed on the user's machine (see
 //! "Load order" in docs/MODLIST.md).
 
+use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
@@ -159,7 +160,8 @@ pub struct ModlistStatus {
     pub mods: Vec<ModView>,
     pub plugins: Vec<String>,
     pub total_size: u64,
-    /// Bytes still to download (mods not installed yet or changed).
+    /// Bytes the step will download: mods not installed yet or changed whose archive isn't on this PC already
+    /// ([`archive_on_pc`]).
     pub download_size: u64,
     /// List version recorded in the lockfile.
     pub installed_version: Option<String>,
@@ -248,13 +250,13 @@ pub fn status(layout: &Layout, manifest: &Manifest) -> ModlistStatus {
             state: *state,
         })
         .collect();
-    let download_size = manifest
-        .mods
-        .iter()
-        .zip(&states)
-        .filter(|(_, state)| **state != ModState::Installed)
-        .map(|(m, _)| m.download_size())
-        .sum();
+    let mut lab = None;
+    let mut download_size = 0;
+    for (m, state) in manifest.mods.iter().zip(&states) {
+        if *state != ModState::Installed && !archive_on_pc(layout, m, &mut lab) {
+            download_size += m.download_size();
+        }
+    }
     let mods_current = lock
         .as_ref()
         .is_some_and(|l| l.name == manifest.name && l.version == manifest.version && l.plugins == manifest.plugins)
@@ -473,6 +475,30 @@ fn lab_archive(layout: &Layout, m: &ManifestMod) -> Option<PathBuf> {
         Source::Url(url) => crate::curate::local_url_archive(layout, url),
         Source::Bundled(_) => None,
     }
+}
+
+/// The step won't download `m`'s archive: the cache has it with the list's size, or the lab has a copy with that
+/// size and the list a BLAKE3 to check it against ([`reuse_lab_archive`]). Sizes only: a status reads no archive,
+/// so a lab copy whose BLAKE3 turns out wrong is still downloaded. `lab` holds MO2's Nexus downloads, read the
+/// first time a mod needs them.
+fn archive_on_pc(layout: &Layout, m: &ManifestMod, lab: &mut Option<HashMap<(u64, u64), PathBuf>>) -> bool {
+    let has_size = |p: &Path| std::fs::metadata(p).is_ok_and(|meta| meta.len() == m.size);
+    if matches!(m.source, Source::Bundled(_)) {
+        return false; // In the manifest: nothing to download.
+    }
+    if has_size(&cached_archive(layout, m)) {
+        return true;
+    }
+    if m.blake3.is_none() {
+        return false;
+    }
+    let copy = match &m.source {
+        Source::Nexus(file) => {
+            lab.get_or_insert_with(|| crate::curate::local_archives(layout)).get(&(file.mod_id, file.file_id)).cloned()
+        }
+        _ => lab_archive(layout, m),
+    };
+    copy.is_some_and(|p| has_size(&p))
 }
 
 /// On a curator's PC, put the lab's copy of the archive ([`lab_archive`]) in the installer's cache at `cache`
@@ -1252,7 +1278,9 @@ mod tests {
             size: std::fs::metadata(&archive).unwrap().len(),
             blake3: None,
         }];
-        assert_eq!(status(&layout, &manifest).mods[0].state, ModState::Pending);
+        let st = status(&layout, &manifest);
+        assert_eq!(st.mods[0].state, ModState::Pending);
+        assert_eq!(st.download_size, 0, "the cache has the archive: nothing to download");
 
         let ctx = StepContext::detached(StepId::Modlist);
         let report = install(&ctx, &layout, &manifest, "unused").unwrap();
@@ -1322,13 +1350,15 @@ mod tests {
         assert_eq!(reuse_lab_archive(&ctx, &layout, &manifest.mods[0], &cache).unwrap(), None);
         assert!(!cache.exists());
         // So is one when the list has no BLAKE3 to check it against.
-        let mut unpinned = manifest.mods[0].clone();
-        unpinned.blake3 = None;
-        assert_eq!(reuse_lab_archive(&ctx, &layout, &unpinned, &cache).unwrap(), None);
+        let mut unpinned = manifest.clone();
+        unpinned.mods[0].blake3 = None;
+        assert_eq!(reuse_lab_archive(&ctx, &layout, &unpinned.mods[0], &cache).unwrap(), None);
         assert!(!cache.exists());
+        assert_eq!(status(&layout, &unpinned).download_size, unpinned.mods[0].size, "the status counts it too");
 
         // A matching one installs with no download (the API key is no key), and the lab keeps its copy.
         manifest.mods[0].blake3 = Some(blake3::hash(&lab_bytes).to_hex().to_string());
+        assert_eq!(status(&layout, &manifest).download_size, 0, "the status counts the lab's copy as there");
         let report = install(&ctx, &layout, &manifest, "unused").unwrap();
         assert_eq!(report.installed, 1);
         assert!(layout.mo2_mods().join("SkyUI/SkyUI_SE.esp").is_file());
@@ -1402,7 +1432,10 @@ mod tests {
         manifest.mods = vec![tool, patch];
         let manifest = manifest::parse(&manifest::to_json(&manifest).unwrap()).unwrap();
         let st = status(&layout, &manifest);
-        assert_eq!(st.download_size, manifest.mods[0].size, "the list's own files download nothing");
+        assert_eq!(
+            st.download_size, 0,
+            "the link's archive is in the cache, and the list's own files download nothing"
+        );
         assert_eq!((st.mods[1].mod_id, st.mods[1].page_url.as_deref()), (None, None));
 
         let ctx = StepContext::detached(StepId::Modlist);

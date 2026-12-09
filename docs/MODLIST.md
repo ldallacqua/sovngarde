@@ -264,6 +264,10 @@ the two folders are on different drives. So a curator's one-click check download
 The lab's file is never moved or deleted. A copy that doesn't match, or a mod with no BLAKE3 in the list, is
 downloaded as before. Players have no lab, so their install doesn't change.
 
+The download size the app shows (the Mod list stage, a list update, the step's first line) leaves out what the
+step won't download: archives already in its cache, and lab copies with the list's size when the list has their
+BLAKE3. It compares sizes only, because the app reads it on every refresh; the step checks the BLAKE3.
+
 Install state is recorded locally in `<workspace>/.sovngarde/modlist.lock.json`, so an update is a diff between
 the lockfile and the new manifest: added, removed and changed mods. The `modlist` step already works this way:
 it removes mods that left the list, keeps unchanged ones and reinstalls changed ones.
