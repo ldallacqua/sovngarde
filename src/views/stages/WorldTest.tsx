@@ -18,8 +18,9 @@ import { FIRST_FINDINGS, FindingRow, VERDICT, Warnings, duration, logFindings, u
 const STEPS = ["preparing", "loading", "testing", "saveLoad", "closing"] as const;
 type Step = (typeof STEPS)[number];
 
-/** A start after a crash belongs to the tour: the steps don't go back. */
+/** A start after a crash belongs to the tour: the steps don't go back. The start for the shaders gets the tour ready. */
 function stepOf(phase: WorldPhase, launch: number): Step {
+  if (phase === "shaders") return "preparing";
   if (phase === "launching" || phase === "loading") return launch > 1 ? "testing" : "loading";
   return phase;
 }
@@ -214,6 +215,20 @@ function worldFindings(report: WorldReport, t: T, open: Open): Finding[] {
   // Crash logs are named by time, and the stops crash in tour order: with one log per crash, they pair up.
   const crashed = report.tests.filter((s) => s.outcome === "crashed");
   const logs = [...report.crashLogs].sort();
+  // The start for the shaders comes before the tour, so its crash log is the oldest.
+  const warmUpCrashed = report.warmUp?.end === "crashed";
+  const warmUpLog = warmUpCrashed && logs.length === crashed.length + 1 ? logs.shift() : undefined;
+  if (warmUpCrashed || report.warmUp?.end === "frozen") {
+    found.push({
+      key: "warm-up",
+      icon: warmUpCrashed ? CircleX : Hourglass,
+      tone: warmUpCrashed ? "ember" : "gold",
+      title: t("world.finding.warmUpTitle"),
+      plainTitle: true,
+      detail: t(warmUpCrashed ? "world.finding.warmUpCrashed" : "world.finding.warmUpFrozen"),
+      action: warmUpLog ? { label: t("test.open.crash"), run: () => open.log(warmUpLog) } : undefined,
+    });
+  }
   const paired = logs.length === crashed.length;
   // The stops that broke first: they say where.
   for (const stop of report.tests.filter((s) => s.outcome === "crashed" || s.outcome === "frozen")) {
@@ -283,6 +298,16 @@ function Result({ report }: { report: WorldReport }) {
         : t(`world.summary.${report.verdict}`);
   const date = new Date(report.startedAt).toLocaleString(language, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const saveBad = report.saveLoad === "notLoaded" || report.saveLoad === "crashed" || report.saveLoad === "frozen";
+  // The start for the shaders counts among the starts, with the compile time when it saw the compile through (else
+  // its finding says what happened). A compile its check didn't foresee gets the startup test's note. The time
+  // doesn't break.
+  const shaders = report.shadersSecs !== null ? duration(report.shadersSecs, t).replaceAll(" ", " ") : null;
+  const shadersNote = report.warmUp
+    ? report.warmUp.end === "finished" && shaders
+      ? t("world.values.forShadersTime", { time: shaders })
+      : t("world.values.forShaders")
+    : shaders && t("test.values.shaders", { time: shaders });
+  const restartNote = restarts > 0 ? t("world.values.afterCrash", { n: restarts }) : shadersNote ? null : t("world.values.noRestart");
 
   const facts: { key: string; value: string; sub?: string; bad?: boolean }[] = [
     {
@@ -297,8 +322,8 @@ function Result({ report }: { report: WorldReport }) {
     { key: "save", value: t(`world.values.save.${report.saveLoad}`), bad: saveBad },
     {
       key: "starts",
-      value: String(report.launches.length),
-      sub: restarts > 0 ? t("world.values.afterCrash", { n: restarts }) : t("world.values.noRestart"),
+      value: String(report.launches.length + (report.warmUp ? 1 : 0)),
+      sub: [shadersNote, restartNote].filter(Boolean).join(" · "),
     },
     {
       key: "errors",

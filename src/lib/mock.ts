@@ -255,7 +255,10 @@ function crashLogName(at: Date): string {
   return `crash-${day}-${two(at.getHours())}-${two(at.getMinutes())}-${two(at.getSeconds())}.log`;
 }
 
-function sampleWorldTest(kind: "passed" | "crash" | "halted" | "notSaved" | "noScreen" | "notInFront", startedAt = new Date(Date.now() - 3 * 3600_000)): WorldReport {
+function sampleWorldTest(
+  kind: "passed" | "shaders" | "shadersCrash" | "shadersFrozen" | "crash" | "halted" | "notSaved" | "noScreen" | "notInFront",
+  startedAt = new Date(Date.now() - 3 * 3600_000),
+): WorldReport {
   const shotAt = (i: number) => `Shot${i}.png`;
   const tests: WorldTest[] = WORLD_TOUR.map(([suite, name, label], i) => ({
     suite,
@@ -272,6 +275,8 @@ function sampleWorldTest(kind: "passed" | "crash" | "halted" | "notSaved" | "noS
     verdict: "passed",
     totalSecs: 612,
     halt: null,
+    warmUp: null,
+    shadersSecs: null,
     launches: [
       { start: "newGame", end: "finished", secs: 418 },
       { start: "newGame", end: "finished", secs: 41 },
@@ -291,6 +296,45 @@ function sampleWorldTest(kind: "passed" | "crash" | "halted" | "notSaved" | "noS
     disabledPlugins: ["Alternate Start - Live Another Life.esp"],
   };
   if (kind === "passed") return base;
+  // Community Shaders' cache was out of date: a start at the main menu compiled the shaders before the tour.
+  if (kind === "shaders") {
+    return {
+      ...base,
+      totalSecs: 1049,
+      warmUp: { start: "neither", end: "finished", secs: 437 },
+      shadersSecs: 384,
+      launches: [
+        { start: "newGame", end: "finished", secs: 402 },
+        { start: "newGame", end: "finished", secs: 41 },
+        { start: "loadedSave", end: "finished", secs: 74 },
+      ],
+      overwrite: [{ path: "ShaderCache/", new: 4551, changed: 0, bytes: 340_787_200, cache: true }],
+    };
+  }
+  // The start for the shaders crashed at the main menu, before the compile was done; the tour ran after it.
+  if (kind === "shadersCrash") {
+    return {
+      ...base,
+      verdict: "failed",
+      totalSecs: 905,
+      warmUp: { start: "neither", end: "crashed", secs: 293 },
+      shadersSecs: null,
+      crashLogs: [crashLogName(new Date(startedAt.getTime() + 271_000))],
+      overwrite: [{ path: "ShaderCache/", new: 2874, changed: 0, bytes: 214_958_080, cache: true }],
+    };
+  }
+  // Community Shaders was still compiling at the 20-minute limit: the test closed the game and toured anyway. The
+  // tour's first start finished the compile, so that is the only compile time the logs give.
+  if (kind === "shadersFrozen") {
+    return {
+      ...base,
+      verdict: "warnings",
+      totalSecs: 1892,
+      warmUp: { start: "neither", end: "frozen", secs: 1281 },
+      shadersSecs: 141,
+      overwrite: [{ path: "ShaderCache/", new: 4551, changed: 0, bytes: 340_787_200, cache: true }],
+    };
+  }
   if (kind === "noScreen") {
     return {
       ...base,
@@ -450,7 +494,8 @@ export function createMockBackend(): Backend {
   let running = false;
   // The release candidate's startup test: never run, running, and three reports.
   const testScenario = scenarioId?.startsWith("ready-test-") === true || scenarioId?.startsWith("ready-world-") === true;
-  const worldLive = scenarioId === "ready-world-live";
+  const worldShadersLive = scenarioId === "ready-world-shaders-live";
+  const worldLive = scenarioId === "ready-world-live" || worldShadersLive;
   const testLive = scenarioId === "ready-test-live";
   // Scenarios with the game already running through MO2 (and one with the close prompt open).
   const playingScenario =
@@ -468,6 +513,9 @@ export function createMockBackend(): Backend {
   const testPhaseHandlers = new Set<(phase: GameTestPhase) => void>();
   let lastWorldTest: WorldReport | null =
     scenarioId === "ready-world-passed" ? sampleWorldTest("passed")
+      : scenarioId === "ready-world-shaders" ? sampleWorldTest("shaders")
+      : scenarioId === "ready-world-shaders-crash" ? sampleWorldTest("shadersCrash")
+      : scenarioId === "ready-world-shaders-frozen" ? sampleWorldTest("shadersFrozen")
       : scenarioId === "ready-world-crash" ? sampleWorldTest("crash")
         : scenarioId === "ready-world-halted" ? sampleWorldTest("halted")
           : scenarioId === "ready-world-notsaved" ? sampleWorldTest("notSaved")
@@ -1254,10 +1302,9 @@ export function createMockBackend(): Backend {
       updateDialog: id.startsWith("update-dialog"),
       ...(testLive && { gameTest: { phase: "shaders" as const, elapsedSecs: 74 } }),
       ...(worldLive && {
-        worldTest: {
-          progress: { phase: "testing" as const, done: 8, total: 16, current: "Blue Palace", launch: 2 },
-          elapsedSecs: 291,
-        },
+        worldTest: worldShadersLive
+          ? { progress: { phase: "shaders" as const, done: 0, total: 16, current: null, launch: 1 }, elapsedSecs: 214 }
+          : { progress: { phase: "testing" as const, done: 8, total: 16, current: "Blue Palace", launch: 2 }, elapsedSecs: 291 },
       }),
     };
   }
@@ -1362,7 +1409,7 @@ export function createMockBackend(): Backend {
       testCancelled = true;
     },
     lastGameTest: async () => lastGameTest,
-    // The mock in-world test walks the tour in about 25 s and passes.
+    // The mock in-world test compiles the shaders first, walks the tour in about 30 s and passes.
     testWorld: async (forCandidate) => {
       if (forCandidate && !candidate) throw new Error("There's no release candidate to test: MO2 has no Curation profile.");
       if (gameRunning()) throw new Error("Skyrim is already running.");
@@ -1376,11 +1423,13 @@ export function createMockBackend(): Backend {
       };
       try {
         await show({ phase: "preparing", done: 0, total, current: null, launch: 0 }, 1500);
-        await show({ phase: "launching", done: 0, total, current: null, launch: 1 }, 1500);
         mo2Open = true;
         mo2Profile = "SovngardeTest";
         gameFrom = Date.now();
         gameUntil = Infinity;
+        // Community Shaders' cache is out of date in the mock: a start at the main menu for the shaders first.
+        await show({ phase: "shaders", done: 0, total, current: null, launch: 1 }, 3000);
+        await show({ phase: "launching", done: 0, total, current: null, launch: 1 }, 1500);
         await show({ phase: "loading", done: 0, total, current: null, launch: 1 }, 3000);
         for (let i = 0; i < total; i++) {
           await show({ phase: "testing", done: i, total, current: WORLD_TOUR[i]![2], launch: 1 }, 1000);
@@ -1392,7 +1441,7 @@ export function createMockBackend(): Backend {
         mo2Open = false;
         mo2Profile = CANDIDATE_PROFILE;
       }
-      lastWorldTest = { ...sampleWorldTest("passed", startedAt), totalSecs: Math.round((Date.now() - startedAt.getTime()) / 1000) };
+      lastWorldTest = { ...sampleWorldTest("shaders", startedAt), totalSecs: Math.round((Date.now() - startedAt.getTime()) / 1000) };
       return lastWorldTest;
     },
     lastWorldTest: async () => lastWorldTest,

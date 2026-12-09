@@ -287,8 +287,11 @@ opens its log (`open_game_log`, only files in SKSE's log folder) or Overwrite.
 ### The in-world test
 
 A throwaway game in a hidden copy of the build's profile (`SovngardeTest`), with test-only tools (AutoTest,
-PapyrusUtil, ConsoleUtil, Start On Save, COC On Load). COC On Load starts a new game in Riverwood with no intro.
-AutoTest visits 12 places and 4 NPCs (with screenshots) on its own. After a crash or a freeze, Sovngarde marks that
+PapyrusUtil, ConsoleUtil, Start On Save, COC On Load). When Community Shaders' shader cache is out of date (its
+`ShaderCache\Info.ini` doesn't match the installed version and features), a first start stays at the main menu
+until the shaders are compiled, the way the startup test waits, and the report gives the compile time. COC On
+Load starts a new game in Riverwood with no intro. AutoTest visits 12 places and 4 NPCs (with screenshots) on its
+own. After a crash or a freeze, Sovngarde marks that
 stop and starts a new game again; AutoTest goes on with the rest. Then one start makes a save, and one more loads
 it. Without a screen on, the NPC stops are left out: each screenshot takes minutes and saves nothing. A small
 test plugin answers first-run prompts (Survival Mode's), since a message box pauses the tour. At the

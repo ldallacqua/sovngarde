@@ -229,7 +229,9 @@ fn tool_definitions() -> Vec<Value> {
              the PC must be free. It doesn't enter the world: a new game, places and saves are not covered. With \
              world, the in-world test instead: a throwaway game in a hidden copy of the profile, where AutoTest (a \
              test-only mod) visits towns and dungeons and photographs NPCs, the game is started again after a crash \
-             or a freeze, then the game saves and starts once more to load the save. Report: each test (passed, \
+             or a freeze, then the game saves and starts once more to load the save. When Community Shaders' shader \
+             cache is out of date, a start before the tour stays at the main menu until it has compiled (warmUp, \
+             shadersSecs). Report: each test (passed, \
              crashed, frozen, notRun) with its seconds and screenshot, the save check (loaded, notSaved, notLoaded, \
              crashed, frozen, notRun), each start of the game, halt (why the run stopped early), noScreen (no screen \
              was on, so the NPC stops were left out: without one each screenshot takes minutes and saves nothing), \
