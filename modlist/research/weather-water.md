@@ -381,11 +381,21 @@ Blackreach's weather among them). Simplicity of Sea still drops USSEP's flag on 
 - **Storm and snowstorm** (still views, NAT III's `SkyrimStormRain` and `SkyrimStormSnow`): rain, fog and snow all
   show, and nothing is missing.
 
+## In the list, 2026-12-22
+
+The owner approved the look from pictures, and the seven mods are in the list (0.6.0, Weather & Water, after
+Architecture). Azurite and Azurite III CS stay out.
+
+- **NAT's fires over Embers XD's.** The lab hid five of NAT's meshes and textures and missed three: the two giant
+  campfires and the small ground campfire. NAT's plain ones won there, though the list has Embers XD, and Lux Orbis is
+  installed for its giant campfires. They are hidden now, in the lab and in the list.
+- **The one-click install matches the lab** (`curate diff`: 121 mods, 131 plugins, every file). In-world test on it: 16
+  of 16, and the save loaded. The one log error is the known FullScreenBlur one.
+
 ## Not verified
 
-- Every look: the owner's test, with "Play release candidate". A day, a night, a storm, snow in Winterhold, the Sea
-  of Ghosts, Whiterun's rapids, a waterfall at night, and an interior with Lux. With NAT III and
-  Golden Hour.
+- The owner playing it: movement, frame rate, and a waterfall at night. The pictures are still views.
+- A save from list 0.5.0 on this one.
 - How much of a weather mod Physical Sky keeps (sky colors, fog, image spaces), and whether Azurite needs Azure Soul
   or another Physical Sky preset to look right.
 - Whether Obsidian CS's tuning still does anything under Post Processing.

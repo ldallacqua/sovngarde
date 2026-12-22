@@ -22,12 +22,16 @@ saves_from = "0.5.0"
 # the list changes; users always get exactly this order.
 plugins = [
   "Unofficial Skyrim Special Edition Patch.esp",
+  "Natural Waterfalls.esp",
   "Lux Orbis - Master plugin.esm",
   "Better Dynamic Snow SE - DisableRefs.esm",
   "Lux - Resources.esp",
   "Lux Via.esp",
   "Lux - Master plugin.esm",
   "Cathedral - 3D Mountain Flowers.esp",
+  "Natural Waterfalls - Blackreach.esp",
+  "Natural Waterfalls - Dawnguard.esp",
+  "Natural Waterfalls - Dragonborn.esp",
   "SkyUI_SE.esp",
   "Particle Patch.esp",
   "SMIM-SE-Merged-All.esp",
@@ -38,6 +42,7 @@ plugins = [
   "Lux Via - plugin.esp",
   "Lux Orbis.esp",
   "Lux Orbis CS.esp",
+  "NAT-ENB.esp",
   "Northern Roads.esp",
   "Northern Roads - Rocks Patch.esp",
   "Northern Roads - Lux Via patch.esp",
@@ -48,6 +53,7 @@ plugins = [
   "Nature of the Wild Lands - Northern Roads Patch.esp",
   "Northern Roads - Lux Orbis Patch.esp",
   "Nature of the Wild Lands - Lux Via.esp",
+  "NAT-ENB remove mist.esp",
   "Northern Roads - USSEP Additions.esp",
   "Northern Roads - CC Fishing patch.esp",
   "Northern Roads - CC Farming patch.esp",
@@ -91,6 +97,9 @@ plugins = [
   "Faultier's PBR Shacks, Stockades, Mines.esp",
   "Faultier's PBR Soul Cairn.esp",
   "Faultier's PBR Windhelm.esp",
+  "nchardak waterfall fix.esp",
+  "Natural Waterfalls - Sounds.esp",
+  "water mod.esp",
   "Alternate Start - Live Another Life.esp",
   "Lux Orbis - Alternate Start patch.esp",
   "Nature of the Wild Lands - Alternate Start Patch.esp",
@@ -278,6 +287,21 @@ mods = [
   "vanaheimr-mines-pbr",
   "vanaheimr-mines-blending",
   "faultier-pbr",
+]
+
+# NAT III's weathers under Golden Hour, then the water. Later mods win: Natural Waterfalls is last, as its page asks.
+# Research: research/weather-water.md.
+[[section]]
+name = "Weather & Water"
+blurb = "Weathers, the sky's light, rivers, waterfalls and the sea."
+mods = [
+  "nat-iii",
+  "golden-hour",
+  "remove-nat-mist",
+  "no-mountain-fogs",
+  "simplicity-of-sea",
+  "water-effects-fix",
+  "natural-waterfalls",
 ]
 
 [[section]]

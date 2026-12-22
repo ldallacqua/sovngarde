@@ -1,0 +1,45 @@
+name = "Natural Waterfalls"
+why = "New waterfalls, rapids and river sounds in all of Skyrim, Solstheim and Blackreach."
+
+[source]
+# 3.9 (2026-11-17). Its plugins have the 1.71 header, which BEES reads on 1.5.97.
+nexus = { mod = 87261, file = 840555 }
+
+[install]
+kind = "fomod"
+
+# The author's pick.
+[[install.choices]]
+step = "Asset Selection"
+group = "Choose Meshes"
+select = ["Brighter Foam"]
+
+[[install.choices]]
+step = "Asset Selection"
+group = "Choose Texture Size"
+select = ["2k Textures"]
+
+[[install.choices]]
+step = "Additional Features"
+group = "Additional Features"
+select = ["Blackreach", "Sound FX"]
+
+# Off: Simplicity of Sea does the water.
+[[install.choices]]
+step = "Additional Features x2"
+group = "Water Overhaul"
+select = []
+
+# The plain one: its rapids rocks use the same MountainSlab02 textures as the list's Blended ERM mesh.
+[[install.choices]]
+step = "Additional Features x2"
+group = "ERM Rapids Rocks Patch"
+select = ["ERM"]
+
+# Requires: bees and erm-meshes (both in the list).
+# Conflicts (checked 2026-12-22, list 0.6.0): last in its section, because its page asks to "overwrite everything". It
+#   wins 43 meshes over Water Effects Brightness and Reflection Fix, 39 files over Particle Patch and 32 meshes over
+#   NAT's BSA. Records: it moves nine references Update.esm placed and one of USSEP's. Northern Roads keeps its place
+#   for two, and its Lux Via patch for one.
+# Load order: Natural Waterfalls.esp has the master flag and takes a full slot; the other four are light. No rule needed.
+# Save safety: it moves waterfalls and adds new ones. Not tested on a save from before it.

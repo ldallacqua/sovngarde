@@ -1,0 +1,32 @@
+name = "NAT.ENB III"
+why = "The weathers: clouds, storms, rain, snow and fog, and where each one happens."
+
+[source]
+# 3.1.1C-F (2023-06-04), the weather plugin alone. The ENB presets on the same page aren't used. The mod is hidden on
+# Nexus and its files are archived: they still download by id (16 Community Shaders lists pin this one). Keep a backup.
+nexus = { mod = 27141, file = 394915 }
+
+[install]
+kind = "plain"
+# NAT-ENB.ini would override the list's graphics settings: the game loads a plugin's INI after SkyrimPrefs.ini.
+# The fires, the candle flame, the torch sconce and the Ragged Flagon's reflections are other mods' here: Embers XD,
+# Faultier's PBR Skyrim and Lux. Lux Orbis is installed for Embers XD's giant campfires.
+hide = [
+  "NAT-ENB.ini",
+  "meshes/clutter/common/torchsconce01.nif",
+  "meshes/clutter/giant/giantcampfire01burning.nif",
+  "meshes/clutter/giant/giantcampfire01burningnoland.nif",
+  "meshes/clutter/woodfires/campfire01burning.nif",
+  "meshes/clutter/woodfires/campfire01landburning.nif",
+  "meshes/clutter/woodfires/fireplacewood01burning.nif",
+  "meshes/mps/mpscandleflame01.nif",
+  "textures/cubemaps/ragged_flagon_dark_e.dds",
+]
+
+# Requires: golden-hour, the Community Shaders look made for it, and remove-nat-mist (both in the list).
+# Conflicts (checked 2026-12-22, list 0.6.0): its BSA wins 241 particle meshes over Particle Patch and 5 meshes over
+#   USSEP. Faultier's, Embers XD, Natural Waterfalls and the magic hand fix win over its BSA, on purpose. Records: wins
+#   over Update.esm on 65 (weathers, by design) and USSEP on 9 (six weather colors, two region entries, a night eye
+#   effect). Lux wins 4 over it, Blackreach's weather among them.
+# Load order: before Northern Roads.esp, by the list's LOOT rule (modlist/loot/userlist.yaml).
+# Save safety: safe to add to a save, its author says. Not tested on one.

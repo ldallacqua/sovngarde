@@ -1,0 +1,27 @@
+name = "Simplicity of Sea - Water Mod with ENB and Community Shaders Displacement Textures"
+why = "Water with depth, waves and clearer colors, for rivers, lakes and the sea."
+
+[source]
+# 0.11 (2026-12-19).
+nexus = { mod = 56520, file = 860684 }
+
+[install]
+kind = "fomod"
+
+# One tiled texture: 4K costs little.
+[[install.choices]]
+step = "Options"
+group = "Texture Resolution"
+select = ["4K defaultwater.dds"]
+
+# With flow maps: Community Shaders 2.0's Unified Water builds the flow map.
+[[install.choices]]
+step = "Options"
+group = "Water Tweaks"
+select = ["Include Water Tweaks"]
+
+# Requires: community-shaders, for the waves' depth (in the list).
+# Conflicts (checked 2026-12-22, list 0.6.0): no file in common with the list's mods. Records: drops USSEP's flag on
+#   four water activators (one in Markarth, three in Whiterun's river). Small; no patch.
+# Load order: near the end, by LOOT.
+# Save safety: safe for an existing save. It edits water types, no cell; its author says to uninstall whenever.

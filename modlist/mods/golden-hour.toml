@@ -1,0 +1,17 @@
+name = "Golden Hour - A NATIII Community Shaders Physical Sky Preset"
+why = "The light and colors of the sky, made for these weathers and Community Shaders."
+
+[source]
+# 1.0.4 (2026-12-08), for Community Shaders 2.0's Physical Sky and Post Processing.
+nexus = { mod = 202189, file = 852758 }
+
+[install]
+kind = "plain"
+
+# Requires: community-shaders, cs-physical-sky, cs-post-processing, nat-iii, remove-nat-mist and no-mountain-fogs (all
+#   in the list). Its page also asks for Helios (181533), left out: it edits interior light, as Lux does.
+# Conflicts (checked 2026-12-22, list 0.6.0): no file in common with any other mod.
+# Load order: no plugin.
+# Settings: the list's sky-preset option picks it in Community Shaders, once. interior-exposure and night-exposure keep
+#   dark rooms and nights dark (modlist.toml).
+# Save safety: safe for an existing save. Shaders don't write to the save.

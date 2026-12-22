@@ -1,0 +1,32 @@
+name = "Water Effects Brightness and Reflection Fix"
+why = "Waterfalls, rapids and splashes stop glowing at night."
+
+[source]
+# 0.6 (2025-07-23).
+nexus = { mod = 63862, file = 649686 }
+
+[install]
+kind = "fomod"
+
+# No DynDOLOD in the list.
+[[install.choices]]
+step = "Options"
+group = "Vanilla Dyndolod meshes"
+select = []
+
+[[install.choices]]
+step = "Options"
+group = "Nchardak waterfall fix"
+select = ["Install Nchardak waterfall fix"]
+
+# Not needed: Natural Waterfalls' own gradwhitewater.dds wins.
+[[install.choices]]
+step = "Options"
+group = "Skyrim Particle Patch fix"
+select = []
+
+# Requires: nothing. It carries USSEP's and SMIM's changes to the same meshes.
+# Conflicts (checked 2026-12-22, list 0.6.0): Natural Waterfalls wins 43 meshes over it, as that mod's page asks. It
+#   wins 3 waterfall meshes over NAT's BSA.
+# Load order: near the end, by LOOT.
+# Save safety: safe for an existing save. Meshes, and a plugin that changes 10 records of Nchardak.

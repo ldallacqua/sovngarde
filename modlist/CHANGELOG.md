@@ -6,10 +6,30 @@ Each version says whether it's safe for an existing save. Changes are marked **A
 
 ## 0.6.0 (2026-12-22): safe for saves from 0.5.0 on
 
-In progress: not published. Community Shaders 2.0.8 and its updated features, calmer interiors, and Riverwood's
-river without its seam. The weather and water mods of [weather-water.md](research/weather-water.md) are still in the
-lab, waiting for the owner's look.
+In progress: not published. New weathers and water: NAT III under the Golden Hour preset, Natural Waterfalls and
+Simplicity of Sea. Community Shaders 2.0.8 and its updated features, darker interiors and nights, and Riverwood's river
+without its seam. Seven new files, 0.4 GB; the list is now 108 mods and 23.4 GB. Research:
+[weather-water.md](research/weather-water.md). The heading's promise about saves waits for a test on a 0.5.0 save.
 
+- **Added, new Weather & Water section** (after Architecture): NAT.ENB III 3.1.1C-F
+  ([Nexus 27141](https://www.nexusmods.com/skyrimspecialedition/mods/27141), file 394915); Golden Hour - NATIII 1.0.4
+  ([Nexus 202189](https://www.nexusmods.com/skyrimspecialedition/mods/202189), file 852758); Remove NAT III Mist Particles 1.0
+  ([Nexus 140084](https://www.nexusmods.com/skyrimspecialedition/mods/140084), file 587611); No Floating Mountain Fogs 1
+  ([Nexus 180903](https://www.nexusmods.com/skyrimspecialedition/mods/180903), file 756050); Simplicity of Sea 0.11
+  ([Nexus 56520](https://www.nexusmods.com/skyrimspecialedition/mods/56520), file 860684); Water Effects Brightness and Reflection
+  Fix 0.6 ([Nexus 63862](https://www.nexusmods.com/skyrimspecialedition/mods/63862), file 649686); Natural Waterfalls 3.9
+  ([Nexus 87261](https://www.nexusmods.com/skyrimspecialedition/mods/87261), file 840555). Why: the list ran the game's own weathers
+  and water. The owner approved the look from pictures (2026-12-22).
+  - **Files:** NAT III is hidden on Nexus and its file is archived. It still downloads by id. Keep a backup.
+  - **Installer:** Simplicity of Sea with the 4K texture, its water tweaks and flow maps; the Nchardak waterfall fix;
+    Natural Waterfalls with Brighter Foam, 2K textures, Blackreach, Sound FX and the ERM patch, without its water
+    overhaul.
+  - **Hidden in NAT III:** its INI, which would override the graphics settings, and eight meshes and textures (fires, a
+    candle flame, a torch sconce, a reflection) that belong to Embers XD, Faultier's PBR Skyrim and Lux.
+  - **Conflicts:** Natural Waterfalls wins over Water Effects Brightness and Reflection Fix on 43 meshes, on purpose.
+    NAT wins over USSEP on 9 records and 5 meshes. Simplicity of Sea drops a USSEP flag on four water activators.
+  - **Load order:** NAT loads before Northern Roads, by a rule in `loot/userlist.yaml`. `Natural Waterfalls.esp` takes a
+    full slot; the other eight plugins are light.
 - **Updated:** Community Shaders 2.0.2 → 2.0.8 ([Nexus 86492](https://www.nexusmods.com/skyrimspecialedition/mods/86492),
   file 861087), with Screen Space GI 4.3.6 (861088), Skylighting 1.6.4 (860723), Physical Sky 0.2.2 (860726), Post
   Processing 1.0.1 (860725), Exponential Height Fog 2.0.1 (860728), Advanced Skin 0.3.1 (860727), Hair Specular 1.1.4
@@ -23,8 +43,7 @@ lab, waiting for the owner's look.
 - **Fixed, two more stretches of river:** `Northern Roads - Rocks Patch.esp` did the same at 25,-17, and put marsh water
   in the river by Fort Snowhawk (-14,15). It now loads before `Northern Roads - Lux Via patch.esp` and `Northern Roads -
   Collision and Placement Fix.esp`, as the second one's page asks. `curate reverts` finds no seam left.
-- **Changed, for the lab's sky preset:** three options with one choice each, which do nothing until Golden Hour is in the
-  list. `sky-preset` picks it in Community Shaders, once. `interior-exposure` keeps dark rooms dark
+- **Changed, for Golden Hour:** three options with one choice each. `sky-preset` picks it in Community Shaders, once. `interior-exposure` keeps dark rooms dark
   (`AdaptationRange` -2.43 to 0 instead of -5.5 to 2.5), and `night-exposure` keeps nights dark (from -2.5 instead of
   -5). The list now needs Sovngarde 0.1.7.
 - **Load order:** LOOT also moves Lux Orbis before Northern Roads, and SMIM after Particle Patch. A second sort
@@ -34,7 +53,10 @@ lab, waiting for the owner's look.
   pictures the test took: no seam and no floating rock in them.
 - **Tested, as a new player:** the release candidate without this PC's Community Shaders settings. Golden Hour is active
   on the first start, and 12 views in a cave, a mine and a ruin are as dark as the ones the owner chose.
-- **Not tested:** the owner's own look, and a save from 0.5.0.
+- **Tested, the one-click install** (2026-12-22): the Mod list stage put the seven mods in, and `curate diff` finds no
+  difference from the lab (121 mods, 131 plugins). In-world test on the installed list: 16 of 16 stops, save and load.
+  Embers XD's giant and ground campfires show in the pictures.
+- **Not tested:** the owner playing it, and a save from 0.5.0.
 
 ## 0.5.0 (2026-12-07): new game required
 

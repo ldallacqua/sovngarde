@@ -2127,6 +2127,13 @@ const modDescriptionsPt: Record<string, string> = {
   "vanaheimr-mines-pbr": "Minas e cavernas em PBR, lugares que o Faultier's PBR Skyrim deixa de fora.",
   "vanaheimr-mines-blending": "Mistura as entradas de minas e cavernas com o chão.",
   "faultier-pbr": "Cidades, ruínas, objetos e masmorras de Skyrim em PBR, a base do conjunto.",
+  "nat-iii": "Os climas: nuvens, tempestades, chuva, neve e neblina, e onde cada um acontece.",
+  "golden-hour": "A luz e as cores do céu, feitas para estes climas e para o Community Shaders.",
+  "remove-nat-mist": "Tira dos climas as folhas de névoa que ficam flutuando. O Community Shaders desenha a própria neblina.",
+  "no-mountain-fogs": "Esconde as folhas de neblina que flutuam em volta das montanhas.",
+  "simplicity-of-sea": "Água com profundidade, ondas e cores mais limpas, nos rios, nos lagos e no mar.",
+  "water-effects-fix": "Cachoeiras, corredeiras e respingos param de brilhar à noite.",
+  "natural-waterfalls": "Cachoeiras, corredeiras e sons de rio novos em toda Skyrim, em Solstheim e em Blackreach.",
 };
 
 /** The list's sections (MO2 separators) keep their names; their one-line descriptions are translated here. */
@@ -2139,6 +2146,7 @@ const sectionBlurbsPt: Record<string, string> = {
   plants: "Flores, ervas, cogumelos, arbustos e hera como plantas 3D, com texturas que reagem à luz.",
   lighting: "Luz para interiores, cidades, estradas e fogueiras, feita para o Community Shaders.",
   architecture: "Cidades, fortes, casas de fazenda, minas e ruínas com texturas que reagem à luz.",
+  "weather & water": "Os climas, a luz do céu, os rios, as cachoeiras e o mar.",
   interface: "Menus, e o menu de configuração que outros mods usam.",
   gameplay: "Como um jogo começa e se joga.",
 };

@@ -4166,6 +4166,207 @@
       "blake3": "8988836bd80c3a9363f19c2af7097afb18935692eaa36c84797f4e7b0ff9c96c"
     },
     {
+      "id": "nat-iii",
+      "name": "NAT.ENB III",
+      "why": "The weathers: clouds, storms, rain, snow and fog, and where each one happens.",
+      "source": {
+        "nexus": {
+          "modId": 27141,
+          "fileId": 394915
+        }
+      },
+      "install": {
+        "kind": "plain",
+        "hide": [
+          "NAT-ENB.ini",
+          "meshes/clutter/common/torchsconce01.nif",
+          "meshes/clutter/giant/giantcampfire01burning.nif",
+          "meshes/clutter/giant/giantcampfire01burningnoland.nif",
+          "meshes/clutter/woodfires/campfire01burning.nif",
+          "meshes/clutter/woodfires/campfire01landburning.nif",
+          "meshes/clutter/woodfires/fireplacewood01burning.nif",
+          "meshes/mps/mpscandleflame01.nif",
+          "textures/cubemaps/ragged_flagon_dark_e.dds"
+        ]
+      },
+      "version": "3.1.1C-F",
+      "size": 163747859,
+      "blake3": "17f414dc0e8d403a5844d536820ab68625de669db51323ca986b96496db4e66b"
+    },
+    {
+      "id": "golden-hour",
+      "name": "Golden Hour - A NATIII Community Shaders Physical Sky Preset",
+      "why": "The light and colors of the sky, made for these weathers and Community Shaders.",
+      "source": {
+        "nexus": {
+          "modId": 202189,
+          "fileId": 852758
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.0.4",
+      "size": 4536999,
+      "blake3": "fc4bb7a6eddf9a4f73d34f24b50b2afed07addca231ddeeec1259b76339aa315"
+    },
+    {
+      "id": "remove-nat-mist",
+      "name": "Remove NAT III Mist Particles",
+      "why": "Takes the floating mist sheets out of the weathers. Community Shaders draws its own fog.",
+      "source": {
+        "nexus": {
+          "modId": 140084,
+          "fileId": 587611
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.0",
+      "size": 1286,
+      "blake3": "02393131c804ed52462207b41c288c89ad1557d5d4e5260802d83d6abdce2b94"
+    },
+    {
+      "id": "no-mountain-fogs",
+      "name": "No Floating Mountain Fogs",
+      "why": "Hides the flat fog sheets that float around mountains.",
+      "source": {
+        "nexus": {
+          "modId": 180903,
+          "fileId": 756050
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1",
+      "size": 588,
+      "blake3": "f3e4b82d348d605881f2f7a2febdd9263098bd399cadb8f636d9a4b8588bf79a"
+    },
+    {
+      "id": "simplicity-of-sea",
+      "name": "Simplicity of Sea - Water Mod with ENB and Community Shaders Displacement Textures",
+      "why": "Water with depth, waves and clearer colors, for rivers, lakes and the sea.",
+      "source": {
+        "nexus": {
+          "modId": 56520,
+          "fileId": 860684
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "Options",
+            "group": "Texture Resolution",
+            "select": [
+              "4K defaultwater.dds"
+            ]
+          },
+          {
+            "step": "Options",
+            "group": "Water Tweaks",
+            "select": [
+              "Include Water Tweaks"
+            ]
+          }
+        ]
+      },
+      "version": "0.11",
+      "size": 92699559,
+      "blake3": "1ec391585907f219bae5ac238b28bfb30241bc9d24bd7f8fdc89eaf8eea7e3e8"
+    },
+    {
+      "id": "water-effects-fix",
+      "name": "Water Effects Brightness and Reflection Fix",
+      "why": "Waterfalls, rapids and splashes stop glowing at night.",
+      "source": {
+        "nexus": {
+          "modId": 63862,
+          "fileId": 649686
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "Options",
+            "group": "Vanilla Dyndolod meshes",
+            "select": []
+          },
+          {
+            "step": "Options",
+            "group": "Nchardak waterfall fix",
+            "select": [
+              "Install Nchardak waterfall fix"
+            ]
+          },
+          {
+            "step": "Options",
+            "group": "Skyrim Particle Patch fix",
+            "select": []
+          }
+        ]
+      },
+      "version": "0.6",
+      "size": 1208719,
+      "blake3": "f7c8e0c6d0f46109b7f1706ad85be6b9af997e4a15ef9e36237d71e7cb9cc46b"
+    },
+    {
+      "id": "natural-waterfalls",
+      "name": "Natural Waterfalls",
+      "why": "New waterfalls, rapids and river sounds in all of Skyrim, Solstheim and Blackreach.",
+      "source": {
+        "nexus": {
+          "modId": 87261,
+          "fileId": 840555
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "Asset Selection",
+            "group": "Choose Meshes",
+            "select": [
+              "Brighter Foam"
+            ]
+          },
+          {
+            "step": "Asset Selection",
+            "group": "Choose Texture Size",
+            "select": [
+              "2k Textures"
+            ]
+          },
+          {
+            "step": "Additional Features",
+            "group": "Additional Features",
+            "select": [
+              "Blackreach",
+              "Sound FX"
+            ]
+          },
+          {
+            "step": "Additional Features x2",
+            "group": "Water Overhaul",
+            "select": []
+          },
+          {
+            "step": "Additional Features x2",
+            "group": "ERM Rapids Rocks Patch",
+            "select": [
+              "ERM"
+            ]
+          }
+        ]
+      },
+      "version": "3.9",
+      "size": 180494385,
+      "blake3": "ecaec631372ea9316ba3bc228031f41f048a2b2db4ce91a5a2069129f0a48f8b"
+    },
+    {
       "id": "skyui",
       "name": "SkyUI",
       "why": "PC-friendly inventory, magic and map menus, and the Mod Configuration Menu most mods use.",
@@ -4349,6 +4550,19 @@
       ]
     },
     {
+      "name": "Weather & Water",
+      "blurb": "Weathers, the sky's light, rivers, waterfalls and the sea.",
+      "mods": [
+        "nat-iii",
+        "golden-hour",
+        "remove-nat-mist",
+        "no-mountain-fogs",
+        "simplicity-of-sea",
+        "water-effects-fix",
+        "natural-waterfalls"
+      ]
+    },
+    {
       "name": "Interface",
       "blurb": "Menus, and the Mod Configuration Menu other mods use.",
       "mods": [
@@ -4365,12 +4579,16 @@
   ],
   "plugins": [
     "Unofficial Skyrim Special Edition Patch.esp",
+    "Natural Waterfalls.esp",
     "Lux Orbis - Master plugin.esm",
     "Better Dynamic Snow SE - DisableRefs.esm",
     "Lux - Resources.esp",
     "Lux Via.esp",
     "Lux - Master plugin.esm",
     "Cathedral - 3D Mountain Flowers.esp",
+    "Natural Waterfalls - Blackreach.esp",
+    "Natural Waterfalls - Dawnguard.esp",
+    "Natural Waterfalls - Dragonborn.esp",
     "SkyUI_SE.esp",
     "Particle Patch.esp",
     "SMIM-SE-Merged-All.esp",
@@ -4381,6 +4599,7 @@
     "Lux Via - plugin.esp",
     "Lux Orbis.esp",
     "Lux Orbis CS.esp",
+    "NAT-ENB.esp",
     "Northern Roads.esp",
     "Northern Roads - Rocks Patch.esp",
     "Northern Roads - Lux Via patch.esp",
@@ -4391,6 +4610,7 @@
     "Nature of the Wild Lands - Northern Roads Patch.esp",
     "Northern Roads - Lux Orbis Patch.esp",
     "Nature of the Wild Lands - Lux Via.esp",
+    "NAT-ENB remove mist.esp",
     "Northern Roads - USSEP Additions.esp",
     "Northern Roads - CC Fishing patch.esp",
     "Northern Roads - CC Farming patch.esp",
@@ -4434,6 +4654,9 @@
     "Faultier's PBR Shacks, Stockades, Mines.esp",
     "Faultier's PBR Soul Cairn.esp",
     "Faultier's PBR Windhelm.esp",
+    "nchardak waterfall fix.esp",
+    "Natural Waterfalls - Sounds.esp",
+    "water mod.esp",
     "Alternate Start - Live Another Life.esp",
     "Lux Orbis - Alternate Start patch.esp",
     "Nature of the Wild Lands - Alternate Start Patch.esp",
