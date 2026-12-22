@@ -347,10 +347,12 @@ that is undecided. Its page also asks for Helios (181533), left out: it edits in
 **Pictures at 22:00** (2026-12-22, four visits, Golden Hour active):
 
 - **Dark interiors: a saved setting, not the preset** [R]. `SceneSettings/SceneManager.json` in Overwrite, saved in the
-  game on 2026-12-09, sets interior auto exposure to `AdaptationRange` -2.43 to 0. A saved setting wins over the
+  game on 2026-12-09, set interior auto exposure to `AdaptationRange` -2.43 to 0. A saved setting wins over the
   preset's (`SceneSettingsManager::OverlayAllEntries`, 2.0.8), and Golden Hour asks for -5.5 to 2.5. So the darkest
   rooms get up to 3 stops less. It dates from the round with the bright interiors above, whose cause is now hidden.
-  The owner decides whether to clear it. The list doesn't ship it.
+  The list doesn't ship it. The owner had it removed the same day (a copy is in `.sovngarde/backups/`). At 11:00 the
+  same corner of Understone Keep went from 0.02 to 0.14 of full brightness, and Dragonsreach from about 0.16 to 0.30.
+  Whether that is now the right level with Lux is the owner's look.
 - **Nights differ a lot.** The same place at the same hour averages 0.08 to 0.19 of full brightness, and Riverwood
   0.10 in one visit and 0.31 in another, almost an overcast day with stars. Interior settings don't leak outdoors: they
   are worked out again on every change of place (`ResolveAndApply`). The weather is the likely cause, not proven:
