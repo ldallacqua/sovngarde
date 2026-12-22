@@ -2,13 +2,20 @@ name = "CS Light"
 why = "Gems, mushrooms, Dwemer lights and magic give off real light."
 
 [source]
-# 2.0.1.
-nexus = { mod = 138443, file = 756910 }
+# 2.0.2 (2026-12-05). 2.0.1, pinned before, is archived on Nexus.
+nexus = { mod = 138443, file = 851229 }
 
 [install]
 kind = "fomod"
 
-# The lab's choices, as recorded (2026-12-05). Every shown group needs an answer; 4 answer nothing.
+# The lab's choices, as recorded (2026-12-05). Every shown group needs an answer; 4 answer nothing. 2.0.2's installer
+# starts with a new step, the lighting overhaul in use: "None" (the list has Lux) shows the same options 2.0.1 had,
+# and the choices below install 34 files, as 2.0.1's did (checked 2026-12-09).
+
+[[install.choices]]
+step = "Main Lighting Overhaul"
+group = "Choose One"
+select = ["None"]
 
 [[install.choices]]
 step = "Main lights"

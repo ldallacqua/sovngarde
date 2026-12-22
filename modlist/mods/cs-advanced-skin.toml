@@ -2,8 +2,8 @@ name = "Advanced Skin - Community Shaders"
 why = "More lifelike skin shading. A beta feature."
 
 [source]
-# 0.3.0, a beta feature of Community Shaders 2.0.
-nexus = { mod = 187347, file = 847411 }
+# 0.3.1 (2026-12-19), a beta feature of Community Shaders 2.0.
+nexus = { mod = 187347, file = 860727 }
 
 [install]
 kind = "plain"

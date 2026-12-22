@@ -2,11 +2,15 @@ name = "Physical Sky - Community Shaders"
 why = "A physically based sky, sun and atmosphere. A beta feature."
 
 [source]
-# 0.2.0, a beta feature. Brings the "Default Physical Sky" pack, which Community Shaders applies on the first start.
-nexus = { mod = 199592, file = 847418 }
+# 0.2.2 (2026-12-19), a beta feature. Brings the "Default Physical Sky" pack, which Community Shaders applies on the
+# first start.
+nexus = { mod = 199592, file = 860726 }
 
 [install]
 kind = "plain"
+# Since 0.2.1 the pack sets interior auto exposure to -4..0 (outside: -2..2.5), which leaves Lux's dark rooms flat and
+# far too bright (the owner's test, 2026-12-09; 0.2.2 has the same file). Without it, interiors use the outside range.
+hide = ["SKSE/Plugins/CommunityShaders/Presets/Default Physical Sky/InteriorOnly/Default Physical Sky_PostProcessing.json"]
 
 # Requires: community-shaders (in the list). Its code is in CommunityShaders.dll; this file turns it on and adds
 #   what it needs (shaders, settings).

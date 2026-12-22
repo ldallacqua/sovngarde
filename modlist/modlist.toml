@@ -5,7 +5,7 @@
 # Format: docs/MODLIST.md ("Manifest format").
 
 name = "Sovngarde Starter"
-version = "0.5.0"
+version = "0.6.0"
 channel = "beta"
 # 0.1.6 runs PGPatcher ([pgpatcher] below, manifest schema 4). 0.1.5 cleans Bethesda's plugins ([clean] below, manifest schema 3). 0.1.4 reads hidden files (Lux Orbis's
 # `hide`). 0.1.3 reads the list's options ([[option]] below) and writes them at every Play. 0.1.2 checks the Visual
@@ -27,22 +27,23 @@ plugins = [
   "Lux Via.esp",
   "Lux - Master plugin.esm",
   "Cathedral - 3D Mountain Flowers.esp",
-  "SMIM-SE-Merged-All.esp",
   "SkyUI_SE.esp",
   "Particle Patch.esp",
+  "SMIM-SE-Merged-All.esp",
   "Better Dynamic Snow SE.esp",
   "TerrainHelper.esp",
   "Nature of the Wild Lands.esp",
   "NotWL - Nordic Cut.esp",
   "Lux Via - plugin.esp",
-  "Northern Roads.esp",
   "Lux Orbis.esp",
-  "Northern Roads - Lux Via patch.esp",
   "Lux Orbis CS.esp",
+  "Northern Roads.esp",
+  "Northern Roads - Lux Via patch.esp",
   "Northern Roads - Collision and Placement Fix.esp",
   "Northern Roads - Additional Roads.esp",
   "IcyFixes.esp",
   "Northern Roads - Rocks Patch.esp",
+  "Northern Roads - Floating Plants Fix.esp",
   "Nature of the Wild Lands - Northern Roads Patch.esp",
   "Northern Roads - Lux Orbis Patch.esp",
   "Nature of the Wild Lands - Lux Via.esp",
@@ -60,7 +61,6 @@ plugins = [
   "Northern Roads - CC Tundra Homestead patch.esp",
   "Northern Roads - CC The Cause patch.esp",
   "Lux Orbis - Arms of Chaos CC.esp",
-  "Northern Roads - Floating Plants Fix.esp",
   "Northern Roads - CC Myrwatch patch.esp",
   "Lux Orbis - Bow of Shadow CC.esp",
   "Lux Orbis - Lord's Mail CC.esp",

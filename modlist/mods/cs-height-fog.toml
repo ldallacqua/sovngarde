@@ -2,8 +2,8 @@ name = "Exponential Height Fog - Community Shaders"
 why = "Fog that is thick near the ground and thins out with height."
 
 [source]
-# 2.0.0.
-nexus = { mod = 180146, file = 847417 }
+# 2.0.1 (2026-12-19).
+nexus = { mod = 180146, file = 860728 }
 
 [install]
 kind = "plain"

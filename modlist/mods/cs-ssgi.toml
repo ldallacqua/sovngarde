@@ -2,8 +2,8 @@ name = "Screen Space GI - Community Shaders"
 why = "Light bounces off nearby surfaces and fills in shadowed corners."
 
 [source]
-# 4.3.3.
-nexus = { mod = 130375, file = 847425 }
+# 4.3.6 (2026-12-20), with Community Shaders 2.0.8.
+nexus = { mod = 130375, file = 861088 }
 
 [install]
 kind = "plain"

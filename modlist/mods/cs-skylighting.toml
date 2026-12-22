@@ -2,8 +2,8 @@ name = "Skylighting - Community Shaders"
 why = "The sky lights the world from above, so covered places are darker than open ones."
 
 [source]
-# 1.6.1.
-nexus = { mod = 139352, file = 847429 }
+# 1.6.4 (2026-12-19).
+nexus = { mod = 139352, file = 860723 }
 
 [install]
 kind = "plain"

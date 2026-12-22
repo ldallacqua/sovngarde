@@ -2,8 +2,8 @@ name = "Procedural Aurora - Community Shaders"
 why = "Northern lights drawn by the shader instead of a fixed texture."
 
 [source]
-# 1.0.0.
-nexus = { mod = 198979, file = 847420 }
+# 1.0.1 (2026-12-04).
+nexus = { mod = 198979, file = 850346 }
 
 [install]
 kind = "plain"

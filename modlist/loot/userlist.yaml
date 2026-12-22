@@ -9,3 +9,13 @@ plugins:
         detail: 'Northern Roads'' Patch Collection and Patches Compendium both ask for it after the main mods. Without the rule LOOT loads it first, and in the old list Nordic Cut kept a tree standing on the new road in Eastmarch (Skyrim.esm 0B8DBC).'
       - name: 'Lux Via - plugin.esp'
         detail: 'Lux Via''s forwarding plugin otherwise puts Lux Via''s own terrain back over Northern Roads landscape and navmeshes (Skyrim.esm 009F8E, 009FAD, 094C23, 1064FC in the old list) that the Collection''s Lux Via patch leaves to Northern Roads.'
+      - name: 'NAT-ENB.esp'
+        detail: 'NAT III carries vanilla copies of six mountain clouds that Northern Roads moves or hides (Skyrim.esm 10D63E, 10D645, 10D6AD, 10D890, 10E29A, 10E709). Without the rule NAT loads later and puts them back; checked with curate records on 2026-12-22.'
+  - name: 'Nature of the Wild Lands - Northern Roads Patch.esp'
+    after:
+      - name: 'Northern Roads - Floating Plants Fix.esp'
+        detail: 'The Floating Plants Fix carries two Riverwood cells (Skyrim.esm 009732, 009733) with the water type Update.esm replaced, so the river has a straight seam by the water wheel. This patch has both cells with the right water, and they share no placed object. Found in game on 2026-12-22.'
+  - name: 'Northern Roads - Floating Plants Fix.esp'
+    after:
+      - name: 'Northern Roads - Collision and Placement Fix.esp'
+        detail: 'Both move the same four Riverwood plants (Skyrim.esm 094AFB, 094B09, 094B0A, 094B11); the Floating Plants Fix must win.'

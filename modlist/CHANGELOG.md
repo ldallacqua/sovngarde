@@ -4,6 +4,28 @@ Each version says whether it's safe for an existing save. Changes are marked **A
 **Removed**, **Fixed** or **Changed** (settings), with the review's results under each one. How to write an entry:
 "Write the changelog" in [../docs/curation/MANIFEST.md](../docs/curation/MANIFEST.md).
 
+## 0.6.0 (2026-12-22): safe for saves from 0.5.0 on
+
+In progress: not published. Community Shaders 2.0.8 and its updated features, calmer interiors, and Riverwood's
+river without its seam. The weather and water mods of [weather-water.md](research/weather-water.md) are still in the
+lab, waiting for the owner's look.
+
+- **Updated:** Community Shaders 2.0.2 → 2.0.8 ([Nexus 86492](https://www.nexusmods.com/skyrimspecialedition/mods/86492),
+  file 861087), with Screen Space GI 4.3.6 (861088), Skylighting 1.6.4 (860723), Physical Sky 0.2.2 (860726), Post
+  Processing 1.0.1 (860725), Exponential Height Fog 2.0.1 (860728), Advanced Skin 0.3.1 (860727), Hair Specular 1.1.4
+  (860763), Wetness Effects 4.0.1 (850344), Grass Optimizations 1.3.1 (850345) and Procedural Aurora 1.0.1 (850346).
+  CS Light 2.0.1 → 2.0.2 ([Nexus 138443](https://www.nexusmods.com/skyrimspecialedition/mods/138443), file 851229):
+  its installer asks one more question, and the same 34 files go in.
+- **Fixed, bright interiors:** Physical Sky's interior exposure file stays out (`hide`). It lifted Lux's dark rooms.
+- **Fixed, Riverwood's river:** `Northern Roads - Floating Plants Fix.esp` put an old water type back on two cells,
+  with a straight seam by the water wheel. `Nature of the Wild Lands - Northern Roads Patch.esp`, which has the right
+  water, now loads after it (`loot/userlist.yaml`).
+- **Load order:** LOOT also moves Lux Orbis before Northern Roads, and SMIM after Particle Patch. A second sort
+  changes nothing.
+- **Tested:** startup and in-world tests on the release candidate (16 of 16 stops, save and load), which also has the
+  weather and water mods. The river's final order: startup test only so far.
+- **Not tested:** the river by eye, and a save from 0.5.0.
+
 ## 0.5.0 (2026-12-07): new game required
 
 A PBR world: TomatoRim's landscapes with Northern Roads, Nature of the Wild Lands with Nordic Cut, Merethic

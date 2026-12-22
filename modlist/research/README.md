@@ -17,3 +17,4 @@ The evidence behind the list's choices, one note per question. Part of the
 | [crash-logger.md](crash-logger.md) | Which crash logger and file, on 1.5.97 | 2026-12-04 |
 | [lighting.md](lighting.md) | The lighting mods Community Shaders lists use most: Lux with Lux CS, installed in the lab | 2026-12-05 |
 | [pbr.md](pbr.md) | The old list's PBR textures, landscape, roads, trees, grass and plants, researched again; PGPatcher as the first generator | 2026-12-07 |
+| [weather-water.md](weather-water.md) | Weather and water mods after Community Shaders 2.0 (NAT III with Golden Hour, Simplicity of Sea), and the landscape's gaps (LOD) | 2026-12-22 |

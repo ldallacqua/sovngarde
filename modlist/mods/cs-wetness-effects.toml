@@ -2,8 +2,8 @@ name = "Wetness Effects - Community Shaders"
 why = "Rain and water leave surfaces wet and shiny."
 
 [source]
-# 4.0.0.
-nexus = { mod = 112739, file = 847431 }
+# 4.0.1 (2026-12-04).
+nexus = { mod = 112739, file = 850344 }
 
 [install]
 kind = "plain"

@@ -1,7 +1,7 @@
 {
   "schema": 4,
   "name": "Sovngarde Starter",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "channel": "beta",
   "game": {
     "id": "skyrimse",
@@ -361,15 +361,15 @@
       "source": {
         "nexus": {
           "modId": 86492,
-          "fileId": 849117
+          "fileId": 861087
         }
       },
       "install": {
         "kind": "plain"
       },
-      "version": "2.0.2",
-      "size": 74197109,
-      "blake3": "280118a04f57d9a20bb885125dce72792cbb27c9454f15e610c50a5cb27985ea"
+      "version": "2.0.8",
+      "size": 75162621,
+      "blake3": "70c0554e053043937f6087b84ff270f9c2b1fced4d5e177dda4a7e668ec4dd80"
     },
     {
       "id": "cs-upscaling",
@@ -395,15 +395,15 @@
       "source": {
         "nexus": {
           "modId": 187347,
-          "fileId": 847411
+          "fileId": 860727
         }
       },
       "install": {
         "kind": "plain"
       },
-      "version": "0.3.0",
-      "size": 1317234,
-      "blake3": "6a3a7a4a42b27512b17e289ec4e44422e903a89c08e19f1c1fdc655c70d73213"
+      "version": "0.3.1",
+      "size": 1317236,
+      "blake3": "8a509875acc74dc55c487979192c325e556ed5de75ae68ab89d9a19fa622a1a6"
     },
     {
       "id": "cs-hair-specular",
@@ -412,15 +412,15 @@
       "source": {
         "nexus": {
           "modId": 149011,
-          "fileId": 847430
+          "fileId": 860763
         }
       },
       "install": {
         "kind": "plain"
       },
-      "version": "1.1.3",
-      "size": 166122,
-      "blake3": "384b107c712d0ec1007d03c69816d94013a7fa283f8d42734b8b2d50a3808ffa"
+      "version": "1.1.4",
+      "size": 167130,
+      "blake3": "dc027a06a399708b03cdf3a3f395474058de9701b83c34493985509ca6adb72c"
     },
     {
       "id": "vanilla-hair-flow-maps",
@@ -446,15 +446,15 @@
       "source": {
         "nexus": {
           "modId": 130375,
-          "fileId": 847425
+          "fileId": 861088
         }
       },
       "install": {
         "kind": "plain"
       },
-      "version": "4.3.3",
-      "size": 2669880,
-      "blake3": "ce85581d86ea90fc1e55d3951babd9237f2165d9ebf82de9b15742e275ebac0f"
+      "version": "4.3.6",
+      "size": 2669474,
+      "blake3": "3e6aa83a0c7a28fefd842114db65fa64f4515de6cd488230307424144b712b54"
     },
     {
       "id": "cs-skylighting",
@@ -463,15 +463,15 @@
       "source": {
         "nexus": {
           "modId": 139352,
-          "fileId": 847429
+          "fileId": 860723
         }
       },
       "install": {
         "kind": "plain"
       },
-      "version": "1.6.1",
-      "size": 6963,
-      "blake3": "96690931a11567226fc2b0507c71cd326194f6ed0f54129b61666e3224037576"
+      "version": "1.6.4",
+      "size": 7197,
+      "blake3": "1c52edb83a60580ef7694b93470b0cc6ff5c6618cdaaf3ab705fb4fbaf8ba3b5"
     },
     {
       "id": "cs-wetness-effects",
@@ -480,15 +480,15 @@
       "source": {
         "nexus": {
           "modId": 112739,
-          "fileId": 847431
+          "fileId": 850344
         }
       },
       "install": {
         "kind": "plain"
       },
-      "version": "4.0.0",
-      "size": 13711,
-      "blake3": "d345dd1e28aea80515fea721111cbe2543b99c4d6262f37243456c05e110afba"
+      "version": "4.0.1",
+      "size": 13912,
+      "blake3": "995b33afeed2d49a83e0ea552db4d5113d7dffd317a6c897968cf6458c1d9490"
     },
     {
       "id": "cs-terrain-blending",
@@ -531,15 +531,15 @@
       "source": {
         "nexus": {
           "modId": 188628,
-          "fileId": 847428
+          "fileId": 850345
         }
       },
       "install": {
         "kind": "plain"
       },
-      "version": "1.3.0",
+      "version": "1.3.1",
       "size": 6108,
-      "blake3": "c694451ab5381b12313a8ac5e1c8a6254fbdc87e58c12cdb2156af6185eba321"
+      "blake3": "26c399f3030ce251d685761bec0728e9d01df5fbdec7f125c7a37e8a3af6c327"
     },
     {
       "id": "cs-post-processing",
@@ -548,15 +548,15 @@
       "source": {
         "nexus": {
           "modId": 180147,
-          "fileId": 847413
+          "fileId": 860725
         }
       },
       "install": {
         "kind": "plain"
       },
-      "version": "1.0.0",
-      "size": 1114402,
-      "blake3": "fc7e849462f16d366f2a55472b2a12e2b673a80c3e66640e7cddbdf71dd0b4ed"
+      "version": "1.0.1",
+      "size": 1114498,
+      "blake3": "f245bb462a6da5b84d31d6998c9c31dd131790b93339ca7d56dd634799d05884"
     },
     {
       "id": "cs-height-fog",
@@ -565,15 +565,15 @@
       "source": {
         "nexus": {
           "modId": 180146,
-          "fileId": 847417
+          "fileId": 860728
         }
       },
       "install": {
         "kind": "plain"
       },
-      "version": "2.0.0",
-      "size": 18522,
-      "blake3": "80af550a4e98b51e094e70ba7c77d29485f24f40aa55fb8d09edfdef55686979"
+      "version": "2.0.1",
+      "size": 18595,
+      "blake3": "452e5b4c399d6fffdf58a6773336482653e3bd8911620d645d62a5fa9b64171f"
     },
     {
       "id": "cs-physical-sky",
@@ -582,15 +582,18 @@
       "source": {
         "nexus": {
           "modId": 199592,
-          "fileId": 847418
+          "fileId": 860726
         }
       },
       "install": {
-        "kind": "plain"
+        "kind": "plain",
+        "hide": [
+          "SKSE/Plugins/CommunityShaders/Presets/Default Physical Sky/InteriorOnly/Default Physical Sky_PostProcessing.json"
+        ]
       },
-      "version": "0.2.0",
-      "size": 10638853,
-      "blake3": "d5d69868380c4e7df2be14ec62a9a87f9b5edb247dd600e0cfb5789ba9382eec"
+      "version": "0.2.2",
+      "size": 10639953,
+      "blake3": "97b1daab67547fa5e8406dd899290e0d1b96b070ccb45eb77e745e5aa6a2c2b5"
     },
     {
       "id": "cs-procedural-aurora",
@@ -599,15 +602,15 @@
       "source": {
         "nexus": {
           "modId": 198979,
-          "fileId": 847420
+          "fileId": 850346
         }
       },
       "install": {
         "kind": "plain"
       },
-      "version": "1.0.0",
+      "version": "1.0.1",
       "size": 8998,
-      "blake3": "6a00aa0ea7304691a16e2700be92eee40b2c0f758f389b67e7b7ec9f84852333"
+      "blake3": "575beccc76427fd24d5a7dfca8e90ce545ef032d9c5753be0d84441f01f326a1"
     },
     {
       "id": "cs-tree-wind",
@@ -3712,12 +3715,19 @@
       "source": {
         "nexus": {
           "modId": 138443,
-          "fileId": 756910
+          "fileId": 851229
         }
       },
       "install": {
         "kind": "fomod",
         "choices": [
+          {
+            "step": "Main Lighting Overhaul",
+            "group": "Choose One",
+            "select": [
+              "None"
+            ]
+          },
           {
             "step": "Main lights",
             "group": "Soulgems",
@@ -3850,9 +3860,9 @@
           }
         ]
       },
-      "version": "2.0.1",
-      "size": 13220169,
-      "blake3": "fd6caf15e8fb9bd53c76c2a80fc80834262043dd0af1dfdbf1833c526cd50c98"
+      "version": "2.0.2",
+      "size": 13343963,
+      "blake3": "8917b13a0f5a9e52aeaf98c977c4d420986c4e70c45bc790a514de744d640743"
     },
     {
       "id": "magic-hand-light-fix",
@@ -4361,22 +4371,23 @@
     "Lux Via.esp",
     "Lux - Master plugin.esm",
     "Cathedral - 3D Mountain Flowers.esp",
-    "SMIM-SE-Merged-All.esp",
     "SkyUI_SE.esp",
     "Particle Patch.esp",
+    "SMIM-SE-Merged-All.esp",
     "Better Dynamic Snow SE.esp",
     "TerrainHelper.esp",
     "Nature of the Wild Lands.esp",
     "NotWL - Nordic Cut.esp",
     "Lux Via - plugin.esp",
-    "Northern Roads.esp",
     "Lux Orbis.esp",
-    "Northern Roads - Lux Via patch.esp",
     "Lux Orbis CS.esp",
+    "Northern Roads.esp",
+    "Northern Roads - Lux Via patch.esp",
     "Northern Roads - Collision and Placement Fix.esp",
     "Northern Roads - Additional Roads.esp",
     "IcyFixes.esp",
     "Northern Roads - Rocks Patch.esp",
+    "Northern Roads - Floating Plants Fix.esp",
     "Nature of the Wild Lands - Northern Roads Patch.esp",
     "Northern Roads - Lux Orbis Patch.esp",
     "Nature of the Wild Lands - Lux Via.esp",
@@ -4394,7 +4405,6 @@
     "Northern Roads - CC Tundra Homestead patch.esp",
     "Northern Roads - CC The Cause patch.esp",
     "Lux Orbis - Arms of Chaos CC.esp",
-    "Northern Roads - Floating Plants Fix.esp",
     "Northern Roads - CC Myrwatch patch.esp",
     "Lux Orbis - Bow of Shadow CC.esp",
     "Lux Orbis - Lord's Mail CC.esp",

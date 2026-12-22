@@ -2,9 +2,10 @@ name = "Community Shaders"
 why = "Modern lighting and shading for the whole game, with a menu (End key) to tune it. The features below plug into it."
 
 [source]
-# 2.0.2, which supports 1.5.97: one DLL for every game version (exports SKSEPlugin_Query and SKSEPlugin_Version).
+# 2.0.8 (2026-12-20), which supports 1.5.97: one DLL for every game version (exports SKSEPlugin_Query and
+# SKSEPlugin_Version). 2.0.3 to 2.0.8 are bug fixes (sky, clouds, grass, water, SSGI, presets) and speed-ups.
 # Built with the Visual C++ 2022 toolset and linked to its runtime (msvcp140.dll): Sovngarde checks the runtime.
-nexus = { mod = 86492, file = 849117 }
+nexus = { mod = 86492, file = 861087 }
 
 [install]
 kind = "plain"
