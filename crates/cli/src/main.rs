@@ -650,6 +650,10 @@ fn print_world_progress(p: &gametest::world::WorldProgress) {
     use gametest::world::WorldPhase;
     let text = match p.phase {
         WorldPhase::Preparing => "Installing the test tools and making the test profile".to_owned(),
+        WorldPhase::Shaders => {
+            "Main menu first: Community Shaders compiles its shaders before the tour (its cache is out of date)"
+                .to_owned()
+        }
         WorldPhase::Launching if p.launch > 1 => format!("Starting the game again (start {})", p.launch),
         WorldPhase::Launching => "Starting through Mod Organizer 2".to_owned(),
         WorldPhase::Loading => "Loading the game".to_owned(),
@@ -734,6 +738,21 @@ fn print_world_report(layout: &Layout, report: &gametest::world::WorldReport) {
         })
         .collect();
     println!("Starts       {}", starts.join("; "));
+    if let Some(warm) = report.warm_up {
+        let end = match warm.end {
+            GameEnd::Finished => "compiled, then closed",
+            GameEnd::Crashed => "the game crashed at the main menu",
+            GameEnd::Frozen => "still compiling at the limit, or no main menu; the tour started anyway",
+            GameEnd::NotStarted => "the game didn't start",
+        };
+        println!(
+            "Warm-up      a start before the tour, at the main menu for Community Shaders: {end} ({} s)",
+            warm.secs
+        );
+    }
+    if let Some(secs) = report.shaders_secs {
+        println!("Shaders      compiled in {} min {} s (Community Shaders)", secs / 60, secs % 60);
+    }
     for name in &report.disabled_mods {
         println!("Turned off   {name} (it starts a new game in a menu, which pauses AutoTest)");
     }

@@ -57,12 +57,18 @@ SkyUILib is left out: AutoTest needs it only for its in-game menu (`AutoTest_InG
 - `sStartingConsoleCommand` did nothing. `[General] sStartingCell` crashed the game.
 - **COC On Load** works: `[Main] sCocLocation=RiverwoodSleepingGiantInn`, `bAutoExecute=1`,
   `bAutoSetCocLocation=0`. It runs `coc` from the main menu, and a new game starts in the inn. An empty
-  `sCocLocation` turns it off.
+  `sCocLocation` turns it off: the start for Community Shaders' shaders and the load use that.
 - A `coc` from the main menu doesn't send SKSE's NewGame message (7). A start where AutoTest's scripts ran
   counts as a new game anyway.
 
 ## How it runs
 
+0. **Community Shaders' shaders, when its cache is out of date.** Before the tour, one start with COC On Load
+   off (an empty `sCocLocation`), so the game stays at the main menu. Sovngarde waits there the way the startup
+   test does: until Community Shaders' log goes from "Disk cache outdated" to "Saved disk cache info", then until
+   no log in SKSE's folder has changed for 20 s (20 minutes at most). Then it closes the game. The cache lands in
+   MO2's Overwrite, so the tour starts on a current cache. When the cache is current, there is no such start. See
+   "Community Shaders' shaders" below.
 1. **The tour.** AutoTest's config is `on_start=run`, `on_stop=exit` and `tests_execution=run`. With a session
    already running, AutoTest goes on with the tests at once and doesn't save first. It visits each stop, writes
    each status as it goes, ends the session (`tests_execution=end`) and quits with `qqq`.
@@ -80,6 +86,38 @@ SkyUILib is left out: AutoTest needs it only for its in-game menu (`AutoTest_InG
    profile it had, and the test profile removed.
 
 AutoTest's values ignore case: the game writes `Run` and `OK`.
+
+## Community Shaders' shaders (2026-12-09)
+
+Community Shaders compiles its shaders at the main menu on the first start after a change to it: a new version,
+or a feature installed, removed or updated. That takes minutes. The owner watched a run where it was still
+compiling while the stops ran. That time the startup test had just built the main-menu cache, so what showed were
+in-world shaders (19 new cache files). But a test run on its own after a Community Shaders change started the tour
+in the middle of the whole compile, with only the 15-minute wait for the first stop to cover it.
+
+So the test checks the cache before the tour (`shaders_outdated`). Community Shaders 2.0.5 checks its cache at
+start (`ShaderCache::ValidateDiskCache` and `Feature::ValidateCache`) against `ShaderCache\Info.ini`, which it
+writes after a compile. Sovngarde reads that file the way the game sees it (Overwrite first) and does the same
+check (`gametest::shader_cache_current`):
+
+- `[Cache] PluginVersion` is Community Shaders' version (`2-0-5-0`), from `CommunityShaders.dll`'s version
+  resource.
+- Each feature section is as installed. A feature cached as `Enabled = true` has the same `Version` in its
+  `Shaders\Features\<name>.ini` (the winning file in the test profile). A feature cached as `Enabled = false` is
+  either not installed, or installed with the cached version: Community Shaders turns some installed features
+  off at run time and still writes their version (Horizon Fix without its plugin). A blank cached version means
+  the feature wasn't installed then.
+
+Overwrite holds the cache for every profile, so a startup test or an earlier run usually built it already, and a
+run on a current cache costs nothing extra. A list without Community Shaders never gets the extra start. When the
+plugin's version can't be read, the cache counts as out of date: a needless start costs a minute or two at the
+main menu, a missed one a tour during the compile. On the owner's PC on 2026-12-09 the check said "current" for
+both `Default` and `Curation`, as Community Shaders' own log did ("Using disk cache").
+
+Two limits. Community Shaders also compiles a few shaders the first time it meets them in the world; that can't
+be waited out, and the tour's limits allow for it. And a change the check doesn't see (a feature turned off in
+Community Shaders' settings, say) still compiles during the tour, as before: the first stop's 15 minutes cover
+it, and the report gives the compile time anyway.
 
 ## No screen on (2026-12-03)
 
@@ -141,13 +179,16 @@ Mode's prompt instead, and in run 8, with the prompt answered, it passed.
 ## The report
 
 Each place and NPC with ok, crash, froze or not run, and its seconds; each start (new game or loaded save, and
-how it ended); the NPC screenshots (the 3 newest runs are kept); the save check; crash logs; plugins that didn't
-load; log errors and warnings; new files in Overwrite; the mods turned off for the test.
+how it ended); the start for Community Shaders' shaders, when there was one (`warmUp`, apart from the tour's
+starts); how long Community Shaders compiled at the main menu (`shadersSecs`, like the startup test's); the NPC
+screenshots (the 3 newest runs are kept); the save check; crash logs; plugins that didn't load; log errors and
+warnings; new files in Overwrite; the mods turned off for the test.
 
-- **Failed:** the run stopped, a stop didn't pass, the save didn't load (or crashed or froze while loading), a
-  crash log, or a plugin that didn't load.
+- **Failed:** the run stopped, a stop didn't pass, the save didn't load (or crashed or froze while loading), the
+  game crashed at the main menu in the start for the shaders, a crash log, or a plugin that didn't load.
 - **Warnings:** no screen was on (the NPC stops were left out), the game wasn't in front during the NPC stops
-  (no pictures), the save wasn't made, new non-cache files in Overwrite, or log errors.
+  (no pictures), the save wasn't made, Community Shaders was still compiling after 20 minutes (or no main menu
+  came) in the start for the shaders, new non-cache files in Overwrite, or log errors.
 - **Passed:** none of these.
 
 Reports are kept in `.sovngarde/game-tests/`, apart from the startup tests.

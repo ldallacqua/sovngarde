@@ -12,6 +12,7 @@ use chrono::{DateTime, Local};
 use serde::{Deserialize, Serialize};
 
 use crate::constants::{LAB_PROFILE, MO2_PROFILE};
+use crate::ini::IniDocument;
 use crate::workspace::Layout;
 use crate::{Error, Result, launch};
 
@@ -174,6 +175,11 @@ const SKSE_LOG: &str = "skse64.log";
 const SHADERS_LOG: &str = "CommunityShaders.log";
 const SHADERS_START: &str = "Disk cache outdated";
 const SHADERS_DONE: &str = "Saved disk cache info";
+/// Community Shaders' plugin, the cache info it writes after a compile (`Data\ShaderCache\Info.ini`), and the
+/// folder of its features' INIs.
+const SHADERS_DLL: &str = "SKSE/Plugins/CommunityShaders.dll";
+const SHADERS_CACHE_INFO: &str = "ShaderCache/Info.ini";
+const SHADERS_FEATURES: &str = "Shaders/Features";
 
 /// Overwrite folders where mods keep caches they rebuild on their own. New files there are expected:
 /// Community Shaders compiles shaders as the game needs them, and rebuilds its water caches when the
@@ -226,7 +232,7 @@ pub fn run(layout: &Layout, build: Build, progress: &dyn Fn(Phase), cancel: &Ato
         Build::Candidate => launch::play_candidate(layout)?,
     }
     let mut watch = Watch { layout, cancel, misses: 0 };
-    let run = match drive(&mut watch, &logs, &before, progress) {
+    let run = match drive(&mut watch, &logs, before.since, before.clock, progress) {
         Ok(run) => run,
         Err(e) => {
             launch::close_game(layout, CLOSE_TIMEOUT);
@@ -303,14 +309,17 @@ impl Watch<'_> {
     }
 }
 
-fn drive(watch: &mut Watch, logs: &Path, before: &Before, progress: &dyn Fn(Phase)) -> Result<Run> {
+/// Watch a start of the game from Play (at `clock`) to the main menu, then wait there until Community Shaders has
+/// compiled its shaders and the plugins' logs are quiet. Logs changed since `since` are this start's. The game is
+/// left running: the caller closes it.
+fn drive(watch: &mut Watch, logs: &Path, since: SystemTime, clock: Instant, progress: &dyn Fn(Phase)) -> Result<Run> {
     let stopped = |outcome, main_menu_secs| Ok(Run { outcome, main_menu_secs, settled: false });
     loop {
         watch.tick()?;
         if watch.running() {
             break;
         }
-        if before.clock.elapsed() > START_TIMEOUT {
+        if clock.elapsed() > START_TIMEOUT {
             return stopped(Outcome::NotStarted, None);
         }
     }
@@ -319,8 +328,8 @@ fn drive(watch: &mut Watch, logs: &Path, before: &Before, progress: &dyn Fn(Phas
     let loading = Instant::now();
     let menu = loop {
         watch.tick()?;
-        if fresh_text(&logs.join(SKSE_LOG), before.since).is_some_and(|log| log.contains(MAIN_MENU_MARK)) {
-            break before.clock.elapsed().as_secs();
+        if fresh_text(&logs.join(SKSE_LOG), since).is_some_and(|log| log.contains(MAIN_MENU_MARK)) {
+            break clock.elapsed().as_secs();
         }
         if watch.gone() {
             return stopped(Outcome::QuitBeforeMenu, None);
@@ -337,7 +346,7 @@ fn drive(watch: &mut Watch, logs: &Path, before: &Before, progress: &dyn Fn(Phas
         if watch.gone() {
             return stopped(Outcome::QuitAtMenu, Some(menu));
         }
-        let compiling = fresh_text(&logs.join(SHADERS_LOG), before.since).is_some_and(|log| shaders_compiling(&log));
+        let compiling = fresh_text(&logs.join(SHADERS_LOG), since).is_some_and(|log| shaders_compiling(&log));
         let phase = if compiling { Phase::Shaders } else { Phase::Settling };
         if shown != Some(phase) {
             progress(phase);
@@ -562,6 +571,31 @@ pub(crate) fn shader_seconds(log: &str) -> Option<u64> {
     let (start, done) = (time_of(SHADERS_START)?, time_of(SHADERS_DONE)?);
     let secs = if done >= start { done - start } else { done + 86_400.0 - start };
     Some(secs.round() as u64)
+}
+
+/// Whether Community Shaders will use its disk cache, as its own check at start-up decides (2.0.5,
+/// `ShaderCache::ValidateDiskCache`). `info` is its cache info, `plugin` its version as it writes it (`2-0-5-0`),
+/// and `feature` gives the version in a feature's `Shaders\Features\<name>.ini`, when that file has one.
+///
+/// The cache is current when its plugin version is this one and every feature is as cached. A feature cached as
+/// enabled is installed with the same version. One cached as disabled is either not installed, or installed with
+/// the version the cache names: Community Shaders turns some installed features off at run time (Horizon Fix
+/// without its plugin) and still writes their version. A blank version means the feature wasn't installed then.
+pub(crate) fn shader_cache_current(info: &IniDocument, plugin: &str, feature: &dyn Fn(&str) -> Option<String>) -> bool {
+    if info.get("Cache", "PluginVersion") != Some(plugin) {
+        return false;
+    }
+    info.sections().iter().filter(|name| !name.eq_ignore_ascii_case("Cache")).all(|name| {
+        // Read the way Community Shaders' INI library reads a boolean.
+        let enabled = info
+            .get(name, "Enabled")
+            .is_some_and(|v| matches!(v.to_ascii_lowercase().as_str(), "true" | "t" | "yes" | "y" | "on" | "1"));
+        let cached = info.get(name, "Version").unwrap_or_default();
+        match feature(name) {
+            Some(installed) => installed == cached && (enabled || !cached.is_empty()),
+            None => !enabled,
+        }
+    })
 }
 
 /// Seconds since midnight from a line starting `[HH:MM:SS.mmm]`.

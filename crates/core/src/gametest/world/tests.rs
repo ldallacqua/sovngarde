@@ -410,6 +410,8 @@ fn report() -> WorldReport {
         verdict: Verdict::Passed,
         total_secs: 400,
         halt: None,
+        warm_up: None,
+        shaders_secs: None,
         launches: vec![Launch { start: GameStart::NewGame, end: GameEnd::Finished, secs: 300 }],
         tests,
         save_load: SaveLoad::Loaded,
@@ -457,6 +459,71 @@ fn verdict_weighs_tests_the_save_and_the_logs() {
     let mut not_loaded = report();
     not_loaded.save_load = SaveLoad::NotLoaded;
     assert_eq!(verdict(&not_loaded), Verdict::Failed);
+
+    // The start for Community Shaders' shaders: done is nothing to look at, a crash at the main menu fails, and
+    // a compile still running at the limit is a point to look at.
+    let warm_up = |end| {
+        let mut report = report();
+        report.warm_up = Some(Launch { start: GameStart::Neither, end, secs: 400 });
+        report.shaders_secs = Some(380);
+        verdict(&report)
+    };
+    assert_eq!(warm_up(GameEnd::Finished), Verdict::Passed);
+    assert_eq!(warm_up(GameEnd::Crashed), Verdict::Failed);
+    assert_eq!(warm_up(GameEnd::Frozen), Verdict::Warnings);
+}
+
+#[test]
+fn reports_from_before_the_shader_start_still_load() {
+    let mut json = serde_json::to_value(report()).unwrap();
+    let fields = json.as_object_mut().unwrap();
+    assert!(fields.remove("warmUp").is_some() && fields.remove("shadersSecs").is_some());
+    let old: WorldReport = serde_json::from_value(json).unwrap();
+    assert_eq!((old.warm_up, old.shaders_secs), (None, None));
+}
+
+/// A DLL whose version resource says 2.0.5.0, like Community Shaders 2.0.5's.
+fn shaders_dll() -> Vec<u8> {
+    let mut blob = vec![0u8; 64];
+    blob.extend_from_slice(&0xFEEF_04BDu32.to_le_bytes());
+    blob.extend_from_slice(&0x0001_0000u32.to_le_bytes());
+    blob.extend_from_slice(&(2u32 << 16).to_le_bytes());
+    blob.extend_from_slice(&(5u32 << 16).to_le_bytes());
+    blob.extend_from_slice(&[0u8; 32]);
+    blob
+}
+
+#[test]
+fn a_start_for_the_shaders_only_when_community_shaders_cache_is_out_of_date() {
+    let (_dir, layout) = workspace();
+    let shots = layout.internal().join("shots");
+    let profile = layout.mo2().join("profiles").join(Build::Candidate.profile());
+    // No Community Shaders: nothing compiles.
+    prepare_profile(&layout, Build::Candidate, &shots).unwrap();
+    assert!(!shaders_outdated(&layout));
+
+    let mods = layout.mo2_mods();
+    write(&mods.join("Community Shaders").join(SHADERS_DLL), shaders_dll());
+    write(&mods.join("Community Shaders").join(SHADERS_FEATURES).join("TruePBR.ini"), "[Info]\r\nVersion = 1-3-0\r\n");
+    let skylighting = mods.join("Skylighting - Community Shaders").join(SHADERS_FEATURES).join("Skylighting.ini");
+    write(&skylighting, "[Info]\r\nVersion = 1-6-2\r\n");
+    mo2::enable_mod_in(&profile, "Community Shaders").unwrap();
+    mo2::enable_mod_in(&profile, "Skylighting - Community Shaders").unwrap();
+    prepare_profile(&layout, Build::Candidate, &shots).unwrap();
+    // No cache yet.
+    assert!(shaders_outdated(&layout));
+
+    // The cache an earlier start (the startup test, say) left in Overwrite, for every profile.
+    write(
+        &layout.mo2().join("overwrite").join(SHADERS_CACHE_INFO),
+        "\u{feff}[Cache]\r\nPluginVersion = 2-0-5-0\r\n\r\n\r\n[TruePBR]\r\nEnabled = true\r\nVersion = 1-3-0\r\n\r\n\r\n\
+         [Skylighting]\r\nEnabled = true\r\nVersion = 1-6-2\r\n\r\n\r\n[HDRDisplay]\r\nEnabled = false\r\nVersion = \r\n",
+    );
+    assert!(!shaders_outdated(&layout));
+
+    // A feature updated.
+    write(&skylighting, "[Info]\r\nVersion = 1-7-0\r\n");
+    assert!(shaders_outdated(&layout));
 }
 
 #[test]

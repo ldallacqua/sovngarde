@@ -813,6 +813,7 @@ const en = {
     steps: { preparing: "Prepare", loading: "New game", testing: "Tour", saveLoad: "Save", closing: "Close" },
     phase: {
       preparing: "Making the test profile: a copy of the Curation profile, with the test tools.",
+      shaders: "Community Shaders is compiling its shaders at the main menu, so the tour waits. This only happens on the first start after a change.",
       launching: "Starting through Mod Organizer 2.",
       loading: "The game is loading. A new game starts in Riverwood, with no intro.",
       reloading: "A new game starts again, to go on after the crash.",
@@ -845,6 +846,8 @@ const en = {
       notRun: "{n} not run",
       afterCrash: "{n} after a crash",
       noRestart: "No restarts",
+      forShaders: "1 for the shaders",
+      forShadersTime: "1 for the shaders ({time})",
       save: { loaded: "Loads", notSaved: "Not saved", notLoaded: "Didn't load", crashed: "Crashed", frozen: "Froze", notRun: "Not tried" },
     },
     tour: "The tour",
@@ -859,6 +862,9 @@ const en = {
     finding: {
       crashed: "The game crashed at this stop. Sovngarde started it again and skipped it.",
       frozen: "The game stopped answering at this stop. Sovngarde closed it and skipped it.",
+      warmUpTitle: "Shaders before the tour",
+      warmUpCrashed: "The game crashed at the main menu while Community Shaders compiled its shaders, before the tour.",
+      warmUpFrozen: "Community Shaders was still compiling its shaders after 20 minutes, or the main menu didn't come. Sovngarde closed the game and started the tour anyway.",
       saveFailed: "The test's save didn't load.",
       notSaved: "The save didn't finish: the game stopped answering while saving. The tour itself ran.",
       noScreenTitle: "No screen was on",
@@ -1812,6 +1818,7 @@ const pt: Dictionary = {
     steps: { preparing: "Preparar", loading: "Jogo novo", testing: "Passeio", saveLoad: "Save", closing: "Fechar" },
     phase: {
       preparing: "Montando o perfil de teste: uma cópia do perfil Curation, com as ferramentas de teste.",
+      shaders: "O Community Shaders está compilando os shaders no menu principal, e o passeio espera. Isso só acontece na primeira abertura depois de uma mudança.",
       launching: "Abrindo pelo Mod Organizer 2.",
       loading: "O jogo está carregando. Um jogo novo começa em Riverwood, sem a introdução.",
       reloading: "Um jogo novo começa de novo, para seguir depois do crash.",
@@ -1844,6 +1851,8 @@ const pt: Dictionary = {
       notRun: "{n} não rodaram",
       afterCrash: "{n} depois de crash",
       noRestart: "Nenhum reinício",
+      forShaders: "1 para os shaders",
+      forShadersTime: "1 para os shaders ({time})",
       save: { loaded: "Carrega", notSaved: "Não salvou", notLoaded: "Não carregou", crashed: "Crashou", frozen: "Travou", notRun: "Não tentado" },
     },
     tour: "O passeio",
@@ -1858,6 +1867,9 @@ const pt: Dictionary = {
     finding: {
       crashed: "O jogo crashou nesta etapa. O Sovngarde abriu de novo e pulou essa etapa.",
       frozen: "O jogo parou de responder nesta etapa. O Sovngarde fechou e pulou essa etapa.",
+      warmUpTitle: "Shaders antes do passeio",
+      warmUpCrashed: "O jogo crashou no menu principal enquanto o Community Shaders compilava os shaders, antes do passeio.",
+      warmUpFrozen: "O Community Shaders ainda compilava os shaders depois de 20 minutos, ou o menu principal não apareceu. O Sovngarde fechou o jogo e começou o passeio mesmo assim.",
       saveFailed: "O save do teste não carregou.",
       notSaved: "O save não terminou: o jogo parou de responder enquanto salvava. O passeio em si rodou.",
       noScreenTitle: "Nenhuma tela estava ligada",

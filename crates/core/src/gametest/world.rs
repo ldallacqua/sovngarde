@@ -1,6 +1,7 @@
 //! The in-world test: a throwaway game in a hidden MO2 profile. AutoTest (a Nexus mod) visits places and
 //! photographs NPCs with no input. Sovngarde watches AutoTest's status files, starts the game again after a
-//! crash or a freeze and skips the test that broke, then checks that AutoTest's save loads.
+//! crash or a freeze and skips the test that broke, then checks that AutoTest's save loads. When Community
+//! Shaders' cache is out of date, a start before the tour stays at the main menu until its shaders are compiled.
 //!
 //! The tools live only in the test profile: never in the list, the manifest, or the Curation and Default
 //! profiles. See docs/WORLD_TEST.md.
@@ -14,13 +15,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{
-    Before, Build, CLOSE_TIMEOUT, KEEP, Level, LogIssue, OverwriteGroup, POLL, PluginLoad, SKSE_LOG, START_TIMEOUT,
-    Verdict, Watch, changes, crash_logs, fresh_text, issues_in, plugin_loads, reports_dir, scan, skse_log_dir,
+    Before, Build, CLOSE_TIMEOUT, KEEP, Level, LogIssue, Outcome, OverwriteGroup, POLL, PluginLoad, SHADERS_CACHE_INFO,
+    SHADERS_DLL, SHADERS_FEATURES, SHADERS_LOG, SKSE_LOG, START_TIMEOUT, Verdict, Watch, changes, crash_logs, drive,
+    fresh_text, issues_in, plugin_loads, reports_dir, scan, shader_cache_current, shader_seconds, shaders_compiling,
+    skse_log_dir,
 };
 use crate::error::IoContext;
 use crate::ini::IniDocument;
 use crate::workspace::Layout;
-use crate::{Error, Result, archive, launch, mo2, modlist, plugin};
+use crate::{Error, Result, archive, game, launch, mo2, modlist, plugin};
 
 /// The test profile. Made from the build's profile at each run, and removed after it.
 pub const TEST_PROFILE: &str = "SovngardeTest";
@@ -56,7 +59,9 @@ const PROMPT_GLOBALS: &[(&str, &str)] = &[
 ];
 /// Starts of the game for the tour, restarts included.
 const MAX_LAUNCHES: usize = 6;
-/// From the start of the game to AutoTest's first test: loading, maybe Community Shaders' shaders, the new game.
+/// From the start of the game to AutoTest's first test: loading and the new game. Community Shaders compiles its
+/// shaders in a start of their own before the tour ([`Ctx::warm_up`]); this also covers a compile that its check
+/// ([`shaders_outdated`]) didn't foresee.
 const FIRST_TEST_TIMEOUT: Duration = Duration::from_secs(900);
 /// No test status changed this long: the game is frozen.
 const FROZEN_AFTER: Duration = Duration::from_secs(300);
@@ -427,6 +432,14 @@ pub struct WorldReport {
     pub verdict: Verdict,
     pub total_secs: u64,
     pub halt: Option<Halt>,
+    /// The start before the tour that stayed at the main menu while Community Shaders compiled its shaders, when
+    /// its cache was out of date ([`shaders_outdated`]). It isn't one of `launches`.
+    #[serde(default)]
+    pub warm_up: Option<Launch>,
+    /// How long Community Shaders compiled its shaders at the main menu, when it did: in the warm-up start, or in
+    /// a start its check didn't foresee.
+    #[serde(default)]
+    pub shaders_secs: Option<u64>,
     pub launches: Vec<Launch>,
     pub tests: Vec<WorldTest>,
     pub save_load: SaveLoad,
@@ -458,6 +471,9 @@ pub struct WorldReport {
 pub enum WorldPhase {
     /// Tools, test profile, AutoTest's files.
     Preparing,
+    /// Before the tour, a start that stays at the main menu while Community Shaders compiles its shaders (the
+    /// first start after a change to it).
+    Shaders,
     /// Play's work: graphics settings, Steam, MO2.
     Launching,
     /// The game loads and starts a new game, or a save after a restart.
@@ -525,6 +541,8 @@ pub fn run(
         verdict: Verdict::Passed,
         total_secs: before.clock.elapsed().as_secs(),
         halt,
+        warm_up: ctx.warm_up,
+        shaders_secs: ctx.shaders_secs,
         launches: ctx.launches,
         tests,
         save_load,
@@ -582,7 +600,11 @@ fn tour_and_load(
         crash_logs: crash_logs(&ctx.logs),
     };
     let mut watch = Watch { layout, cancel, misses: 0 };
-    let halt = ctx.tour(&mut watch)?;
+    let halt = if shaders_outdated(layout) && ctx.warm_up(&mut watch)? == GameEnd::NotStarted {
+        Some(Halt::NotStarted)
+    } else {
+        ctx.tour(&mut watch)?
+    };
     let save_load = if halt.is_some() {
         SaveLoad::NotRun
     } else if ctx.make_save(&mut watch)? {
@@ -606,6 +628,9 @@ struct Ctx<'a> {
     /// When the last look at AutoTest's statuses began.
     looked: Option<SystemTime>,
     launches: Vec<Launch>,
+    /// The start before the tour for Community Shaders' shaders, when there was one.
+    warm_up: Option<Launch>,
+    shaders_secs: Option<u64>,
     failed_plugins: Vec<PluginLoad>,
     /// A screen is on. Without one, the NPC stops are left out and Engine Fixes' save screenshot fix is off.
     screen: bool,
@@ -638,6 +663,8 @@ impl<'a> Ctx<'a> {
             current: None,
             looked: None,
             launches: Vec::new(),
+            warm_up: None,
+            shaders_secs: None,
             failed_plugins: Vec::new(),
             screen,
             out_of_front: false,
@@ -738,6 +765,35 @@ impl<'a> Ctx<'a> {
 
     fn all_done(&self) -> bool {
         self.tests.iter().all(|t| t.outcome != TestOutcome::NotRun)
+    }
+
+    /// Before the tour, when Community Shaders' cache is out of date ([`shaders_outdated`]): a start with COC On
+    /// Load off, so the game stays at the main menu. It waits there the way the startup test does (the shaders
+    /// compiled, then the logs quiet) and closes the game, so the tour starts on a current cache. Without it the
+    /// stops ran while Community Shaders compiled. Returns how the start ended.
+    fn warm_up(&mut self, watch: &mut Watch) -> Result<GameEnd> {
+        set_new_game(self.layout, false)?;
+        self.show(WorldPhase::Shaders);
+        let (since, clock) = (SystemTime::now() - Duration::from_secs(2), Instant::now());
+        launch::play_profile(self.layout, TEST_PROFILE)?;
+        let run = match drive(watch, &self.logs, since, clock, &|_| {}) {
+            Ok(run) => run,
+            Err(e) => {
+                launch::close_game(self.layout, CLOSE_TIMEOUT);
+                return Err(e);
+            }
+        };
+        let compiling = || fresh_text(&self.logs.join(SHADERS_LOG), since).is_some_and(|log| shaders_compiling(&log));
+        let end = match run.outcome {
+            Outcome::NotStarted => GameEnd::NotStarted,
+            Outcome::QuitBeforeMenu | Outcome::QuitAtMenu => GameEnd::Crashed,
+            Outcome::NoMenu => GameEnd::Frozen,
+            // Still compiling at the limit. Logs that stay busy after the compile don't matter here.
+            Outcome::MainMenu if !run.settled && compiling() => GameEnd::Frozen,
+            Outcome::MainMenu => GameEnd::Finished,
+        };
+        self.warm_up = Some(self.end_start(since, clock, end, false)?);
+        Ok(end)
     }
 
     /// Start the game until AutoTest has run every test, restarting it after a crash or a freeze. Each start is
@@ -924,6 +980,14 @@ impl<'a> Ctx<'a> {
     /// `in_world`: AutoTest's scripts ran, so a game started even when SKSE logged no new game (`coc` from the
     /// main menu doesn't send that message).
     fn after_launch(&mut self, since: SystemTime, clock: Instant, end: GameEnd, in_world: bool) -> Result<()> {
+        let launch = self.end_start(since, clock, end, in_world)?;
+        self.launches.push(launch);
+        Ok(())
+    }
+
+    /// [`Ctx::after_launch`] without counting the start among the tour's: the plugins that didn't load, how long
+    /// Community Shaders compiled, and how the start went.
+    fn end_start(&mut self, since: SystemTime, clock: Instant, end: GameEnd, in_world: bool) -> Result<Launch> {
         settle(self.layout);
         let log = fresh_text(&self.logs.join(SKSE_LOG), since).unwrap_or_default();
         for failed in plugin_loads(&log).into_iter().filter(|p| !p.loaded) {
@@ -931,12 +995,15 @@ impl<'a> Ctx<'a> {
                 self.failed_plugins.push(failed);
             }
         }
+        if let Some(secs) = fresh_text(&self.logs.join(SHADERS_LOG), since).and_then(|log| shader_seconds(&log)) {
+            *self.shaders_secs.get_or_insert(0) += secs;
+        }
         let start = match game_start(&log) {
             GameStart::Neither if in_world => GameStart::NewGame,
             start => start,
         };
-        self.launches.push(Launch { start, end, secs: clock.elapsed().as_secs() });
-        take_back(self.layout)
+        take_back(self.layout)?;
+        Ok(Launch { start, end, secs: clock.elapsed().as_secs() })
     }
 }
 
@@ -1018,14 +1085,17 @@ fn has_save(layout: &Layout, since: SystemTime) -> bool {
 fn verdict(report: &WorldReport) -> Verdict {
     let broken = report.tests.iter().any(|t| t.outcome != TestOutcome::Passed);
     let load_failed = matches!(report.save_load, SaveLoad::NotLoaded | SaveLoad::Crashed | SaveLoad::Frozen);
+    let warm_up = report.warm_up.map(|start| start.end);
     if report.halt.is_some()
         || broken
         || load_failed
+        || warm_up == Some(GameEnd::Crashed)
         || !report.crash_logs.is_empty()
         || !report.failed_plugins.is_empty()
     {
         Verdict::Failed
     } else if report.save_load != SaveLoad::Loaded
+        || warm_up == Some(GameEnd::Frozen)
         || report.no_screen
         || report.not_in_front
         || report.overwrite.iter().any(|g| g.new > 0 && !g.cache)
@@ -1246,6 +1316,27 @@ fn winning_file(layout: &Layout, rel: &str) -> Option<PathBuf> {
         .filter(|m| m.enabled && m.managed && !is_test_mod(&m.name))
         .map(|m| mods.join(&m.name).join(rel))
         .find(|p| p.is_file())
+}
+
+/// Whether Community Shaders will compile its shaders at the main menu of the test profile's next start: it is
+/// in the profile, and its cache info doesn't match what is installed ([`shader_cache_current`]). Overwrite holds
+/// the cache for every profile, so the startup test or an earlier run may have built it already. When the plugin's
+/// version can't be read, the cache counts as out of date: a needless warm-up costs one start, a missed one a tour
+/// during the compile.
+fn shaders_outdated(layout: &Layout) -> bool {
+    let Some(dll) = winning_file(layout, SHADERS_DLL) else { return false };
+    let Ok(version) = game::read_exe_version(&dll) else { return true };
+    let plugin = format!("{}-{}-{}-{}", version.major, version.minor, version.patch, version.build);
+    // The game sees Overwrite's copy first.
+    let over = layout.mo2().join("overwrite").join(SHADERS_CACHE_INFO);
+    let info = if over.is_file() { Some(over) } else { winning_file(layout, SHADERS_CACHE_INFO) };
+    let Some(info) = info.and_then(|path| IniDocument::load(&path).ok()) else { return true };
+    let feature = |name: &str| {
+        let path = winning_file(layout, &format!("{SHADERS_FEATURES}/{name}.ini"))?;
+        let version = IniDocument::load(&path).ok()?.get("Info", "Version")?.to_owned();
+        (!version.is_empty()).then_some(version)
+    };
+    !shader_cache_current(&info, &plugin, &feature)
 }
 
 /// [`RUN_PLUGIN`]: the globals of [`PROMPT_GLOBALS`] whose plugin is in the test profile, set to 1. It loads
