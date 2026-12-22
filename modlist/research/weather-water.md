@@ -350,12 +350,15 @@ that is undecided. Its page also asks for Helios (181533), left out: it edits in
   game on 2026-12-09, set interior auto exposure to `AdaptationRange` -2.43 to 0. A saved setting wins over the
   preset's (`SceneSettingsManager::OverlayAllEntries`, 2.0.8), and Golden Hour asks for -5.5 to 2.5. So the darkest
   rooms get up to 3 stops less. It dates from the round with the bright interiors above, whose cause is now hidden.
-  The list doesn't ship it. The owner had it removed the same day (a copy is in `.sovngarde/backups/`). At 11:00 the
+  The list doesn't ship it. It was removed for a comparison the same day. At 11:00 the
   same corner of Understone Keep went from 0.02 to 0.14 of full brightness, and Dragonsreach from about 0.16 to 0.30.
   Caves and ruins, from the same spot with and without the setting (still views at noon, 36 views in 9 places): 0.01 to
   0.07 with it, 0.03 to 0.25 without, 3 to 6 times brighter. Lamps and light shafts keep their contrast, and the
-  darkest corner of Embershard Mine is still nearly black (0.03). Whether that is the right level with Lux is the
-  owner's look.
+  darkest corner of Embershard Mine is still nearly black (0.03).
+  **Decided (the owner, 2026-12-22): the darker interiors, with the setting.** Without it more is visible, but light
+  seems to come from where there is no light: auto exposure lifts the whole picture. The setting is back in Overwrite,
+  so only this PC has it. **Open:** the list has to bring it (`AdaptationRange` -2.43 to 0, interiors only) together
+  with Golden Hour, or players get the bright version.
 - **Nights differ a lot.** The same place at the same hour averages 0.08 to 0.19 of full brightness, and Riverwood
   0.10 in one visit and 0.31 in another, almost an overcast day with stars. Interior settings don't leak outdoors: they
   are worked out again on every change of place (`ResolveAndApply`). The weather is the likely cause, not proven:
