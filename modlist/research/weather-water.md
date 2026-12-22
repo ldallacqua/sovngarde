@@ -344,6 +344,18 @@ Blackreach's weather among them). Simplicity of Sea still drops USSEP's flag on 
 **Open:** Golden Hour applies only after the player picks it in Community Shaders' menu (Presets). How the list does
 that is undecided. Its page also asks for Helios (181533), left out: it edits interior light, as Lux does.
 
+**Pictures at 22:00** (2026-12-22, four visits, Golden Hour active):
+
+- **Dark interiors: a saved setting, not the preset** [R]. `SceneSettings/SceneManager.json` in Overwrite, saved in the
+  game on 2026-12-09, sets interior auto exposure to `AdaptationRange` -2.43 to 0. A saved setting wins over the
+  preset's (`SceneSettingsManager::OverlayAllEntries`, 2.0.8), and Golden Hour asks for -5.5 to 2.5. So the darkest
+  rooms get up to 3 stops less. It dates from the round with the bright interiors above, whose cause is now hidden.
+  The owner decides whether to clear it. The list doesn't ship it.
+- **Nights differ a lot.** The same place at the same hour averages 0.08 to 0.19 of full brightness, and Riverwood
+  0.10 in one visit and 0.31 in another, almost an overcast day with stars. Interior settings don't leak outdoors: they
+  are worked out again on every change of place (`ResolveAndApply`). The weather is the likely cause, not proven:
+  Golden Hour has its own settings per weather, and a visit can't choose the weather yet.
+
 ## Not verified
 
 - Every look: the owner's test, with "Play release candidate". A day, a night, a storm, snow in Winterhold, the Sea
