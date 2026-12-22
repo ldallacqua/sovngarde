@@ -56,7 +56,8 @@ the conflicts, and test days, nights, storms, snow and water before writing the 
 
 1. The weather: Azurite III with Azurite III CS (recommended), Obsidian with Obsidian CS (the old pick, not updated
    for 2.0), or the vanilla weathers the list runs today (what Community Shaders' default presets are tuned for).
-2. LOD: whether to start the DynDOLOD round (a decision record: run it on the player's PC, or do without).
+2. LOD: whether to start the DynDOLOD round (a decision record: run it on the player's PC, or do without). Started on
+   2026-12-22: [lod.md](lod.md).
 
 **To download (round 1):**
 
