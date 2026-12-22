@@ -42,7 +42,7 @@ fn workspace() -> (tempfile::TempDir, Layout) {
 fn test_profile_drops_new_game_starts_and_adds_the_tools() {
     let (_dir, layout) = workspace();
     let shots = layout.internal().join("game-tests").join("shots").join("run");
-    let disabled = prepare_profile(&layout, Build::Candidate, &shots).unwrap();
+    let disabled = prepare_profile(&layout, Build::Candidate, &shots, &Options::default()).unwrap();
     assert_eq!(disabled.mods, [LAL_MOD]);
     assert_eq!(disabled.plugins, [LAL, "LAL Patch.esp"]);
 
@@ -82,9 +82,9 @@ fn test_profile_drops_new_game_starts_and_adds_the_tools() {
 fn test_profile_is_made_new_at_each_run() {
     let (_dir, layout) = workspace();
     let shots = layout.internal().join("shots");
-    prepare_profile(&layout, Build::Candidate, &shots).unwrap();
+    prepare_profile(&layout, Build::Candidate, &shots, &Options::default()).unwrap();
     write(&test_profile(&layout).join("saves").join("auto_test.ess"), "old");
-    prepare_profile(&layout, Build::Candidate, &shots).unwrap();
+    prepare_profile(&layout, Build::Candidate, &shots, &Options::default()).unwrap();
     let plugins = read(&test_profile(&layout).join("plugins.txt"));
     assert_eq!(plugins.matches("AutoTest.esp").count(), 1);
     assert!(!test_profile(&layout).join("saves").join("auto_test.ess").exists());
@@ -94,7 +94,7 @@ fn test_profile_is_made_new_at_each_run() {
 fn test_profile_needs_the_builds_profile() {
     let dir = tempfile::tempdir().unwrap();
     let layout = Layout::new(dir.path());
-    let err = prepare_profile(&layout, Build::List, &dir.path().join("shots")).unwrap_err();
+    let err = prepare_profile(&layout, Build::List, &dir.path().join("shots"), &Options::default()).unwrap_err();
     assert!(matches!(err, Error::Precondition(_)), "{err}");
 }
 
@@ -148,7 +148,7 @@ fn run_mod_keeps_the_players_shader_settings() {
     let own = layout.mo2_mods().join("Player Settings").join(SHADERS_SETTINGS);
     write(&own, player);
     mo2::enable_mod_in(&layout.mo2().join("profiles").join(Build::Candidate.profile()), "Player Settings").unwrap();
-    prepare_profile(&layout, Build::Candidate, &shots).unwrap();
+    prepare_profile(&layout, Build::Candidate, &shots, &Options::default()).unwrap();
     run_mod(&layout, true);
     let copy: Value = serde_json::from_str(&read(&layout.mo2_mods().join(RUN_MOD).join(SHADERS_SETTINGS))).unwrap();
     assert_eq!(copy["Menu"], json!({ "FirstTimeSetupCompleted": true, "ScreenshotKey": SHADERS_SCREENSHOT_KEY }));
@@ -179,7 +179,7 @@ fn without_a_screen_engine_fixes_save_screenshots_are_off() {
     let own = layout.mo2_mods().join("SSE Engine Fixes").join(ENGINE_FIXES_TOML);
     write(&own, toml);
     mo2::enable_mod_in(&layout.mo2().join("profiles").join(Build::Candidate.profile()), "SSE Engine Fixes").unwrap();
-    prepare_profile(&layout, Build::Candidate, &shots).unwrap();
+    prepare_profile(&layout, Build::Candidate, &shots, &Options::default()).unwrap();
     let copy = layout.mo2_mods().join(RUN_MOD).join(ENGINE_FIXES_TOML);
     // With a screen, the build's own setting is tested.
     run_mod(&layout, true);
@@ -194,7 +194,7 @@ fn without_a_screen_engine_fixes_save_screenshots_are_off() {
 fn run_plugin_answers_survival_modes_prompt() {
     let (_dir, layout) = workspace();
     let shots = layout.internal().join("shots");
-    prepare_profile(&layout, Build::Candidate, &shots).unwrap();
+    prepare_profile(&layout, Build::Candidate, &shots, &Options::default()).unwrap();
     let profile = test_profile(&layout);
     let esp = layout.mo2_mods().join(RUN_MOD).join(RUN_PLUGIN);
     // Without Survival Mode, there is nothing to answer.
@@ -229,13 +229,13 @@ fn run_plugin_answers_survival_modes_prompt() {
 #[test]
 fn a_visit_goes_only_where_asked_at_the_hour_asked() {
     let (_dir, layout) = workspace();
-    prepare_profile(&layout, Build::Candidate, &layout.internal().join("shots")).unwrap();
+    prepare_profile(&layout, Build::Candidate, &layout.internal().join("shots"), &Options::default()).unwrap();
     write(
         &layout.stock_game().join("Data").join("Skyrim.esm"),
         crate::plugin::tests::plugin_with_globals(&[], &[(0x38, HOUR_GLOBAL)]),
     );
     let visit = ["riverwood", "Tamriel/-14/15", "Tamriel/4/-12", "Skyrim.esm/0x13BA1"].map(String::from).to_vec();
-    let options = Options { visit, hour: Some(22.0) };
+    let options = Options { visit, hour: Some(22.0), still: false };
     let tests = stops(&options, true).unwrap();
     // Riverwood by its label and by its cell is one stop, and Belethor is the tour's own once the id is read.
     let names: Vec<(&str, &str)> = tests.iter().map(|t| (t.name.as_str(), t.label.as_str())).collect();
@@ -258,9 +258,9 @@ fn a_visit_goes_only_where_asked_at_the_hour_asked() {
 
     // The name ends up in a console command.
     for bad in ["", "coc Riverwood", "Tamriel/1", "Tamriel/a/b", "a;qqq", "Skyrim.esm/x", "../a.esp/1"] {
-        assert!(stops(&Options { visit: vec![bad.into()], hour: None }, true).is_err(), "{bad}");
+        assert!(stops(&Options { visit: vec![bad.into()], ..Options::default() }, true).is_err(), "{bad}");
     }
-    let npc = Options { visit: vec!["Lydia".into()], hour: None };
+    let npc = Options { visit: vec!["Lydia".into()], ..Options::default() };
     assert!(stops(&npc, true).is_ok() && stops(&npc, false).is_err());
 }
 
@@ -480,6 +480,7 @@ fn report() -> WorldReport {
             secs: Some(6),
             screenshot: None,
             pictures: vec![],
+            still: None,
         })
         .collect();
     WorldReport {
@@ -586,7 +587,7 @@ fn a_start_for_the_shaders_only_when_community_shaders_cache_is_out_of_date() {
     let shots = layout.internal().join("shots");
     let profile = layout.mo2().join("profiles").join(Build::Candidate.profile());
     // No Community Shaders: nothing compiles.
-    prepare_profile(&layout, Build::Candidate, &shots).unwrap();
+    prepare_profile(&layout, Build::Candidate, &shots, &Options::default()).unwrap();
     assert!(!shaders_outdated(&layout));
 
     let mods = layout.mo2_mods();
@@ -596,7 +597,7 @@ fn a_start_for_the_shaders_only_when_community_shaders_cache_is_out_of_date() {
     write(&skylighting, "[Info]\r\nVersion = 1-6-2\r\n");
     mo2::enable_mod_in(&profile, "Community Shaders").unwrap();
     mo2::enable_mod_in(&profile, "Skylighting - Community Shaders").unwrap();
-    prepare_profile(&layout, Build::Candidate, &shots).unwrap();
+    prepare_profile(&layout, Build::Candidate, &shots, &Options::default()).unwrap();
     // No cache yet.
     assert!(shaders_outdated(&layout));
 
@@ -669,4 +670,63 @@ fn tools_mod_leaves_out_sources_and_readmes() {
     assert!(!keep_tool_file(Path::new("Source/Scripts/AutoTest_Log.psc")));
     assert!(!keep_tool_file(Path::new("Readme - PapyrusUtilSE.txt")));
     assert!(is_test_mod("sovngarde test tools") && !is_test_mod("SkyUI"));
+}
+
+#[test]
+fn a_still_visit_runs_batch_files_and_names_its_pictures_by_the_view() {
+    let (_ws, layout) = workspace();
+    let options = Options { visit: vec!["Bleak Falls Barrow@90".into()], still: true, ..Options::default() };
+    prepare_profile(&layout, Build::Candidate, &layout.internal().join("shots"), &options).unwrap();
+    let ini = IniDocument::load(&test_profile(&layout).join("Skyrim.ini")).unwrap();
+    assert_eq!(ini.get("Controls", "fMouseHeadingXScale"), Some("0"));
+    assert_eq!(options.hour(), Some(still::HOUR));
+    let mut tests = stops(&options, true).unwrap();
+    let names: Vec<(&str, &str)> = tests.iter().map(|t| (t.name.as_str(), t.label.as_str())).collect();
+    assert_eq!(
+        names,
+        [
+            ("coc BleakFallsBarrow01", "Bleak Falls Barrow"),
+            ("player.setangle x 0", "Bleak Falls Barrow"),
+            ("player.setangle z 90", "Bleak Falls Barrow, 90°")
+        ]
+    );
+    for bad in ["Lydia", "Riverwood@up"] {
+        assert!(stops(&Options { visit: vec![bad.into()], ..options.clone() }, true).is_err(), "{bad}");
+    }
+    assert!(stops(&Options { visit: Vec::new(), ..options.clone() }, true).is_err());
+
+    // Without AutoTest's own script there is nothing to change.
+    assert!(write_run_mod(&layout, true, &tests, &options).is_err());
+    let path = layout.mo2_mods().join(TOOLS_MOD).join(still::SCRIPT);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, still::tests::autotest_script()).unwrap();
+    write(
+        &layout.stock_game().join("Data").join("Skyrim.esm"),
+        crate::plugin::tests::plugin_with_globals(&[], &[(0x38, HOUR_GLOBAL), (0x3A, still::TIME_SCALE.0)]),
+    );
+    write_run_mod(&layout, true, &tests, &options).unwrap();
+    let run = layout.mo2_mods().join(RUN_MOD);
+    assert_eq!(
+        std::fs::read(run.join(still::SCRIPT)).unwrap(),
+        still::patch(&still::tests::autotest_script()).unwrap()
+    );
+    assert_eq!(plugin::find_global(&run.join(RUN_PLUGIN), still::TIME_SCALE.0).unwrap().unwrap().form_id, 0x3A);
+
+    // One picture per view: the last before the next step turns the player.
+    let dir = tempfile::tempdir().unwrap();
+    let base = SystemTime::now() - Duration::from_secs(60);
+    let at = |secs: u64| Some(base + Duration::from_secs(secs));
+    let frames: Vec<Frame> = (0..8)
+        .map(|i| {
+            let file = format!("{}{i}.jpg", camera::PREFIX);
+            write(&dir.path().join(&file), i.to_string());
+            Frame { at: at(i).unwrap(), file, oddity: None }
+        })
+        .collect();
+    tests.iter_mut().for_each(|t| t.outcome = TestOutcome::Passed);
+    let odd = give_pictures(&mut tests, &[at(0), at(2), at(4)], &[at(2), at(4), at(8)], &frames, dir.path(), &options);
+    assert!(odd.is_empty() && tests[0].pictures.is_empty() && tests[1].pictures.is_empty());
+    assert_eq!(tests[2].pictures, ["still-bleakfallsbarrow01-090.jpg"]);
+    assert_eq!(read(&dir.path().join("still-bleakfallsbarrow01-090.jpg")), "7");
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
 }

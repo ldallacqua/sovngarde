@@ -248,6 +248,7 @@ What the commands print from Nexus (versions, requirements, file lists, descript
 | Record conflicts: what a plugin's change loses | `curate records` (SSEEdit, no click); `curate sseedit --open` to look by hand | Exists |
 | Fixes and water a load order undoes | `curate reverts`; `modlist lint` warns of water seams | Exists |
 | See a place in the game after a change | `test --world --candidate --visit <place>` ([WORLD_TEST.md](../WORLD_TEST.md)) | Exists |
+| Compare a place before and after a change | `--still` on the visit, then `scripts/compare-shots.ps1` ([WORLD_TEST.md](../WORLD_TEST.md)) | Exists |
 | Clean Bethesda's dirty plugins | `curate clean --write`; the `modlist` step repeats it for players | Exists ([0002](../../modlist/decisions/0002-clean-official-plugins.md)) |
 | Generated outputs: PGPatcher | `curate pgpatcher` in the lab | Exists in the lab ([0003](../../modlist/decisions/0003-pgpatcher-on-the-players-pc.md)). The `modlist` step for players: not yet |
 | Load order suggestion | `curate sort` (LOOT's library, through `sovngarde-loot`, with the list's rules) | Exists. Players' machines never run LOOT ("Load order" in [../MODLIST.md](../MODLIST.md)) |

@@ -240,12 +240,15 @@ fn tool_definitions() -> Vec<Value> {
              SKSE \
              plugins that didn't load, crash logs, log errors, Overwrite, and the mods the test profile turned off. \
              Takes 5 to 40 minutes. With visit, only the places asked for, each with 8 pictures, and no save check: \
-             the way to look at a place after a change (2 minutes).",
+             the way to look at a place after a change (2 minutes). With still too, the player stands at one spot and \
+             looks one way per picture (still-<place>-<heading>.jpg), the same in every run: compare a place before \
+             and after a change.",
             json!({
                 "candidate": { "type": "boolean", "description": "Test the release candidate (Curation profile). Default: false" },
                 "world": { "type": "boolean", "description": "Run the in-world test instead. Default: false" },
                 "visit": { "type": "array", "items": { "type": "string" }, "description": "With world: go only to these. A stop of the tour (Riverwood), an outdoor cell (Tamriel/4/-12), a cell's editor ID, or an NPC (Skyrim.esm/0x13BA1)" },
-                "hour": { "type": "number", "description": "With world: the hour the new game starts at, 0 to 24" }
+                "hour": { "type": "number", "description": "With world: the hour the new game starts at, 0 to 24" },
+                "still": { "type": "boolean", "description": "With visit: the four sides of each place from one fixed spot, at noon (or hour) in clear weather. Or choose the view: Place@heading (0 north, 90 east), or stand at an object: Place@0xID, Place@0xID,heading" }
             }),
             &[],
         ),
@@ -700,6 +703,7 @@ fn run_tool(workspace: &Option<PathBuf>, name: &str, args: &Value) -> Result<Val
                 let options = gametest::world::Options {
                     visit: list_arg(args, "visit"),
                     hour: args.get("hour").and_then(Value::as_f64).map(|h| h as f32),
+                    still: args.get("still").and_then(Value::as_bool).unwrap_or(false),
                 };
                 let report = gametest::world::run(&layout, build, &options, &|_| {}, &AtomicBool::new(false))?;
                 let mut value = serde_json::to_value(&report)?;

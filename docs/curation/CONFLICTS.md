@@ -83,7 +83,7 @@ seconds and with no program. **Run it after every sort.** It reports:
   plugin's records, `--all` every record.
 
 To see a place in the game, [visit it](../WORLD_TEST.md): `sovngarde test --world --candidate --visit
-Tamriel/25/-17`.
+Tamriel/25/-17`. Add `--still` before and after a change to get the same picture twice.
 
 **To look by hand,** `curate sseedit --open` starts SSEEdit with every plugin of `Curation` loaded. Look, never
 save: the plugins in its Data folder are the mods' own files. Every 14 days SSEEdit first shows a message from its

@@ -109,6 +109,10 @@ enum Command {
         /// With --world: the hour the new game starts at (0 to 24).
         #[arg(long, requires = "world")]
         hour: Option<f32>,
+        /// With --visit: stand still and photograph the four sides, the same in every run, to compare a change. Choose
+        /// a view with Place@heading (90 is east), or stand at an object with Place@0xID or Place@0xID,heading. Noon and clear weather, or --hour.
+        #[arg(long, requires = "visit")]
+        still: bool,
         #[arg(long)]
         json: bool,
     },
@@ -2156,7 +2160,7 @@ fn main() -> Result<()> {
                 println!("Launching Skyrim through Mod Organizer 2…");
             }
         }
-        Command::Test { candidate, world, visit, hour, json } => {
+        Command::Test { candidate, world, visit, hour, still, json } => {
             let build = if candidate { gametest::Build::Candidate } else { gametest::Build::List };
             if world {
                 eprintln!(
@@ -2167,7 +2171,7 @@ fn main() -> Result<()> {
                 let report = gametest::world::run(
                     &layout,
                     build,
-                    &gametest::world::Options { visit, hour },
+                    &gametest::world::Options { visit, hour, still },
                     &print_world_progress,
                     &AtomicBool::new(false),
                 )?;

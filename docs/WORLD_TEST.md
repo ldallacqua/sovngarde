@@ -162,7 +162,7 @@ folder under `.sovngarde/game-tests/shots/`.
 
 `sovngarde test --world --candidate --visit Tamriel/25/-17 --visit Lydia --hour 13` goes only to those places and
 photographs each one, in about 2 minutes. Use it after a change to a place, or to look into a report. MCP:
-`test_game` with `world: true`, `visit` and `hour`; `shotsDir` in the answer is where the pictures are.
+`test_game` with `world: true`, `visit`, `still` and `hour`; `shotsDir` in the answer is where the pictures are.
 
 - A visit is a stop of the tour by name ("Riverwood"), an outdoor cell (`Tamriel/4/-12`: a position divided by 4096,
   rounded down), an indoor cell's editor ID, or an NPC (`Skyrim.esm/0x13BA1`).
@@ -172,6 +172,36 @@ photographs each one, in about 2 minutes. Use it after a change to a place, or t
   the app keeps showing the last whole test.
 
 The first visits, on 2026-12-22, showed Riverwood's river without its seam from every side, the wheel included.
+
+## Still views: the same picture before and after a change
+
+In a visit the camera turns, so two runs never show the same picture. With `--still` the player stands at one exact
+spot in first person and looks one exact way per picture:
+
+`sovngarde test --world --candidate --still --visit "Bleak Falls Barrow" --visit "Mzulft01@90"`
+
+| Visit | Pictures |
+| --- | --- |
+| `Place` | From where the game puts the player on arrival (always the same spot): north, east, south, west |
+| `Place@90` | Only that way: compass degrees, 0 is north and 90 east |
+| `Place@0x46E96` | Standing at that object, the four sides |
+| `Place@0x46E96,90` | Standing at that object, that way |
+
+- A last number tilts the view: `Place@90,-10` looks 10 degrees up. Places only, not NPCs.
+- The object is any placed reference, by the ID the console shows. `XMarkerHeading` markers are good spots: the game
+  stands NPCs on them. For Skyrim.esm the ID is the one in SSEEdit.
+- It is always noon, or `--hour`, and the clock hardly moves. Outdoors the weather is clear (`SkyrimClear`). NPCs
+  stand still, the HUD is hidden and the mouse doesn't turn the player. NPCs, fire, dust and fog still differ a little between runs.
+- The pictures are `still-<place>-<way>.jpg`, the same names in every run. A place takes about 20 seconds.
+- **Compare two runs** with `scripts/compare-shots.ps1 -Before <run folder> -After <run folder> -Out <folder>`: each
+  view's brightness before and after, how much the picture itself differs, and the pairs side by side. Only the 6
+  newest run folders are kept. On 2026-12-22 the same view in two runs differed by 0 to 0.03, and its brightness by
+  0.002 at most. Two views turned by a bump of the mouse gave 0.16 and 0.36; since then the mouse is off.
+
+How it works (`gametest::still`): the run mod gets a copy of AutoTest's places script with four of its strings changed.
+It doesn't start the turning camera, and it runs each test's name as a console command, where it put `coc` before it.
+So a place is a few tests (`coc`, `player.moveto`, `player.setangle`), 3 seconds each. If the game breaks in one, the
+rest of that place is skipped. The first try gave the console batch files instead; `bat` from a script crashes the game.
 
 ## Run 9 (the owner's, game in front)
 
@@ -213,7 +243,7 @@ warnings; new files in Overwrite; the mods turned off for the test.
 
 Reports are kept in `.sovngarde/game-tests/`, apart from the startup tests.
 
-CLI: `sovngarde test --world [--candidate] [--visit <place>] [--hour <h>] [--json]`. MCP: `test_game` with `world: true`. The app: an
+CLI: `sovngarde test --world [--candidate] [--visit <place>] [--still] [--hour <h>] [--json]`. MCP: `test_game` with `world: true`. The app: an
 "In-world test" panel on the Ready screen, under the startup test (`test_world`, `last_world_test`,
 `open_world_shots`, `cancel_game_test`; progress on `sovngarde://world-test`). One game test runs at a time.
 

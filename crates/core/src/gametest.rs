@@ -684,6 +684,7 @@ fn save(layout: &Layout, report: &Report) -> Result<()> {
 }
 
 pub mod camera;
+pub mod still;
 pub mod world;
 
 #[cfg(test)]

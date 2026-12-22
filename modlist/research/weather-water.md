@@ -352,11 +352,15 @@ that is undecided. Its page also asks for Helios (181533), left out: it edits in
   rooms get up to 3 stops less. It dates from the round with the bright interiors above, whose cause is now hidden.
   The list doesn't ship it. The owner had it removed the same day (a copy is in `.sovngarde/backups/`). At 11:00 the
   same corner of Understone Keep went from 0.02 to 0.14 of full brightness, and Dragonsreach from about 0.16 to 0.30.
-  Whether that is now the right level with Lux is the owner's look.
+  Caves and ruins, from the same spot with and without the setting (still views at noon, 36 views in 9 places): 0.01 to
+  0.07 with it, 0.03 to 0.25 without, 3 to 6 times brighter. Lamps and light shafts keep their contrast, and the
+  darkest corner of Embershard Mine is still nearly black (0.03). Whether that is the right level with Lux is the
+  owner's look.
 - **Nights differ a lot.** The same place at the same hour averages 0.08 to 0.19 of full brightness, and Riverwood
   0.10 in one visit and 0.31 in another, almost an overcast day with stars. Interior settings don't leak outdoors: they
   are worked out again on every change of place (`ResolveAndApply`). The weather is the likely cause, not proven:
-  Golden Hour has its own settings per weather, and a visit can't choose the weather yet.
+  Golden Hour has its own settings per weather, and a visit can't choose the weather yet. Still views
+  (`--still`) always have clear weather.
 
 ## Not verified
 

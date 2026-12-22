@@ -51,7 +51,7 @@ cargo build -p sovngarde-loot                   # once, for `curate sort` (curat
 cargo run -p sovngarde-cli -- curate conflicts  # what the lab's trial mods share with other mods
 cargo run -p sovngarde-cli -- curate records    # what their records lose, through SSEEdit (`curate sseedit` installs it)
 cargo run -p sovngarde-cli -- curate reverts    # fixes and river water the load order undoes, in seconds (after every sort)
-cargo run -p sovngarde-cli -- test --world --candidate --visit Tamriel/4/-12  # go to a place in the game and photograph it
+cargo run -p sovngarde-cli -- test --world --candidate --visit Tamriel/4/-12  # go to a place in the game and photograph it (`--still`: the same view every run)
 cargo run -p sovngarde-cli -- curate clean      # clean Bethesda's dirty plugins with SSEEdit (`--write` records them)
 cargo run -p sovngarde-cli -- curate pgpatcher  # run PGPatcher for the release candidate (`--yes` installs it first)
 cargo run -p sovngarde-cli -- curate order      # the lab's load order against modlist.toml (`--write` copies it)

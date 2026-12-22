@@ -2,7 +2,8 @@
 //! photographs NPCs with no input. Sovngarde watches AutoTest's status files, starts the game again after a
 //! crash or a freeze and skips the test that broke, then checks that AutoTest's save loads. When Community
 //! Shaders' cache is out of date, a start before the tour stays at the main menu until its shaders are compiled.
-//! [`camera`] takes pictures of every stop. A **visit** ([`Options::visit`]) goes only to the places asked for.
+//! [`camera`] takes pictures of every stop. A **visit** ([`Options::visit`]) goes only to the places asked for,
+//! and with [`Options::still`] the player stands still there, so two runs give the same pictures ([`still`]).
 //!
 //! The tools live only in the test profile: never in the list, the manifest, or the Curation and Default
 //! profiles. See docs/WORLD_TEST.md.
@@ -16,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::camera::{self, Camera, Frame, Oddity};
+use super::still;
 use super::{
     Before, Build, CLOSE_TIMEOUT, KEEP, Level, LogIssue, Outcome, OverwriteGroup, POLL, PluginLoad, SHADERS_CACHE_INFO,
     SHADERS_DLL, SHADERS_FEATURES, SHADERS_LOG, SKSE_LOG, START_TIMEOUT, Verdict, Watch, changes, crash_logs, drive,
@@ -87,6 +89,8 @@ const PICTURES: usize = 3;
 const VISIT_PICTURES: usize = 8;
 /// A place fades in from black: its pictures start this long after AutoTest's camera does.
 const FADE: Duration = Duration::from_millis(1500);
+/// A still view's picture is from at least this long before the next step turns the player.
+const STILL_MARGIN: Duration = Duration::from_millis(500);
 /// The hour of the day, in Skyrim.esm.
 const HOUR_GLOBAL: &str = "GameHour";
 /// SKSE's messages for a loaded save and a new game, in `skse64.log`.
@@ -352,11 +356,23 @@ pub struct Options {
     pub visit: Vec<String>,
     /// The hour the new game starts at (0 to 24), to see a place at night.
     pub hour: Option<f32>,
+    /// With `visit`: the player stands at one spot and looks one way per picture, always the same ([`still`]). A place
+    /// may say where after an `@` ([`still::parse`]).
+    pub still: bool,
 }
 
 impl Options {
     fn turn_secs(&self) -> u64 {
-        if self.visit.is_empty() { TURN_SECS } else { VISIT_TURN_SECS }
+        match (self.still, self.visit.is_empty()) {
+            (true, _) => still::SECS,
+            (_, true) => TURN_SECS,
+            _ => VISIT_TURN_SECS,
+        }
+    }
+
+    /// The hour the game gets. Still pictures always have one.
+    fn hour(&self) -> Option<f32> {
+        self.hour.or(self.still.then_some(still::HOUR))
     }
 }
 
@@ -370,14 +386,23 @@ fn stops(options: &Options, screen: bool) -> Result<Vec<WorldTest>> {
         secs: None,
         screenshot: None,
         pictures: Vec::new(),
+        still: None,
     };
     let known = |s: &Stop| test(s.suite, s.name.into(), s.label.into());
     let mut all: Vec<WorldTest> = Vec::new();
     if options.visit.is_empty() {
         all.extend(TOUR.iter().map(known));
     }
-    for asked in &options.visit {
-        let asked = asked.trim();
+    if options.still && options.visit.is_empty() {
+        return Err(Error::Precondition("Still pictures need a place to visit.".into()));
+    }
+    for (place, wanted) in options.visit.iter().enumerate() {
+        let (asked, pose) = if options.still {
+            let (asked, pose) = still::parse(wanted)?;
+            (asked, Some(pose))
+        } else {
+            (wanted.trim(), None)
+        };
         let same = |s: &&Stop| s.label.eq_ignore_ascii_case(asked) || s.name.eq_ignore_ascii_case(asked);
         let stop = match TOUR.iter().find(same) {
             Some(stop) => known(stop),
@@ -391,6 +416,18 @@ fn stops(options: &Options, screen: bool) -> Result<Vec<WorldTest>> {
                 test(suite, name, asked.to_owned())
             }
         };
+        if let Some(pose) = pose {
+            if stop.suite == Suite::Npcs {
+                return Err(Error::Precondition(format!("{asked} is an NPC. Still pictures are of places.")));
+            }
+            for step in still::steps(place, &stop.name, &stop.label, &pose) {
+                all.push(WorldTest {
+                    still: Some(StillStep { place, picture: step.picture }),
+                    ..test(stop.suite, step.command, step.label)
+                });
+            }
+            continue;
+        }
         if !all.iter().any(|t| t.name.eq_ignore_ascii_case(&stop.name)) {
             all.push(stop);
         }
@@ -449,6 +486,17 @@ pub struct WorldTest {
     /// The window's pictures during it, oldest first ([`camera`]). Of a stop that broke, the last ones.
     #[serde(default)]
     pub pictures: Vec<String>,
+    /// This run's only: what a step of a still visit does.
+    #[serde(skip)]
+    pub still: Option<StillStep>,
+}
+
+/// What a [`WorldTest`] does in a still visit ([`still::Step`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct StillStep {
+    /// Its place, counted from 0.
+    pub place: usize,
+    pub picture: Option<String>,
 }
 
 /// A picture that shows something no place should.
@@ -702,7 +750,7 @@ fn tour_and_load(
     let layout = ctx.layout;
     // Files an earlier run left in Overwrite go back to the run mod, which is made new.
     take_back(layout)?;
-    let disabled = prepare_profile(layout, build, shots)?;
+    let disabled = prepare_profile(layout, build, shots, options)?;
     write_run_mod(layout, ctx.screen, &ctx.tests, options)?;
     let before = Before {
         started_at,
@@ -864,6 +912,15 @@ impl<'a> Ctx<'a> {
                 self.tests[i].secs = secs_between(self.began[i], SystemTime::now());
                 self.ended[i] = Some(SystemTime::now());
                 found = true;
+                // The next start puts the player elsewhere: the place's other views would show that.
+                for k in self.indices(suite) {
+                    let place = |i: usize| self.tests[i].still.as_ref().map(|s| s.place);
+                    let same = place(i).is_some() && place(k) == place(i);
+                    if same && self.tests[k].outcome == TestOutcome::NotRun {
+                        set_string(self.layout, &file, &self.tests[k].name, status)?;
+                        self.tests[k].outcome = outcome;
+                    }
+                }
             }
         }
         self.current = None;
@@ -1243,6 +1300,11 @@ const TEST_INI: &[(&str, &str, &str)] = &[
     ("Display", "bAllowScreenShot", "1"),
 ];
 
+/// For still views: the mouse doesn't turn the player. The game in front reads it, and a bump tilted a picture
+/// (2026-12-22).
+const STILL_INI: &[(&str, &str, &str)] =
+    &[("Controls", "fMouseHeadingXScale", "0"), ("Controls", "fMouseHeadingYScale", "0")];
+
 #[derive(Debug, Default, PartialEq)]
 struct Disabled {
     mods: Vec<String>,
@@ -1252,7 +1314,7 @@ struct Disabled {
 /// Make the test profile from `build`'s profile: the same mods and plugins without new-game starts, the
 /// tools and the run mod at the lowest priority, AutoTest's plugin last, local saves, and the test's INI
 /// settings. Screenshots go to `shots`.
-fn prepare_profile(layout: &Layout, build: Build, shots: &Path) -> Result<Disabled> {
+fn prepare_profile(layout: &Layout, build: Build, shots: &Path, options: &Options) -> Result<Disabled> {
     let source = layout.mo2().join("profiles").join(build.profile());
     if !source.join("modlist.txt").is_file() {
         return Err(Error::Precondition(format!("MO2 has no {} profile to test.", build.profile())));
@@ -1290,6 +1352,11 @@ fn prepare_profile(layout: &Layout, build: Build, shots: &Path) -> Result<Disabl
     let mut ini = IniDocument::load(&path)?;
     for (section, key, value) in TEST_INI {
         ini.set(section, key, value);
+    }
+    if options.still {
+        for (section, key, value) in STILL_INI {
+            ini.set(section, key, value);
+        }
     }
     ini.set("Display", "SScreenShotBaseName", &format!("{}\\Shot", shots.display()));
     ini.save(&path)?;
@@ -1406,7 +1473,10 @@ fn write_run_mod(layout: &Layout, screen: bool, tests: &[WorldTest], options: &O
     write_start_on_save(layout)?;
     set_new_game(layout, false)?;
     write_shaders_settings(layout)?;
-    write_run_plugin(layout, options.hour)?;
+    write_run_plugin(layout, options)?;
+    if options.still {
+        write_still_script(layout)?;
+    }
     if !screen {
         turn_off_save_screenshots(layout)?;
     }
@@ -1423,6 +1493,16 @@ fn write_run_mod(layout: &Layout, screen: bool, tests: &[WorldTest], options: &O
         write_json(&storage.join(suite.file("Config")), &json!({ "string": suite.config(options.turn_secs()) }))?;
     }
     Ok(())
+}
+
+/// The run mod's copy of AutoTest's places script for still views ([`still::patch`]).
+fn write_still_script(layout: &Layout) -> Result<()> {
+    let from = layout.mo2_mods().join(TOOLS_MOD).join(still::SCRIPT);
+    let script = still::patch(&std::fs::read(&from).at(&from)?)?;
+    let to = layout.mo2_mods().join(RUN_MOD).join(still::SCRIPT);
+    let dir = to.parent().unwrap_or(&to);
+    std::fs::create_dir_all(dir).at(dir)?;
+    std::fs::write(&to, script).at(&to)
 }
 
 /// The file `rel` from the highest-priority mod of the test profile that has it (the test mods aside).
@@ -1456,15 +1536,18 @@ fn shaders_outdated(layout: &Layout) -> bool {
     !shader_cache_current(&info, &plugin, &feature)
 }
 
-/// [`RUN_PLUGIN`]: the globals of [`PROMPT_GLOBALS`] whose plugin is in the test profile, set to 1, and the hour when
-/// one is asked for. It loads last. Nothing is written when there is nothing to set.
-fn write_run_plugin(layout: &Layout, hour: Option<f32>) -> Result<()> {
+/// [`RUN_PLUGIN`]: the globals of [`PROMPT_GLOBALS`] whose plugin is in the test profile, set to 1, the hour when
+/// one is asked for, and a slow clock for still views. It loads last. Nothing is written when there is nothing to set.
+fn write_run_plugin(layout: &Layout, options: &Options) -> Result<()> {
     let profile = test_profile(layout);
     let off: Vec<String> = mo2::read_plugins_in(&profile).into_iter().filter(|p| !p.enabled).map(|p| p.name).collect();
     let data = layout.stock_game().join("Data");
     let mut globals = Vec::new();
     let prompts = PROMPT_GLOBALS.iter().map(|(name, global)| (*name, *global, 1.0));
-    for (name, global, value) in prompts.chain(hour.map(|hour| ("Skyrim.esm", HOUR_GLOBAL, hour))) {
+    let clock =
+        options.hour().map(|hour| (HOUR_GLOBAL, hour)).into_iter().chain(options.still.then_some(still::TIME_SCALE));
+    let clock = clock.map(|(global, value)| ("Skyrim.esm", global, value));
+    for (name, global, value) in prompts.chain(clock) {
         let file = winning_file(layout, name).or_else(|| Some(data.join(name)).filter(|p| p.is_file()));
         let Some(file) = file.filter(|_| !has(&off, name)) else { continue };
         // A plugin we can't read has bigger problems than a prompt; the test reports those.
@@ -1685,7 +1768,12 @@ fn give_pictures(
     let mut odd = Vec::new();
     for (i, test) in tests.iter_mut().enumerate() {
         let (Some(from), Some(to)) = (began[i], ended[i]) else { continue };
-        let got = match (test.outcome, test.suite) {
+        let mut got = match (test.outcome, test.suite) {
+            // The last picture before the next step turns the player. None while the game goes to the place.
+            (TestOutcome::Passed, _) if test.still.is_some() => {
+                let shown = test.still.as_ref().is_some_and(|s| s.picture.is_some());
+                camera::pick(frames, from, to - STILL_MARGIN, usize::from(shown))
+            }
             (TestOutcome::Passed, Suite::Locations) => {
                 let shown = Duration::from_secs(options.turn_secs()) - FADE;
                 let turned = to.checked_sub(shown).map_or(from, |t| t.max(from));
@@ -1698,6 +1786,11 @@ fn give_pictures(
                 all.split_off(all.len().saturating_sub(count))
             }
         };
+        if let (Some(name), [frame]) = (test.still.as_ref().and_then(|s| s.picture.as_ref()), &mut got[..])
+            && std::fs::rename(dir.join(&frame.file), dir.join(name)).is_ok()
+        {
+            frame.file.clone_from(name);
+        }
         test.pictures = got.iter().map(|f| f.file.clone()).collect();
         test.screenshot = got.get(got.len() / 2).map(|f| f.file.clone());
         kept.extend(test.pictures.iter().cloned());
