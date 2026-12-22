@@ -452,6 +452,13 @@ fn a_json_file_keeps_everything_but_the_options_values() {
         ours["Histogram Auto Exposure"],
         json!({ "enabled": true, "settings": { "AdaptationRange": { "x": -2.43, "y": 0.0 }, "ExposureCompensation": -0.85 } })
     );
+    // A file without the object gets it, and keeps the rest.
+    let night = one_choice("night", vec![value(EXPOSURE, "Night/settings/Range", "x", "-2.5")]);
+    apply(&layout, "Default", &[exposure(), night], &settings, GraphicsPreset::High).unwrap();
+    let ours: Value = serde_json::from_str(&read(&layout, &format!("mods/{LIST_MOD}/{EXPOSURE}"))).unwrap();
+    assert_eq!(ours["Night"], json!({ "settings": { "Range": { "x": -2.5 } } }));
+    assert_eq!(ours["Histogram Auto Exposure"]["enabled"], true);
+    apply(&layout, "Default", &[exposure()], &settings, GraphicsPreset::High).unwrap();
     let again = apply(&layout, "Default", &[exposure()], &settings, GraphicsPreset::High).unwrap();
     assert!(again.written.is_empty(), "{:?}", again.written);
 }

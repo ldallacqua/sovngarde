@@ -370,8 +370,9 @@ Blackreach's weather among them). Simplicity of Sea still drops USSEP's flag on 
   stars, about 0.33 of full brightness at four places. The cause is the interiors' one: Golden Hour lets the exposure
   adapt down to -5 at night too (`Baseline/PostProcessing.json`; its night file doesn't change it). With
   `AdaptationRange` x in the night file at -2.5, three of the four places are at 0.10 to 0.11: a night one can still
-  walk in, with lit windows and stars. At 0 they are at 0.03, nearly black. Both were trials, and the file is back as
-  it came. **Open:** the owner picks. The list can bring it as an option, like `interior-exposure`.
+  walk in, with lit windows and stars. At 0 they are at 0.03, nearly black. **Decided (the
+  owner, 2026-12-22, from the pictures): -2.5.** The list brings it with the `night-exposure` option. In the game with
+  only the list's setting, three night views match the trial (brightness within 0.001), and noon is as before.
 - **A green cascade, seen once** (2026-12-22): at `Tamriel/8/-5@0`, one still view of seven has a flat green cascade
   under the bridge, unlike the river's color. Six others from the same spot don't, one of them also at noon. Perhaps
   the vanilla distant waterfall, still there right after arriving; not proven.

@@ -4574,6 +4574,32 @@
       ]
     },
     {
+      "id": "night-exposure",
+      "name": "Dark nights",
+      "why": "How much the game brightens the night by itself. With little of it, night looks like night, and torches matter.",
+      "default": "dark",
+      "choices": [
+        {
+          "id": "dark",
+          "name": "Dark",
+          "ini": [
+            {
+              "file": "SKSE/Plugins/CommunityShaders/Presets/Golden Hour - NATIII/TimeOfDay/Night/Golden Hour - NATIII_PostProcessing.json",
+              "section": "Histogram Auto Exposure/settings/AdaptationRange",
+              "key": "x",
+              "value": "-2.5"
+            },
+            {
+              "file": "SKSE/Plugins/CommunityShaders/Presets/Golden Hour - NATIII/TimeOfDay/Night/Golden Hour - NATIII_PostProcessing.json",
+              "section": "Histogram Auto Exposure/settings/AdaptationRange",
+              "key": "y",
+              "value": "2.5"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "swaying-trees",
       "name": "Trees in the wind",
       "why": "How many nearby trees move in the wind. More trees cost some frame rate.",

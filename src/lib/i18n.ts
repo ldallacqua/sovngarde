@@ -2164,6 +2164,11 @@ const listOptionsPt: Record<string, { name: string; why: string; choices: Record
     why: "Quanto o jogo clareia sozinho os lugares escuros. Com pouco disso, a luz fica perto dos lampiões.",
     choices: { dark: "Escuros" },
   },
+  "night-exposure": {
+    name: "Noites escuras",
+    why: "Quanto o jogo clareia a noite sozinho. Com pouco disso, a noite parece noite e a tocha faz falta.",
+    choices: { dark: "Escuras" },
+  },
   "swaying-trees": {
     name: "Árvores ao vento",
     why: "Quantas árvores perto de você balançam com o vento. Mais árvores custam um pouco de FPS.",
