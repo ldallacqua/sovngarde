@@ -392,3 +392,115 @@ fn options_turn_optional_mods_and_their_plugins_on_and_off() {
     assert!(read(&layout, "profiles/Default/plugins.txt").contains("*Lux.esp"));
     assert_eq!(modlist_lines(&layout)[1], "+Lux");
 }
+
+const PACK: &str = "Golden Hour";
+const PACK_DIR: &str = "mods/Golden Hour Mod/SKSE/Plugins/CommunityShaders/Presets/Golden Hour";
+const EXPOSURE: &str = "SKSE/Plugins/CommunityShaders/Presets/Golden Hour/InteriorOnly/Golden Hour_PostProcessing.json";
+
+fn one_choice(id: &str, ini: Vec<IniValue>) -> ListOption {
+    ListOption {
+        id: id.into(),
+        name: id.into(),
+        why: "Why.".into(),
+        default: "on".into(),
+        presets: BTreeMap::new(),
+        choices: vec![OptionChoice { id: "on".into(), name: "On".into(), ini, mods: vec![] }],
+    }
+}
+
+fn exposure() -> ListOption {
+    let at = "Histogram Auto Exposure/settings/AdaptationRange";
+    one_choice("interior-exposure", vec![value(EXPOSURE, at, "x", "-2.43"), value(EXPOSURE, at, "y", "0.0")])
+}
+
+fn sky() -> ListOption {
+    one_choice("sky-preset", vec![value(graphics::CS_SETTINGS, "Presets", "activePackId", PACK)])
+}
+
+/// [`workspace`] with a preset pack and the player's settings, which Play puts there first.
+fn workspace_with_pack(player_settings: &str) -> (tempfile::TempDir, Layout) {
+    let (dir, layout) = workspace();
+    let file = |rel: String, text: &str| {
+        let path = layout.mo2().join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    file(format!("{PACK_DIR}/Golden Hour.json"), r#"{ "disableAtBoot": { "PhysicalSky": false, "Skin": false } }"#);
+    file(
+        format!("mods/Golden Hour Mod/{EXPOSURE}"),
+        r#"{ "Histogram Auto Exposure": { "enabled": true, "settings": { "AdaptationRange": { "x": -5.5, "y": 2.5 }, "ExposureCompensation": -0.85 } } }"#,
+    );
+    file(format!("mods/{}/{}", graphics::PLAYER_MOD, graphics::CS_SETTINGS), player_settings);
+    file(
+        "profiles/Default/modlist.txt".into(),
+        "# header\r\n+Golden Hour Mod\r\n+SKSE64\r\n+Sovngarde Player Settings\r\n",
+    );
+    (dir, layout)
+}
+
+fn player_settings(layout: &Layout) -> Value {
+    serde_json::from_str(&read(layout, &format!("mods/{}/{}", graphics::PLAYER_MOD, graphics::CS_SETTINGS))).unwrap()
+}
+
+#[test]
+fn a_json_file_keeps_everything_but_the_options_values() {
+    let (_dir, layout) = workspace_with_pack("{}");
+    let settings = Settings::default();
+    apply(&layout, "Default", &[exposure()], &settings, GraphicsPreset::High).unwrap();
+    let ours: Value = serde_json::from_str(&read(&layout, &format!("mods/{LIST_MOD}/{EXPOSURE}"))).unwrap();
+    assert_eq!(
+        ours["Histogram Auto Exposure"],
+        json!({ "enabled": true, "settings": { "AdaptationRange": { "x": -2.43, "y": 0.0 }, "ExposureCompensation": -0.85 } })
+    );
+    let again = apply(&layout, "Default", &[exposure()], &settings, GraphicsPreset::High).unwrap();
+    assert!(again.written.is_empty(), "{:?}", again.written);
+}
+
+#[test]
+fn a_json_file_no_mod_has_is_left_out() {
+    let (_dir, layout) = workspace();
+    let settings = Settings::default();
+    let applied = apply(&layout, "Default", &[exposure(), sky()], &settings, GraphicsPreset::High).unwrap();
+    assert_eq!(applied.absent, [EXPOSURE]);
+    assert!(applied.written.is_empty(), "{:?}", applied.written);
+    assert!(!layout.mo2_mods().join(LIST_MOD).exists());
+}
+
+#[test]
+fn the_lists_preset_pack_is_picked_once() {
+    // What a first start leaves: the pack Physical Sky brings.
+    let (_dir, layout) = workspace_with_pack(
+        r#"{ "Menu": { "ToggleKey": 35 }, "Disable at Boot": { "Upscaling": false },
+             "Presets": { "activePackId": "Default Physical Sky", "baselinePackIds": ["Default Physical Sky"], "pipelineRevision": 1 } }"#,
+    );
+    let settings = Settings::default();
+    apply(&layout, "Default", &[sky()], &settings, GraphicsPreset::High).unwrap();
+    let saved = player_settings(&layout);
+    assert_eq!(saved["Menu"]["ToggleKey"], 35);
+    assert_eq!(saved["Presets"]["activePackId"], PACK);
+    assert_eq!(saved["Presets"]["baselinePackIds"], json!([PACK]));
+    assert_eq!(saved["Presets"]["pipelineRevision"], 2);
+    assert_eq!(saved["Disable at Boot"], json!({ "PhysicalSky": false, "Skin": false, "Upscaling": false }));
+    assert!(!layout.mo2_mods().join(LIST_MOD).exists(), "the player's file, not the list's");
+
+    // The player goes back to the other pack: it stays.
+    let path = layout.mo2_mods().join(graphics::PLAYER_MOD).join(graphics::CS_SETTINGS);
+    std::fs::write(&path, r#"{ "Presets": { "activePackId": "Default Physical Sky" } }"#).unwrap();
+    let again = apply(&layout, "Default", &[sky()], &settings, GraphicsPreset::High).unwrap();
+    assert!(again.written.is_empty(), "{:?}", again.written);
+    assert_eq!(player_settings(&layout)["Presets"]["activePackId"], "Default Physical Sky");
+}
+
+#[test]
+fn a_first_start_gets_the_pack_and_a_players_own_pack_stays() {
+    let (_dir, layout) = workspace_with_pack("{}");
+    apply(&layout, "Default", &[sky()], &Settings::default(), GraphicsPreset::High).unwrap();
+    let saved = player_settings(&layout);
+    assert_eq!(saved["Presets"]["activePackId"], PACK);
+    assert_eq!(saved["Presets"]["defaultPacksSeen"], json!(["Default Physical Sky", "Default Post Processing"]));
+
+    let own = r#"{ "Presets": { "activePackId": "My Own" } }"#;
+    let (_dir, layout) = workspace_with_pack(own);
+    apply(&layout, "Default", &[sky()], &Settings::default(), GraphicsPreset::High).unwrap();
+    assert_eq!(player_settings(&layout), serde_json::from_str::<Value>(own).unwrap());
+}

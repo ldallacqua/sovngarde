@@ -209,7 +209,8 @@ that `SettingsUser.json` into the mod before merging, so in-game edits are kept.
 MO2 caches the mod folders, so when something changes while MO2 runs, Play closes MO2 first.
 
 Then Play writes the list's settings (`listoptions::apply`): for each option, the player's choice or Auto's for
-the preset in use, as in the `modlist` step. The `Default` profile uses the installed list's options (from the
+the preset in use, as in the `modlist` step. One of them can pick Community Shaders' preset pack, once, in the
+player's `SettingsUser.json` ([MODLIST.md](MODLIST.md), "Options"). The `Default` profile uses the installed list's options (from the
 lockfile); the release candidate uses the list the app offers, so a new option is tested there first. The mod
 "Sovngarde List Settings" keeps its place when the profile lists it, so a test mod above it stays above.
 

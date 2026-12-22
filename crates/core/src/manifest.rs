@@ -29,6 +29,8 @@ pub const SCHEMA_2_MIN_APP: &str = "0.1.4";
 pub const SCHEMA_3_MIN_APP: &str = "0.1.5";
 /// The first Sovngarde that reads schema 4 (`pgpatcher`).
 pub const SCHEMA_4_MIN_APP: &str = "0.1.6";
+/// The first Sovngarde whose options set JSON files and pick a preset pack ([`crate::listoptions`]).
+pub const JSON_OPTIONS_MIN_APP: &str = "0.1.7";
 /// The sources' folder of the list's own files.
 pub const FILES_DIR: &str = "files";
 /// The list's own files, all together, ship inside the manifest: keep them small.
@@ -221,7 +223,8 @@ pub struct OptionChoice {
 }
 
 /// One INI value. `file` is a profile INI (`Skyrim.ini`, `SkyrimPrefs.ini`, `SkyrimCustom.ini`) or a file
-/// under the game's Data folder (`SKSE/Plugins/GrassControl.ini`), which Sovngarde writes into its own mod.
+/// under the game's Data folder (`SKSE/Plugins/GrassControl.ini`), which Sovngarde writes into its own mod. In a
+/// `.json` file, `section` is the path to the object that has the key, with `/`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct IniValue {
@@ -847,6 +850,12 @@ fn validate(manifest: &Manifest) -> Result<()> {
             )));
         }
     }
+    let sets_json = manifest.options.iter().flat_map(|o| &o.choices).flat_map(|c| &c.ini).any(|v| is_json(&v.file));
+    if sets_json && crate::update::compare_versions(&manifest.min_app_version, JSON_OPTIONS_MIN_APP).is_lt() {
+        return Err(invalid(format!(
+            "min_app_version must be {JSON_OPTIONS_MIN_APP} or newer: older apps can't set values in JSON files"
+        )));
+    }
     if let Some(clean) = &manifest.clean {
         validate_clean(clean)?;
     }
@@ -1115,6 +1124,12 @@ fn validate_options(options: &[ListOption]) -> Result<()> {
         if option.choices.is_empty() {
             return Err(invalid(format!("option '{id}' needs at least one choice")));
         }
+        // The pack is picked once, so switching between choices would do nothing.
+        let picks_pack =
+            |c: &OptionChoice| c.ini.iter().any(|v| v.file.eq_ignore_ascii_case(crate::graphics::CS_SETTINGS));
+        if option.choices.len() > 1 && option.choices.iter().any(picks_pack) {
+            return Err(invalid(format!("option '{id}': an option that picks a preset pack has one choice")));
+        }
         let mut choice_ids = HashSet::new();
         let turns_mods = !option.mods().is_empty();
         for choice in &option.choices {
@@ -1171,15 +1186,28 @@ fn validate_options(options: &[ListOption]) -> Result<()> {
     Ok(())
 }
 
+fn is_json(file: &str) -> bool {
+    file.to_lowercase().ends_with(".json")
+}
+
 fn validate_ini_value(option: &str, value: &IniValue) -> Result<()> {
+    // The player's own settings: a list may only pick the preset pack.
+    if value.file.eq_ignore_ascii_case(crate::graphics::CS_SETTINGS)
+        && (value.section != "Presets" || value.key != "activePackId" || !is_pack_name(&value.value))
+    {
+        return Err(invalid(format!(
+            "option '{option}': in {} a list only sets [Presets] activePackId, to a pack's folder name",
+            value.file
+        )));
+    }
     let profile_ini = crate::mo2::PROFILE_INIS.iter().any(|f| f.eq_ignore_ascii_case(&value.file));
     let data_ini = is_safe_relative(&value.file)
         && !value.file.contains('\\')
-        && value.file.to_lowercase().ends_with(".ini")
+        && (value.file.to_lowercase().ends_with(".ini") || is_json(&value.file))
         && !value.file.to_lowercase().starts_with("root/");
     if !(profile_ini || data_ini) {
         return Err(invalid(format!(
-            "option '{option}': '{}' must be a profile INI or an .ini path under Data, with '/'",
+            "option '{option}': '{}' must be a profile INI, or an .ini or .json path under Data, with '/'",
             value.file
         )));
     }
@@ -1195,6 +1223,10 @@ fn validate_ini_value(option: &str, value: &IniValue) -> Result<()> {
         return Err(invalid(format!("option '{option}': [{}] {} is not a valid INI entry", value.section, value.key)));
     }
     Ok(())
+}
+
+fn is_pack_name(name: &str) -> bool {
+    is_safe_relative(name) && !name.contains(['/', '\\', ':'])
 }
 
 /// The shape of a mod's FOMOD choices. Whether they fit the installer is checked against the archive
@@ -1467,6 +1499,27 @@ name = "Game"
 ini = [{{ file = "SKSE/Plugins/GrassControl.ini", section = "GrassConfig", key = "Extend-grass-distance", value = "false" }}]
 "#
         )
+    }
+
+    #[test]
+    fn an_option_sets_json_files_and_only_the_pack_of_the_players_settings() {
+        let value = |file: &str, section: &str, key: &str, value: &str| IniValue {
+            file: file.into(),
+            section: section.into(),
+            key: key.into(),
+            value: value.into(),
+        };
+        assert!(validate_ini_value("a", &value("SKSE/Plugins/A/B.json", "One/Two", "x", "-2.43")).is_ok());
+        assert!(validate_ini_value("a", &value("../B.json", "One", "x", "1")).is_err());
+        assert!(validate_ini_value("a", &value("SKSE/Plugins/B.dll", "One", "x", "1")).is_err());
+        let settings = crate::graphics::CS_SETTINGS;
+        assert!(validate_ini_value("a", &value(settings, "Presets", "activePackId", "Golden Hour")).is_ok());
+        assert!(validate_ini_value("a", &value(settings, "Presets", "activePackId", "../Golden Hour")).is_err());
+        assert!(validate_ini_value("a", &value(settings, "Upscaling", "qualityMode", "1")).is_err());
+
+        let mut old_app = bundled().unwrap();
+        old_app.min_app_version = "0.1.6".into();
+        assert!(validate(&old_app).unwrap_err().to_string().contains("0.1.7"));
     }
 
     #[test]

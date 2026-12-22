@@ -412,8 +412,8 @@ ini = [{ file = "SkyrimPrefs.ini", section = "Trees", key = "uiMaxSkinnedTreesTo
 - **Who picks.** Auto takes the choice `presets` names for the graphics preset in use, else `default`. The player
   can pick another in the Game tab. It is saved in Sovngarde's settings (`listOptions`), and "Auto" removes it.
   The CLI does the same: `sovngarde modlist options --set swaying-trees=game` (`auto` to go back).
-- **Files.** `file` is a profile INI (`Skyrim.ini`, `SkyrimPrefs.ini`, `SkyrimCustom.ini`) or an `.ini` under
-  Data (forward slashes, no `..`, not under `root/`). Every choice of an option sets the same keys, so switching
+- **Files.** `file` is a profile INI (`Skyrim.ini`, `SkyrimPrefs.ini`, `SkyrimCustom.ini`), or an `.ini` or `.json`
+  under Data (forward slashes, no `..`, not under `root/`). Every choice of an option sets the same keys, so switching
   never leaves a value behind.
 - **Profile INIs** get the keys set in place, with a backup first. A missing INI is left for the `ini` step.
 - **Data INIs** go into the MO2 mod "Sovngarde List Settings". Its copy starts from the file the winning mod ships
@@ -428,6 +428,14 @@ ini = [{ file = "SkyrimPrefs.ini", section = "Trees", key = "uiMaxSkinnedTreesTo
     existed left it) would make the choices do nothing, so Sovngarde moves it to `Backups/overwrite/<time>/` first
     and says so in the `modlist` step's log (Sovngarde 0.1.4). Found on 2026-12-05 with NGIO's `GrassControl.ini`
     ([research](../modlist/research/community-shaders.md)).
+- **JSON files** (Sovngarde 0.1.7) work like Data INIs, for mods that keep their settings in one: `section` is the path
+  to the object, with `/` (`"Histogram Auto Exposure/settings/AdaptationRange"`), and a value that reads as JSON is
+  written as one. Without a mod that has the file, nothing is written.
+- **The shader preset** (0.1.7). `[Presets] activePackId` in `SKSE/Plugins/CommunityShaders/SettingsUser.json` picks a
+  preset pack, by its folder's name (`sky-preset`). That file is the player's, so it is the only value a list may set
+  there, and Play sets it once per pack (`.sovngarde/shader-packs.json`): only over nothing or over the packs
+  Community Shaders' features bring, so a pack the player picks in the game stays. The features the pack needs are
+  turned on with it.
 - **When.** At the end of the `modlist` step, and at every Play after the graphics settings. Play on `Curation`
   uses the list the app offers, so the release candidate tests the new options.
 - **Updates.** The lockfile keeps the installed options. An update names the options it adds and the ones whose

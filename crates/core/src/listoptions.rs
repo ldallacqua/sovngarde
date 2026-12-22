@@ -6,6 +6,8 @@
 //! |---|---|
 //! | A profile INI (`Skyrim.ini`, `SkyrimPrefs.ini`, `SkyrimCustom.ini`) | The profile's own file, backed up first. A missing one is left for the `ini` step. |
 //! | A file under Data (`SKSE/Plugins/GrassControl.ini`) | The MO2 mod [`LIST_MOD`]: the copy the other mods provide (or the Stock Game's), with the choices set. |
+//! | A `.json` file under Data | The same, but only when a mod has the file. `section` is the path to the object, with `/`. |
+//! | Community Shaders' `SettingsUser.json` | The player's own settings: the preset pack to use, once ([`graphics::use_pack`]). |
 //!
 //! - [`LIST_MOD`] sits above the list's mods, so its files win. The `modlist` step puts it on top after it orders
 //!   the list. Play only adds it on top when the profile doesn't have it, so a mod placed above it on purpose (the
@@ -30,6 +32,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde::Serialize;
+use serde_json::{Value, json};
 
 use crate::constants::MO2_PROFILE;
 use crate::error::IoContext;
@@ -38,7 +41,7 @@ use crate::manifest::{IniValue, ListOption, Manifest, OptionChoice};
 use crate::mo2::{self, PROFILE_INIS};
 use crate::settings::{GraphicsPreset, Settings};
 use crate::workspace::Layout;
-use crate::{Error, Result, launch, listfeed, modlist, tweaks};
+use crate::{Error, Result, graphics, launch, listfeed, modlist, tweaks};
 
 /// The MO2 mod that holds the list's settings files.
 pub const LIST_MOD: &str = "Sovngarde List Settings";
@@ -90,6 +93,9 @@ pub struct Applied {
     pub written: Vec<String>,
     /// Profile INIs the options name that the profile doesn't have yet. The `ini` step makes them.
     pub missing: Vec<String>,
+    /// JSON files the options set that no mod of the profile has: nothing to change.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub absent: Vec<String>,
     /// Copies in MO2's Overwrite that hid the list's Data files (relative to the MO2 folder; in `written` too). They
     /// went to `overwrite_backup`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -205,10 +211,15 @@ pub fn apply(
     let mut choices = BTreeMap::new();
     let mut profile_values: BTreeMap<&'static str, Vec<&IniValue>> = BTreeMap::new();
     let mut data_values: BTreeMap<String, (String, Vec<&IniValue>)> = BTreeMap::new();
+    let mut packs: Vec<&str> = Vec::new();
     for option in options {
         let choice = resolve(option, settings, preset);
         choices.insert(option.id.clone(), choice.id.clone());
         for value in &choice.ini {
+            if value.file.eq_ignore_ascii_case(graphics::CS_SETTINGS) {
+                packs.push(&value.value);
+                continue;
+            }
             match PROFILE_INIS.iter().find(|f| f.eq_ignore_ascii_case(&value.file)) {
                 Some(file) => profile_values.entry(file).or_default().push(value),
                 None => data_values
@@ -299,6 +310,7 @@ pub fn apply(
     // Data files: the copy the profile's other mods provide (or the Stock Game's), with the choices set.
     let mod_dir = layout.mo2_mods().join(LIST_MOD);
     let mut files: Vec<(PathBuf, String)> = Vec::new();
+    let mut absent = Vec::new();
     for (path, values) in data_values.values() {
         let base = modlist
             .iter()
@@ -306,6 +318,13 @@ pub fn apply(
             .map(|m| layout.mo2_mods().join(&m.name).join(path))
             .find(|p| p.is_file())
             .or_else(|| Some(layout.stock_game().join("Data").join(path)).filter(|p| p.is_file()));
+        if path.to_lowercase().ends_with(".json") {
+            match base {
+                Some(base) => files.push((mod_dir.join(path), json_with(&base, values)?)),
+                None => absent.push(path.clone()),
+            }
+            continue;
+        }
         let mut doc = match base {
             Some(base) => IniDocument::load(&base)?,
             None => IniDocument::default(),
@@ -319,6 +338,7 @@ pub fn apply(
     let overwrite = layout.mo2().join("overwrite");
     let shadowing: Vec<(&str, PathBuf)> = data_values
         .values()
+        .filter(|(path, _)| !absent.contains(path))
         .map(|(path, _)| (path.as_str(), overwrite.join(path)))
         .filter(|(_, p)| p.is_file())
         .collect();
@@ -331,6 +351,11 @@ pub fn apply(
     };
     let changed_files: Vec<(PathBuf, String)> =
         files.into_iter().filter(|(p, text)| std::fs::read_to_string(p).ok().as_deref() != Some(text)).collect();
+    // The preset pack of Community Shaders goes into the player's settings.
+    let mut pack_files = Vec::new();
+    for pack in packs {
+        pack_files.extend(graphics::pack_files(layout, &enabled_dirs, pack)?);
+    }
     let meta = mod_dir.join("meta.ini");
     let write_meta = needs_mod && !meta.is_file();
     let listed = modlist.iter().find(|m| m.name.eq_ignore_ascii_case(LIST_MOD));
@@ -341,6 +366,7 @@ pub fn apply(
 
     let changes = !profile_docs.is_empty()
         || !changed_files.is_empty()
+        || !pack_files.is_empty()
         || !shadowing.is_empty()
         || !stale.is_empty()
         || write_meta
@@ -387,7 +413,7 @@ pub fn apply(
         std::fs::write(&meta, text).at(&meta)?;
         written.push(rel(&meta));
     }
-    for (path, text) in &changed_files {
+    for (path, text) in changed_files.iter().chain(&pack_files) {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).at(parent)?;
         }
@@ -439,12 +465,33 @@ pub fn apply(
         choices,
         written,
         missing,
+        absent,
         moved_from_overwrite,
         overwrite_backup,
         enabled_mods,
         disabled_mods,
         closed_mo2,
     })
+}
+
+/// The JSON file `base` with `values` set. A value that reads as JSON (a number, `true`) is written as one.
+fn json_with(base: &Path, values: &[&IniValue]) -> Result<String> {
+    let text = std::fs::read_to_string(base).at(base)?;
+    let mut root: Value = serde_json::from_str(text.trim_start_matches('\u{feff}'))?;
+    for v in values {
+        let mut at = &mut root;
+        for step in v.section.split('/').chain([v.key.as_str()]) {
+            if !at.is_object() {
+                return Err(Error::Other(format!("{}: {} isn't an object there", base.display(), v.section)));
+            }
+            at = &mut at[step];
+            if at.is_null() && step != v.key {
+                *at = json!({});
+            }
+        }
+        *at = serde_json::from_str(&v.value).unwrap_or_else(|_| json!(v.value));
+    }
+    Ok(serde_json::to_string_pretty(&root)? + "\n")
 }
 
 /// The plugins at the top of a mod folder.

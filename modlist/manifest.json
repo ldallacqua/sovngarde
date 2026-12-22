@@ -8,7 +8,7 @@
     "version": "1.5.97",
     "edition": "anniversary"
   },
-  "minAppVersion": "0.1.6",
+  "minAppVersion": "0.1.7",
   "savesFrom": "0.5.0",
   "mods": [
     {
@@ -4522,6 +4522,52 @@
               "section": "Debug",
               "key": "Asked-Enable-Raycast-Warning",
               "value": "true"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sky-preset",
+      "name": "Sky and light preset",
+      "why": "The Community Shaders preset the list is made for. You can pick another one in the game (END, Presets).",
+      "default": "golden-hour",
+      "choices": [
+        {
+          "id": "golden-hour",
+          "name": "Golden Hour",
+          "ini": [
+            {
+              "file": "SKSE/Plugins/CommunityShaders/SettingsUser.json",
+              "section": "Presets",
+              "key": "activePackId",
+              "value": "Golden Hour - NATIII"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "interior-exposure",
+      "name": "Dark interiors",
+      "why": "How much the game brightens dark rooms by itself. With little of it, light stays near its lamps.",
+      "default": "dark",
+      "choices": [
+        {
+          "id": "dark",
+          "name": "Dark",
+          "ini": [
+            {
+              "file": "SKSE/Plugins/CommunityShaders/Presets/Golden Hour - NATIII/InteriorOnly/Golden Hour - NATIII_PostProcessing.json",
+              "section": "Histogram Auto Exposure/settings/AdaptationRange",
+              "key": "x",
+              "value": "-2.43"
+            },
+            {
+              "file": "SKSE/Plugins/CommunityShaders/Presets/Golden Hour - NATIII/InteriorOnly/Golden Hour - NATIII_PostProcessing.json",
+              "section": "Histogram Auto Exposure/settings/AdaptationRange",
+              "key": "y",
+              "value": "0.0"
             }
           ]
         }

@@ -9,7 +9,7 @@
 //! |---|---|
 //! | `<profile>/SkyrimPrefs.ini` | `[Display]` resolution and window mode. Backed up first. |
 //! | `SKSE/Plugins/SSEDisplayTweaks_Custom.ini` | Window mode, resolution, VSync, tearing and the frame rate cap. SSE Display Tweaks reads it after its own INI, so its values win. |
-//! | `SKSE/Plugins/CommunityShaders/SettingsUser.json` | The `Upscaling` keys below. Everything else stays as the player set it in game (END). |
+//! | `SKSE/Plugins/CommunityShaders/SettingsUser.json` | The `Upscaling` keys below. Everything else stays as the player set it in game (END). A list option picks its preset pack, once ([`use_pack`]). |
 //!
 //! The last two live in the MO2 mod [`PLAYER_MOD`], enabled at the lowest priority of the profiles
 //! that have the mods they configure. Community Shaders saves with a temporary file and a rename, so
@@ -50,7 +50,7 @@ const DISPLAY_TWEAKS_CUSTOM: &str = "SKSE/Plugins/SSEDisplayTweaks_Custom.ini";
 const COMMUNITY_SHADERS_DLL: &str = "SKSE/Plugins/CommunityShaders.dll";
 /// Community Shaders counts a feature as installed when its INI is there.
 const UPSCALING_INI: &str = "Shaders/Features/Upscaling.ini";
-const CS_SETTINGS: &str = "SKSE/Plugins/CommunityShaders/SettingsUser.json";
+pub(crate) const CS_SETTINGS: &str = "SKSE/Plugins/CommunityShaders/SettingsUser.json";
 const MO2_CLOSE_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// The upscaler that will run.
@@ -394,6 +394,78 @@ pub fn merge_cs_settings(current: &Value, settings: &Settings, plan: &Plan) -> V
     // The player's wish; Community Shaders checks the window mode and refresh rate itself at launch.
     upscaling.insert("frameGenerationMode".into(), json!(u32::from(settings.upscaling.frame_generation)));
     Value::Object(root)
+}
+
+/// Where Community Shaders looks for preset packs, one folder per pack.
+const CS_PACKS: &str = "SKSE/Plugins/CommunityShaders/Presets";
+/// The packs Community Shaders' features bring. It applies the first one it finds, once, on a first start
+/// (`UnifiedPresetCatalog::ApplyDefaultPackIfNew`, 2.0.8), so one of these in use isn't the player's choice.
+const CS_DEFAULT_PACKS: [&str; 2] = ["Default Physical Sky", "Default Post Processing"];
+
+/// `current` (Community Shaders' `SettingsUser.json`) with the preset pack `pack` in use, as its Presets page would
+/// save it. `manifest` is the pack's own JSON file. `None` when `pack` is in use already or the player picked
+/// another one.
+pub fn use_pack(current: &Value, pack: &str, manifest: &Value) -> Option<Value> {
+    let is_default = |id: &str| CS_DEFAULT_PACKS.contains(&id);
+    let presets = &current["Presets"];
+    let active = presets["activePackId"].as_str().unwrap_or_default();
+    let baselines: Vec<&str> =
+        presets["baselinePackIds"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    if !(active.is_empty() || is_default(active)) || !baselines.iter().all(|id| is_default(id)) {
+        return None;
+    }
+    let mut root = current.as_object().cloned().unwrap_or_default();
+    let mut section = presets.as_object().cloned().unwrap_or_default();
+    let revision = section.get("pipelineRevision").and_then(Value::as_u64).unwrap_or(0);
+    section.insert("activePackId".into(), json!(pack));
+    section.insert("baselinePackIds".into(), json!([pack]));
+    // Without these, the next start would take the features' packs for new ones.
+    section.insert("defaultPacksSeen".into(), json!(CS_DEFAULT_PACKS));
+    section.insert("pipeline".into(), json!("PostProcessing"));
+    section.insert("pipelineRevision".into(), json!(revision + 1));
+    root.insert("Presets".into(), Value::Object(section));
+    // The features the pack needs, which may be off by default.
+    if let Some(toggles) = manifest["disableAtBoot"].as_object() {
+        let boot = root.entry("Disable at Boot").or_insert_with(|| json!({}));
+        if !boot.is_object() {
+            *boot = json!({});
+        }
+        let boot = boot.as_object_mut().expect("an object, set just above");
+        boot.extend(toggles.iter().filter(|(_, v)| v.is_boolean()).map(|(k, v)| (k.clone(), v.clone())));
+    }
+    Some(Value::Object(root))
+}
+
+/// The list's preset packs this workspace already got. Each is picked once, so the player's later choice stays.
+fn packs_file(layout: &Layout) -> PathBuf {
+    layout.internal().join("shader-packs.json")
+}
+
+fn given_packs(layout: &Layout) -> Vec<String> {
+    std::fs::read_to_string(packs_file(layout)).ok().and_then(|raw| serde_json::from_str(&raw).ok()).unwrap_or_default()
+}
+
+/// The files to write to put the list's preset pack in use: the player's settings, when they change, and the record
+/// that says the pack was given. Empty when it was given before, when no folder in `mods` (the profile's enabled
+/// mods) has the pack, or when the player's settings aren't in [`PLAYER_MOD`] yet: Play puts them there first.
+pub(crate) fn pack_files(layout: &Layout, mods: &[PathBuf], pack: &str) -> Result<Vec<(PathBuf, String)>> {
+    let mut given = given_packs(layout);
+    let player = layout.mo2_mods().join(PLAYER_MOD);
+    let settings = player.join(CS_SETTINGS);
+    let saved_since = layout.mo2().join("overwrite").join(CS_SETTINGS).is_file();
+    if given.iter().any(|p| p == pack) || !mods.contains(&player) || saved_since {
+        return Ok(Vec::new());
+    }
+    let manifest = mods.iter().map(|m| m.join(CS_PACKS).join(pack).join(format!("{pack}.json"))).find(|p| p.is_file());
+    let Some(Ok(Some(manifest))) = manifest.map(|p| read_json(&p)) else { return Ok(Vec::new()) };
+    let Ok(current) = read_json(&settings) else { return Ok(Vec::new()) };
+    let mut files = Vec::new();
+    if let Some(changed) = use_pack(&current.unwrap_or_else(|| json!({})), pack, &manifest) {
+        files.push((settings, serde_json::to_string_pretty(&changed)? + "\n"));
+    }
+    given.push(pack.to_string());
+    files.push((packs_file(layout), serde_json::to_string_pretty(&given)? + "\n"));
+    Ok(files)
 }
 
 /// What [`apply`] did.

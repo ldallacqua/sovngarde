@@ -2154,6 +2154,16 @@ const listOptionsPt: Record<string, { name: string; why: string; choices: Record
     why: "Até onde a grama aparece: a distância do jogo, por enquanto. Grama longe precisa antes de um cache de grama.",
     choices: { game: "Padrão do jogo" },
   },
+  "sky-preset": {
+    name: "Preset de céu e luz",
+    why: "O preset do Community Shaders para o qual a lista foi feita. Você pode escolher outro no jogo (END, Presets).",
+    choices: { "golden-hour": "Golden Hour" },
+  },
+  "interior-exposure": {
+    name: "Interiores escuros",
+    why: "Quanto o jogo clareia sozinho os lugares escuros. Com pouco disso, a luz fica perto dos lampiões.",
+    choices: { dark: "Escuros" },
+  },
   "swaying-trees": {
     name: "Árvores ao vento",
     why: "Quantas árvores perto de você balançam com o vento. Mais árvores custam um pouco de FPS.",

@@ -23,11 +23,16 @@ lab, waiting for the owner's look.
 - **Fixed, two more stretches of river:** `Northern Roads - Rocks Patch.esp` did the same at 25,-17, and put marsh water
   in the river by Fort Snowhawk (-14,15). It now loads before `Northern Roads - Lux Via patch.esp` and `Northern Roads -
   Collision and Placement Fix.esp`, as the second one's page asks. `curate reverts` finds no seam left.
+- **Changed, for the lab's sky preset:** two options with one choice each, which do nothing until Golden Hour is in the
+  list. `sky-preset` picks it in Community Shaders, once, and `interior-exposure` keeps dark rooms dark
+  (`AdaptationRange` -2.43 to 0 instead of -5.5 to 2.5). The list now needs Sovngarde 0.1.7.
 - **Load order:** LOOT also moves Lux Orbis before Northern Roads, and SMIM after Particle Patch. A second sort
   changes nothing.
 - **Tested:** startup and in-world tests on the release candidate in its final order (16 of 16 stops, save and load),
   which also has the weather and water mods. Riverwood's river and six places the new order changed were checked in
   pictures the test took: no seam and no floating rock in them.
+- **Tested, as a new player:** the release candidate without this PC's Community Shaders settings. Golden Hour is active
+  on the first start, and 12 views in a cave, a mine and a ruin are as dark as the ones the owner chose.
 - **Not tested:** the owner's own look, and a save from 0.5.0.
 
 ## 0.5.0 (2026-12-07): new game required

@@ -341,8 +341,8 @@ Blackreach's weather among them). Simplicity of Sea still drops USSEP's flag on 
   -14,15 (marsh water). `curate reverts` found the seams on both. The Rocks Patch now loads before the Lux Via patch and
   the Collision and Placement Fix, which have the right water; its author asks for that order too. No seam is left.
 
-**Open:** Golden Hour applies only after the player picks it in Community Shaders' menu (Presets). How the list does
-that is undecided. Its page also asks for Helios (181533), left out: it edits interior light, as Lux does.
+**Golden Hour, picked by the list** (2026-12-22): its page asks the player to pick it in Community Shaders' menu
+(Presets). The `sky-preset` option does it instead, once ("Options" in [MODLIST.md](../../docs/MODLIST.md)). Its page also asks for Helios (181533), left out: it edits interior light, as Lux does.
 
 **Pictures at 22:00** (2026-12-22, four visits, Golden Hour active):
 
@@ -356,9 +356,12 @@ that is undecided. Its page also asks for Helios (181533), left out: it edits in
   0.07 with it, 0.03 to 0.25 without, 3 to 6 times brighter. Lamps and light shafts keep their contrast, and the
   darkest corner of Embershard Mine is still nearly black (0.03).
   **Decided (the owner, 2026-12-22): the darker interiors, with the setting.** Without it more is visible, but light
-  seems to come from where there is no light: auto exposure lifts the whole picture. The setting is back in Overwrite,
-  so only this PC has it. **Open:** the list has to bring it (`AdaptationRange` -2.43 to 0, interiors only) together
-  with Golden Hour, or players get the bright version.
+  seems to come from where there is no light: auto exposure lifts the whole picture. The setting is back in Overwrite
+  on this PC. The list brings the same range with the `interior-exposure` option, in Golden Hour's interior file.
+- **As a new player gets it** (2026-12-22, both files of this PC's Community Shaders settings set aside for the test):
+  the log says Golden Hour is the active preset on the first start. 12 still views in Bleak Falls Barrow, Embershard
+  Mine and Mzulft match the ones with the setting: brightness within 0.004. Three views differ more in detail, by the
+  parts that move (a piston, steam, fire, dust). Only noon was checked.
 - **Nights differ a lot.** The same place at the same hour averages 0.08 to 0.19 of full brightness, and Riverwood
   0.10 in one visit and 0.31 in another, almost an overcast day with stars. Interior settings don't leak outdoors: they
   are worked out again on every change of place (`ResolveAndApply`). The weather is the likely cause, not proven:
@@ -368,8 +371,8 @@ that is undecided. Its page also asks for Helios (181533), left out: it edits in
 ## Not verified
 
 - Every look: the owner's test, with "Play release candidate". A day, a night, a storm, snow in Winterhold, the Sea
-  of Ghosts, Whiterun's rapids, a waterfall at night, and an interior with Lux. With NAT III and the
-  Golden Hour pack picked in the menu.
+  of Ghosts, Whiterun's rapids, a waterfall at night, and an interior with Lux. With NAT III and
+  Golden Hour.
 - How much of a weather mod Physical Sky keeps (sky colors, fog, image spaces), and whether Azurite needs Azure Soul
   or another Physical Sky preset to look right.
 - Whether Obsidian CS's tuning still does anything under Post Processing.
