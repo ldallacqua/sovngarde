@@ -256,17 +256,18 @@ function crashLogName(at: Date): string {
 }
 
 function sampleWorldTest(
-  kind: "passed" | "shaders" | "shadersCrash" | "shadersFrozen" | "crash" | "halted" | "notSaved" | "noScreen" | "notInFront",
+  kind: "passed" | "shaders" | "shadersCrash" | "shadersFrozen" | "crash" | "halted" | "notSaved" | "noScreen" | "oddPictures",
   startedAt = new Date(Date.now() - 3 * 3600_000),
 ): WorldReport {
-  const shotAt = (i: number) => `Shot${i}.png`;
+  const shotAt = (i: number) => `window-${String(24 + i * 9).padStart(5, "0")}.5.jpg`;
   const tests: WorldTest[] = WORLD_TOUR.map(([suite, name, label], i) => ({
     suite,
     name,
     label,
     outcome: "passed",
     secs: suite === "npcs" ? 9 : 14 + (i % 4) * 3,
-    screenshot: suite === "npcs" ? shotAt(i - 11) : null,
+    screenshot: shotAt(i),
+    pictures: [shotAt(i)],
   }));
   const base: WorldReport = {
     build: "candidate",
@@ -285,9 +286,8 @@ function sampleWorldTest(
     tests,
     saveLoad: "loaded",
     noScreen: false,
-    notInFront: false,
     shots: "20261203-221504",
-    screenshots: [1, 2, 3, 4].map(shotAt),
+    screenshots: tests.map((_, i) => shotAt(i)),
     failedPlugins: [],
     crashLogs: [],
     issues: [],
@@ -345,18 +345,19 @@ function sampleWorldTest(
         { start: "newGame", end: "finished", secs: 22 },
         { start: "loadedSave", end: "finished", secs: 61 },
       ],
-      tests: tests.filter((t) => t.suite === "locations"),
+      tests: tests.filter((t) => t.suite === "locations").map((t) => ({ ...t, screenshot: null, pictures: [] })),
       noScreen: true,
       screenshots: [],
     };
   }
-  if (kind === "notInFront") {
+  if (kind === "oddPictures") {
     return {
       ...base,
       verdict: "warnings",
-      tests: tests.map((t) => ({ ...t, screenshot: null })),
-      notInFront: true,
-      screenshots: [],
+      oddPictures: [
+        { label: tests[2]!.label, file: shotAt(2), oddity: "purple" },
+        { label: tests[7]!.label, file: shotAt(7), oddity: "black" },
+      ],
     };
   }
   if (kind === "notSaved") {
@@ -396,7 +397,7 @@ function sampleWorldTest(
     totalSecs: 954,
     halt: "noTests",
     launches: [{ start: "neither", end: "frozen", secs: 900 }],
-    tests: tests.map((t) => ({ ...t, outcome: "notRun", secs: null, screenshot: null })),
+    tests: tests.map((t) => ({ ...t, outcome: "notRun", secs: null, screenshot: null, pictures: [] })),
     saveLoad: "notRun",
     screenshots: [],
     overwrite: [],
@@ -520,7 +521,7 @@ export function createMockBackend(): Backend {
         : scenarioId === "ready-world-halted" ? sampleWorldTest("halted")
           : scenarioId === "ready-world-notsaved" ? sampleWorldTest("notSaved")
             : scenarioId === "ready-world-noscreen" ? sampleWorldTest("noScreen")
-              : scenarioId === "ready-world-notinfront" ? sampleWorldTest("notInFront")
+              : scenarioId === "ready-world-oddpictures" ? sampleWorldTest("oddPictures")
                 : null;
   const worldHandlers = new Set<(progress: WorldProgress) => void>();
   let testCancelled = false;

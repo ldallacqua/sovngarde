@@ -559,9 +559,9 @@
     "scroll": "[data-review=world-test]"
   },
   {
-    "id": "ready-world-notinfront",
+    "id": "ready-world-oddpictures",
     "stage": "ready",
-    "goal": "Every stop ran and the save loaded, but another window had the focus during the NPC stops: the NPCs have no pictures, a warning that says how to fix it.",
+    "goal": "Every stop ran and the save loaded, but two pictures look wrong (a missing texture, and a black one): points to look at, each with its picture one click away.",
     "scroll": "[data-review=world-test]"
   },
   {

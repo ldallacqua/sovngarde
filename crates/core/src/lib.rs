@@ -35,6 +35,7 @@
 //! | [`curate`]    | Curator tools: Nexus search, mod facts, requirements, file previews |
 //! | [`lab`]       | Curation lab: trial installs in the `Curation` profile, LOOT sorting |
 //! | [`conflicts`] | Curation lab: files and records two mods both change, without a program |
+//! | [`reverts`]   | Fixes the load order undoes and water seams, without a program      |
 //! | [`sseedit`]   | Curation lab: SSEEdit installed and run without a click, record by record |
 //! | [`clean`]     | Bethesda's dirty plugins cleaned with SSEEdit, on the player's PC and in the lab |
 //! | [`pgpatcher`] | PGPatcher run through MO2 without a click, one output mod per profile |
@@ -83,6 +84,7 @@ pub mod pgpatcher;
 pub mod pipeline;
 pub mod plugin;
 pub mod promote;
+pub mod reverts;
 pub mod rootbuilder;
 pub mod settings;
 pub mod skse;

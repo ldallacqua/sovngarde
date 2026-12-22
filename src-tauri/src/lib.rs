@@ -303,7 +303,7 @@ async fn test_world(
         let progress = |p: &gametest::world::WorldProgress| {
             let _ = app.emit(WORLD_TEST_CHANNEL, p);
         };
-        gametest::world::run(&layout(), build, &progress, &cancel)
+        gametest::world::run(&layout(), build, &Default::default(), &progress, &cancel)
     })
     .await;
     if let Ok(mut slot) = state.game_test.lock() {

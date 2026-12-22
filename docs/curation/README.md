@@ -47,7 +47,7 @@ When the owner says "install Alternate Start - Live Another Life", this is the w
 4. **Install it in the lab,** with its requirements: `curate get`, then `curate install`. Explicit file ids,
    explicit installer choices, placed where it belongs with `curate place`. ([INSTALL.md](INSTALL.md))
 5. **Review conflicts and load order.** Sort with `curate sort`. Then `curate conflicts` for the files it shares and
-   `curate records` for the records it changes. Fix what drops something wanted, with a patch or a LOOT rule in
+   `curate records` for the records it changes, and `curate reverts` for what the new order undoes. Fix what drops something wanted, with a patch or a LOOT rule in
    `modlist/loot/userlist.yaml`. Never with a silent drag. ([CONFLICTS.md](CONFLICTS.md))
 6. **Hand it to the owner to test** on a new character, with what to try. Afterwards read the logs; Overwrite stays
    empty. ([TESTING.md](TESTING.md))
@@ -202,6 +202,7 @@ the lab and need MO2 closed. `conflicts`, `records`, `diff` and `coverage` only 
 | `curate conflicts` | The files and records the trial mods share with other mods in `Curation`, pair by pair: who wins, how many, what kind, examples, and flags (scripts, SKSE plugins, menus, BSAs that don't load, a full Overwrite). `--mod <name>` (repeat it) checks those mods; `--all` checks every mod; `--paths` lists every path. Seconds, no SSEEdit. |
 | `curate sseedit` | Without `--yes`: SSEEdit's pinned release, its size and its folder. With `--yes`: downloads it from xEdit's GitHub release, checks size and BLAKE3, and unpacks it into `Tools\SSEEdit`. `--open` starts it with its window on `Curation`, every plugin loaded, for a look by hand. |
 | `curate records` | Runs SSEEdit without a click on `Curation` and lists each record where a plugin's change loses to a later plugin, with the fields it loses, per record and per plugin. Flags lost scripts, keywords, leveled list entries, navmeshes and other changes that matter, critical conflicts, and winners that undo every change. Same `--mod` and `--all`. About 15 seconds. |
+| `curate reverts` | What the load order undoes, read from every active plugin: neighboring outdoor cells whose water no longer matches (a straight line on a river), and fields that are Skyrim.esm's again after an earlier plugin fixed them, per pair of plugins. `--plugin <name>` or `--all` lists the records. Seconds, no program ([CONFLICTS.md](CONFLICTS.md), "Undone fixes"). |
 | `curate clean` | Cleans Bethesda's dirty plugins with SSEEdit's Quick Auto Clean, from the Stock Game's files, into the mod "Sovngarde Clean Masters" at the bottom of `Curation`, and reports each plugin's counts and hashes, then what LOOT still flags. Default: the plugins LOOT finds dirty; `--plugin <name>` (repeat it) names them. `--write` puts the hashes into `modlist.toml` as `[clean]`. SSEEdit runs minimized, nothing to click, about 6 minutes. MO2 must be closed. |
 | `curate pgpatcher` | Runs PGPatcher for `Curation` through MO2, nothing to click, after `curate sort`: the mod "Sovngarde PGPatcher (RC)" off while it runs, then on at the top with its plugins last. Reports the files, the TruePBR entries, the warnings and errors, and the log. Minutes. Closes MO2 first. Without PGPatcher installed, shows its download; `--yes` installs it first. `--check` runs nothing and says whether the output is up to date with the lab's mods and load order ([CONFLICTS.md](CONFLICTS.md), "Generated outputs"). |
 | `curate order` | Compares `Curation`'s load order with `plugins = [...]` in `modlist.toml`: new, gone and moved plugins, and active plugins left out because their mod has no `mods/<id>.toml` yet. `--write` puts the lab's order there, comments kept. |
@@ -212,7 +213,7 @@ Over MCP the same tools are `curate_search`, `curate_info`, `curate_files`, `cur
 `curate_preview`, `curate_usage`, `curate_get` (its `confirmSize` takes the place of `--yes`: the size in bytes the
 owner said yes to; `url` for a link), `curate_fomod`, `curate_install` (both take `choices`; `install` also `url`,
 `bundled` and `hide`), `curate_place` (`afterSection`, `beforeSection`), `curate_sort` (takes `list`),
-`curate_conflicts`, `curate_sseedit` (`confirmSize` installs, `open` opens), `curate_records`, `curate_clean` (takes
+`curate_conflicts`, `curate_sseedit` (`confirmSize` installs, `open` opens), `curate_records`, `curate_reverts` (`plugin`), `curate_clean` (takes
 `plugins`, `write` and `list`), `curate_pgpatcher` (`confirmSize` installs PGPatcher first, `check` only checks), `curate_order` (takes `list` and `write`), `curate_diff` (takes `record`), `curate_coverage` and `modlist_lint`.
 
 **Flags are leads, not verdicts.** A `warn` flag is something to check before the mod can go in. An `info` flag is a
@@ -245,6 +246,8 @@ What the commands print from Nexus (versions, requirements, file lists, descript
 | Plugin headers: masters, ESL flag, form version | `curate install` | Exists. Record counts: `curate conflicts` |
 | Which records two plugins both change | `curate conflicts` | Exists |
 | Record conflicts: what a plugin's change loses | `curate records` (SSEEdit, no click); `curate sseedit --open` to look by hand | Exists |
+| Fixes and water a load order undoes | `curate reverts`; `modlist lint` warns of water seams | Exists |
+| See a place in the game after a change | `test --world --candidate --visit <place>` ([WORLD_TEST.md](../WORLD_TEST.md)) | Exists |
 | Clean Bethesda's dirty plugins | `curate clean --write`; the `modlist` step repeats it for players | Exists ([0002](../../modlist/decisions/0002-clean-official-plugins.md)) |
 | Generated outputs: PGPatcher | `curate pgpatcher` in the lab | Exists in the lab ([0003](../../modlist/decisions/0003-pgpatcher-on-the-players-pc.md)). The `modlist` step for players: not yet |
 | Load order suggestion | `curate sort` (LOOT's library, through `sovngarde-loot`, with the list's rules) | Exists. Players' machines never run LOOT ("Load order" in [../MODLIST.md](../MODLIST.md)) |

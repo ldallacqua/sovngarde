@@ -23,7 +23,7 @@ use crate::workspace::Layout;
 use crate::{Error, Result};
 use crate::{
     clean, conflicts, context, coverage, curate, gametest, graphics, lab, launch, lint, manifest, mo2, pgpatcher,
-    promote, snapshot, sseedit, status, tweaks, usage,
+    promote, reverts, snapshot, sseedit, status, tweaks, usage,
 };
 
 const SUPPORTED_PROTOCOLS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -45,7 +45,8 @@ that use a mod, curate_coverage for the game's textures and meshes the lab's mod
 file for the lab, from Nexus or a link, only after the owner's yes on its exact size). The research tools read Nexus \
 without an API key and download no mod. Their flags are leads, not verdicts. curate_install and curate_sort set up the Curation profile for \
 the owner's in-game test; ask them to close MO2 first. curate_conflicts and curate_records (SSEEdit, no click) review \
-conflicts; curate_sseedit installs SSEEdit after the owner's yes on its size; curate_clean cleans Bethesda's dirty \
+conflicts, curate_reverts shows the fixes and river water the load order undoes (after every curate_sort), and \
+test_game with world and visit goes to a place in the game and photographs it; curate_sseedit installs SSEEdit after the owner's yes on its size; curate_clean cleans Bethesda's dirty \
 plugins with it. curate_pgpatcher runs PGPatcher for the Curation profile after curate_sort (its output is made \
 on each PC, never shipped in the list). curate_order puts the lab's load \
 order into modlist.toml and curate_diff checks the one-click install against the lab; curate_place makes a section \
@@ -226,22 +227,25 @@ fn tool_definitions() -> Vec<Value> {
              quitBeforeMenu, quitAtMenu, noMenu), seconds to the main menu, the SKSE plugins that loaded or not, \
              errors and warnings in the plugins' logs, new crash logs, and new files in MO2's Overwrite. Verdict: \
              passed, warnings or failed. Takes 1 to 20 minutes, blocks until done, and the game opens on screen, so \
-             the PC must be free. It doesn't enter the world: a new game, places and saves are not covered. With \
+             the PC must be free (its window needn't stay in front). It doesn't enter the world: a new game, places and saves are not covered. With \
              world, the in-world test instead: a throwaway game in a hidden copy of the profile, where AutoTest (a \
              test-only mod) visits towns and dungeons and photographs NPCs, the game is started again after a crash \
              or a freeze, then the game saves and starts once more to load the save. When Community Shaders' shader \
              cache is out of date, a start before the tour stays at the main menu until it has compiled (warmUp, \
              shadersSecs). Report: each test (passed, \
-             crashed, frozen, notRun) with its seconds and screenshot, the save check (loaded, notSaved, notLoaded, \
+             crashed, frozen, notRun) with its seconds and pictures (files in shotsDir: read them to see the place), \
+             oddPictures (black, or the purple of a missing texture), the save check (loaded, notSaved, notLoaded, \
              crashed, frozen, notRun), each start of the game, halt (why the run stopped early), noScreen (no screen \
              was on, so the NPC stops were left out: without one each screenshot takes minutes and saves nothing), \
-             notInFront (the game wasn't the window in front during the NPC stops, so Print Screen didn't reach it \
-             and they have no pictures), SKSE \
+             SKSE \
              plugins that didn't load, crash logs, log errors, Overwrite, and the mods the test profile turned off. \
-             Takes 10 to 40 minutes.",
+             Takes 5 to 40 minutes. With visit, only the places asked for, each with 8 pictures, and no save check: \
+             the way to look at a place after a change (2 minutes).",
             json!({
                 "candidate": { "type": "boolean", "description": "Test the release candidate (Curation profile). Default: false" },
-                "world": { "type": "boolean", "description": "Run the in-world test instead. Default: false" }
+                "world": { "type": "boolean", "description": "Run the in-world test instead. Default: false" },
+                "visit": { "type": "array", "items": { "type": "string" }, "description": "With world: go only to these. A stop of the tour (Riverwood), an outdoor cell (Tamriel/4/-12), a cell's editor ID, or an NPC (Skyrim.esm/0x13BA1)" },
+                "hour": { "type": "number", "description": "With world: the hour the new game starts at, 0 to 24" }
             }),
             &[],
         ),
@@ -389,6 +393,19 @@ fn tool_definitions() -> Vec<Value> {
                 "mods": focus_schema(),
                 "all": { "type": "boolean", "description": "Check every mod instead" },
                 "paths": { "type": "boolean", "description": "Every path and record, not the first few" }
+            }),
+            &[],
+        ),
+        tool(
+            "curate_reverts",
+            "Changes the load order undoes, in every active plugin of a profile: fields that are Skyrim.esm's again \
+             after an earlier plugin changed them, counted per pair of plugins (fix: true for Bethesda's and the \
+             unofficial patch's fixes, listed first), and seams: neighboring outdoor cells whose water type no longer matches, which show as a straight \
+             line on a river. Reads files only, in seconds: no program opens. Run it after every curate_sort. An \
+             undone fix is a lead: some mods mean it.",
+            json!({
+                "profile": { "type": "string", "description": "The MO2 profile. Default: Curation" },
+                "plugin": { "type": "string", "description": "Also list, one by one, the records this plugin puts back" }
             }),
             &[],
         ),
@@ -680,7 +697,14 @@ fn run_tool(workspace: &Option<PathBuf>, name: &str, args: &Value) -> Result<Val
             let candidate = args.get("candidate").and_then(Value::as_bool).unwrap_or(false);
             let build = if candidate { gametest::Build::Candidate } else { gametest::Build::List };
             if args.get("world").and_then(Value::as_bool).unwrap_or(false) {
-                serde_json::to_value(gametest::world::run(&layout, build, &|_| {}, &AtomicBool::new(false))?)?
+                let options = gametest::world::Options {
+                    visit: list_arg(args, "visit"),
+                    hour: args.get("hour").and_then(Value::as_f64).map(|h| h as f32),
+                };
+                let report = gametest::world::run(&layout, build, &options, &|_| {}, &AtomicBool::new(false))?;
+                let mut value = serde_json::to_value(&report)?;
+                value["shotsDir"] = json!(gametest::world::shots_dir(&layout, &report));
+                value
             } else {
                 serde_json::to_value(gametest::run(&layout, build, &|_| {}, &AtomicBool::new(false))?)?
             }
@@ -811,6 +835,14 @@ fn run_tool(workspace: &Option<PathBuf>, name: &str, args: &Value) -> Result<Val
             &focus_arg(args),
             args.get("paths").and_then(Value::as_bool).unwrap_or(false),
         )?)?,
+        "curate_reverts" => {
+            let profile = args.get("profile").and_then(Value::as_str).unwrap_or(crate::constants::LAB_PROFILE);
+            let mut got = reverts::check(&layout, profile)?;
+            // Thousands of records: only the counts, and the records of the plugin asked for.
+            let plugin = args.get("plugin").and_then(Value::as_str);
+            got.undone.retain(|u| plugin.is_some_and(|p| u.plugin.eq_ignore_ascii_case(p)));
+            serde_json::to_value(got)?
+        }
         "curate_sseedit" => {
             if args.get("open").and_then(Value::as_bool).unwrap_or(false) {
                 let root = sseedit::open(&layout)?;

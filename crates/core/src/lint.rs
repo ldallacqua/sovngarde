@@ -498,8 +498,8 @@ fn check_plugins(lint: &mut Lint, layout: &Layout, sources: &Sources) {
     lint.add(Severity::Info, "plugins", message);
 }
 
-/// The lab's health: Overwrite empty, `Default` selected in MO2, trial mods named, and `curate order` agreeing with
-/// `modlist.toml`. Runs when the workspace has a `Curation` profile.
+/// The lab's health: Overwrite empty, `Default` selected in MO2, trial mods named, `curate order` agreeing with
+/// `modlist.toml`, and no water seams ([`crate::reverts`]). Runs when the workspace has a `Curation` profile.
 fn check_lab(lint: &mut Lint, layout: &Layout, list: &Path) {
     let lab_profile = lab::profile(layout);
     if !lab_profile.join("modlist.txt").is_file() {
@@ -562,6 +562,26 @@ fn check_lab(lint: &mut Lint, layout: &Layout, list: &Path) {
                     "The lab's load order isn't modlist.toml's ({}). Run `curate order`, then `curate order --write` \
                      if the lab is right.",
                     parts.join("; ")
+                ),
+            );
+        }
+        Ok(_) => {}
+    }
+    match crate::reverts::check(layout, crate::constants::LAB_PROFILE) {
+        Err(e) => lint.add(Severity::Warn, "lab", format!("`curate reverts` couldn't run: {e}")),
+        Ok(got) if !got.seams.is_empty() => {
+            let places: Vec<String> = got
+                .seams
+                .iter()
+                .map(|s| format!("{} {},{} and {},{}", s.world, s.cells[0].x, s.cells[0].y, s.cells[1].x, s.cells[1].y))
+                .collect();
+            lint.add(
+                Severity::Warn,
+                "lab",
+                format!(
+                    "Two water types meet in a straight line in {} place(s): {}. See `curate reverts`.",
+                    places.len(),
+                    places.join("; ")
                 ),
             );
         }

@@ -120,6 +120,8 @@ fn groups_new_overwrite_files_by_folder() {
         ("ShaderCache/b.bin".to_owned(), (200, later)),
         ("SKSE/Plugins/CommunityShaders/UnifiedWaterCache/Tamriel_cache.wc".to_owned(), (40, later)),
         ("Root/d3dx9_42.log".to_owned(), (1, later)),
+        ("textures/water/flowmaps/Tamriel-Flowmap.91.53.43.26.dds".to_owned(), (30, later)),
+        ("textures/stray.dds".to_owned(), (2, later)),
     ]
     .into();
     let groups: Vec<(String, usize, usize, u64, bool)> =
@@ -129,7 +131,9 @@ fn groups_new_overwrite_files_by_folder() {
         [
             ("ShaderCache/".to_owned(), 2, 0, 500, true),
             ("SKSE/Plugins/CommunityShaders/".to_owned(), 1, 0, 40, true),
+            ("textures/water/flowmaps/".to_owned(), 1, 0, 30, true),
             ("SKSE/Plugins/po3_Tweaks.ini".to_owned(), 0, 1, 12, false),
+            ("textures/".to_owned(), 1, 0, 2, false),
             ("Root/".to_owned(), 1, 0, 1, false),
         ]
     );

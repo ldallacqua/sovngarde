@@ -57,17 +57,10 @@ pub fn close_game(layout: &Layout, timeout: Duration) -> bool {
     !pids.is_empty() && win::close(&pids, timeout)
 }
 
-/// Bring this workspace's game to the front, if it isn't there. True when it is in front. Windows lets only the
-/// process in front hand the focus on: this works while Sovngarde is in front (just after Test was clicked), and
-/// not from a background process.
-pub fn focus_game(layout: &Layout) -> bool {
-    let game = layout.stock_game().join(GAME_EXE);
-    let pids: Vec<u32> = win::processes(&[GAME_EXE])
-        .into_iter()
-        .filter(|(_, path)| same_path(path, &game))
-        .map(|(pid, _)| pid)
-        .collect();
-    !pids.is_empty() && (win::in_front(&pids) || (win::focus(&pids) && win::in_front(&pids)))
+/// The game's window as it is drawn now, whatever is in front of it. None when it has no window, or is minimized.
+pub fn game_picture(layout: &Layout) -> Option<crate::gametest::camera::Pixels> {
+    let pids = processes_of(&layout.stock_game().join(GAME_EXE));
+    if pids.is_empty() { None } else { win::picture(&pids) }
 }
 
 /// Close every MO2 of this workspace the way its close button does, then end any still
@@ -361,6 +354,11 @@ mod win {
     use std::time::{Duration, Instant};
 
     use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, HWND, INVALID_HANDLE_VALUE, LPARAM, WAIT_TIMEOUT};
+    use windows_sys::Win32::Graphics::Gdi::{
+        BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC,
+        DeleteObject, GdiFlush, SelectObject,
+    };
+    use windows_sys::Win32::Storage::Xps::{PW_CLIENTONLY, PrintWindow};
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
     };
@@ -368,10 +366,13 @@ mod win {
         OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
         QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
     };
+    use windows_sys::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GW_OWNER, GetForegroundWindow, GetWindow, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
-        PostMessageW, SW_RESTORE, SetForegroundWindow, ShowWindow, WM_CLOSE,
+        EnumWindows, GW_OWNER, GetClientRect, GetWindow, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
+        PW_RENDERFULLCONTENT, PostMessageW, SW_RESTORE, SetForegroundWindow, ShowWindow, WM_CLOSE,
     };
+
+    use crate::gametest::camera::Pixels;
 
     /// Running processes with one of `names` as their executable, with their full paths.
     pub fn processes(names: &[&str]) -> Vec<(u32, PathBuf)> {
@@ -452,13 +453,54 @@ mod win {
         true
     }
 
-    /// True when the window in front belongs to one of these processes.
-    pub fn in_front(pids: &[u32]) -> bool {
-        // SAFETY: plain window calls; a null window gives process 0, which is never in `pids`.
+    /// The inside of the processes' first window, drawn by Windows into a bitmap of ours.
+    pub fn picture(pids: &[u32]) -> Option<Pixels> {
+        let hwnd = *main_windows(pids).first()?;
+        // SAFETY: a handle EnumWindows just returned; each GDI object is checked, and freed before returning. The
+        // bitmap's bits are read while it lives, for the size it was made with.
         unsafe {
-            let mut pid = 0;
-            GetWindowThreadProcessId(GetForegroundWindow(), &mut pid);
-            pid != 0 && pids.contains(&pid)
+            // Real pixels, not the ones Windows scales for programs that don't know the screen's scale.
+            let before = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+            let mut rect = std::mem::zeroed();
+            let sized = IsIconic(hwnd) == 0 && GetClientRect(hwnd, &mut rect) != 0;
+            let (width, height) = (rect.right, rect.bottom);
+            let mut got = None;
+            let dc = CreateCompatibleDC(std::ptr::null_mut());
+            if sized && width > 0 && height > 0 && !dc.is_null() {
+                let mut info: BITMAPINFO = std::mem::zeroed();
+                info.bmiHeader = BITMAPINFOHEADER {
+                    biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                    biWidth: width,
+                    // Negative: from the top row down.
+                    biHeight: -height,
+                    biPlanes: 1,
+                    biBitCount: 32,
+                    biCompression: BI_RGB,
+                    ..std::mem::zeroed()
+                };
+                let mut bits = std::ptr::null_mut();
+                let bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut bits, std::ptr::null_mut(), 0);
+                if !bitmap.is_null() && !bits.is_null() {
+                    let old = SelectObject(dc, bitmap);
+                    if PrintWindow(hwnd, dc, PW_CLIENTONLY | PW_RENDERFULLCONTENT) != 0 {
+                        GdiFlush();
+                        let len = width as usize * height as usize * 4;
+                        let bgra = std::slice::from_raw_parts(bits as *const u8, len).to_vec();
+                        got = Some(Pixels { width: width as usize, height: height as usize, bgra });
+                    }
+                    SelectObject(dc, old);
+                }
+                if !bitmap.is_null() {
+                    DeleteObject(bitmap);
+                }
+            }
+            if !dc.is_null() {
+                DeleteDC(dc);
+            }
+            if !before.is_null() {
+                SetThreadDpiAwarenessContext(before);
+            }
+            got
         }
     }
 
@@ -521,8 +563,8 @@ mod win {
         false
     }
 
-    pub fn in_front(_pids: &[u32]) -> bool {
-        false
+    pub fn picture(_pids: &[u32]) -> Option<crate::gametest::camera::Pixels> {
+        None
     }
 
     pub fn ask_close(_pids: &[u32]) {}

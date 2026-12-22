@@ -272,8 +272,9 @@ PC. It starts the list or the release candidate the way Play does (`launch::play
 4. Reports (`gametest::Report`): the outcome, seconds to the main menu, the shader compile time, each SKSE
    plugin from `skse64.log` (loaded, or SKSE's line about it), the error and warning lines of every plugin log
    written during the run (each text once, with a count; known harmless lines are left out), new `crash-*.log`
-   files, and the files the run wrote to MO2's Overwrite, new or rewritten, by folder. `ShaderCache/` and
-   `SKSE/Plugins/CommunityShaders/` are caches: new files there are expected.
+   files, and the files the run wrote to MO2's Overwrite, new or rewritten, by folder. `ShaderCache/`,
+   `SKSE/Plugins/CommunityShaders/` and `textures/water/flowmaps/` (Unified Water's flowmap, 100 MB) are caches: new
+   files there are expected.
 
 The verdict is **failed** without a main menu, with a plugin that didn't load, or with a crash log; **warnings**
 with a log error, new files in Overwrite outside the caches, or a game that had to be ended; **passed** otherwise.

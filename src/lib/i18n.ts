@@ -802,7 +802,7 @@ const en = {
   world: {
     title: "In-world test",
     lead: "A throwaway character visits 12 places and meets 4 NPCs on their own, in a hidden copy of the Curation profile. If the game crashes, Sovngarde starts it again and skips that stop. Then the game saves, and starts once more to load the save.",
-    leadNote: "10 to 30 min · the game takes the screen · don't touch the mouse or keyboard",
+    leadNote: "10 to 30 min · the game opens on the screen · you can use other windows, but don't minimize the game",
     leadShort: "A throwaway character visits 12 places and meets 4 NPCs, then the game saves and loads the save.",
     runningLead: "Leave the game alone: it moves on its own, and Sovngarde closes it at the end.",
     start: "Run the in-world test",
@@ -829,7 +829,6 @@ const en = {
       passed: "Every stop ran with no crash, and the test's save loaded.",
       warnings: "Every stop ran with no crash. Fix or accept each point below.",
       noScreen: "Every place ran with no crash, and the save loaded. The NPC screenshots were left out: see below.",
-      notInFront: "Every stop ran with no crash, and the save loaded. The NPCs have no pictures: see below.",
       failed: "Something failed. Fix what is below, then test again.",
     },
     halt: {
@@ -857,7 +856,7 @@ const en = {
     shot: "Screenshot",
     openShot: "Open the screenshot of {label}",
     openShots: "Open the screenshots",
-    noShots: "No screenshots this time: the NPC stops ran, but the game saved no picture.",
+    noShots: "No screenshots this time: Sovngarde couldn't photograph the game's window. Don't minimize the game during the test.",
     turnedOff: "Turned off for the test: {mods}. It opens a menu when a new game starts, and a menu pauses the tour.",
     finding: {
       crashed: "The game crashed at this stop. Sovngarde started it again and skipped it.",
@@ -869,8 +868,7 @@ const en = {
       notSaved: "The save didn't finish: the game stopped answering while saving. The tour itself ran.",
       noScreenTitle: "No screen was on",
       noScreen: "The NPC screenshots were left out: without a screen, each one takes minutes and saves no picture. The places and the save ran. Turn the monitor on and test again for the NPCs.",
-      notInFrontTitle: "The game wasn't in front",
-      notInFront: "The NPCs have no pictures: Print Screen only reaches the game while its window is in front, and another window had the focus. Leave the game in front during the test (don't click other windows), then test again.",
+      odd: { black: "A picture of this stop is black: nothing was drawn.", purple: "A picture of this stop has the purple the game draws where a texture is missing." },
     },
   },
   studio: {
@@ -1807,7 +1805,7 @@ const pt: Dictionary = {
   world: {
     title: "Teste no mundo",
     lead: "Um personagem descartável visita 12 locais e encontra 4 NPCs sozinho, numa cópia escondida do perfil Curation. Se o jogo crashar, o Sovngarde abre de novo e pula aquela etapa. Depois o jogo salva e abre mais uma vez para carregar o save.",
-    leadNote: "10 a 30 min · o jogo ocupa a tela · não mexa no mouse nem no teclado",
+    leadNote: "10 a 30 min · o jogo abre na tela · você pode usar outras janelas, só não minimize o jogo",
     leadShort: "Um personagem descartável visita 12 locais e encontra 4 NPCs, depois o jogo salva e carrega o save.",
     runningLead: "Não mexa no jogo: ele anda sozinho, e o Sovngarde fecha o jogo no fim.",
     start: "Rodar o teste no mundo",
@@ -1834,7 +1832,6 @@ const pt: Dictionary = {
       passed: "Todas as etapas rodaram sem crash, e o save do teste carregou.",
       warnings: "Todas as etapas rodaram sem crash. Resolva ou aceite cada item abaixo.",
       noScreen: "Todos os locais rodaram sem crash, e o save carregou. As capturas dos NPCs ficaram de fora: veja abaixo.",
-      notInFront: "Todas as etapas rodaram sem crash, e o save carregou. Os NPCs ficaram sem imagem: veja abaixo.",
       failed: "Algo falhou. Resolva o que está abaixo e teste de novo.",
     },
     halt: {
@@ -1862,7 +1859,7 @@ const pt: Dictionary = {
     shot: "Captura",
     openShot: "Abrir a captura de {label}",
     openShots: "Abrir as capturas",
-    noShots: "Sem capturas desta vez: as etapas dos NPCs rodaram, mas o jogo não salvou imagem.",
+    noShots: "Sem capturas desta vez: o Sovngarde não conseguiu fotografar a janela do jogo. Não minimize o jogo durante o teste.",
     turnedOff: "Desligado para o teste: {mods}. Ele abre um menu quando um jogo novo começa, e um menu pausa o passeio.",
     finding: {
       crashed: "O jogo crashou nesta etapa. O Sovngarde abriu de novo e pulou essa etapa.",
@@ -1874,8 +1871,7 @@ const pt: Dictionary = {
       notSaved: "O save não terminou: o jogo parou de responder enquanto salvava. O passeio em si rodou.",
       noScreenTitle: "Nenhuma tela estava ligada",
       noScreen: "As capturas dos NPCs ficaram de fora: sem tela, cada uma leva minutos e não salva imagem. Os locais e o save rodaram. Ligue o monitor e teste de novo para cobrir os NPCs.",
-      notInFrontTitle: "O jogo não estava na frente",
-      notInFront: "Os NPCs ficaram sem imagem: o Print Screen só chega ao jogo quando a janela dele está na frente, e outra janela estava com o foco. Deixe o jogo na frente durante o teste (sem clicar em outras janelas) e teste de novo.",
+      odd: { black: "Uma captura desta etapa está preta: nada foi desenhado.", purple: "Uma captura desta etapa tem o roxo que o jogo desenha onde falta uma textura." },
     },
   },
   studio: {

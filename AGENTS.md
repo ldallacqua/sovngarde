@@ -50,6 +50,8 @@ cargo run -p sovngarde-cli -- curate info 272   # research a mod on Nexus (no ke
 cargo build -p sovngarde-loot                   # once, for `curate sort` (curator-only, GPL)
 cargo run -p sovngarde-cli -- curate conflicts  # what the lab's trial mods share with other mods
 cargo run -p sovngarde-cli -- curate records    # what their records lose, through SSEEdit (`curate sseedit` installs it)
+cargo run -p sovngarde-cli -- curate reverts    # fixes and river water the load order undoes, in seconds (after every sort)
+cargo run -p sovngarde-cli -- test --world --candidate --visit Tamriel/4/-12  # go to a place in the game and photograph it
 cargo run -p sovngarde-cli -- curate clean      # clean Bethesda's dirty plugins with SSEEdit (`--write` records them)
 cargo run -p sovngarde-cli -- curate pgpatcher  # run PGPatcher for the release candidate (`--yes` installs it first)
 cargo run -p sovngarde-cli -- curate order      # the lab's load order against modlist.toml (`--write` copies it)
@@ -119,7 +121,7 @@ the manifest entry, a check that the one-click install matches the lab, and a ch
   `confirmSize`) only after their yes on that file and size.
 - **The curator does the lab work; the owner tests.** Install the mod and its requirements with `curate install`,
   place each with `curate place`, sort with `curate sort` (it reads the list's LOOT rules), review conflicts with `curate conflicts` (files) and `curate records` (records, through
-  SSEEdit without a click), and leave `Curation` ready to play, with what to try. Read a FOMOD's
+  SSEEdit without a click), check `curate reverts`, look at the changed places with `test --world --visit`, and leave `Curation` ready to play, with what to try. Read a FOMOD's
   options with `curate fomod`, choose each one on purpose, and install with `--choices`; ask the owner only when a
   choice matters. The owner launches the game, tests, and gives the go-ahead; only then change
   the manifest (`curate order --write` for the plugins, `curate diff` to check the one-click install, `modlist lint`

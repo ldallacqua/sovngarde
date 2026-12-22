@@ -70,6 +70,21 @@ Its flags point at what usually matters: lost scripts (`VMAD`), keywords, levele
 spells, items, navmeshes and AI packages; critical conflicts; and `wins-as-master`, a winner identical to the
 master that undoes every other plugin's change on that record.
 
+**Undone fixes: `sovngarde curate reverts`** (MCP `curate_reverts`). `curate records` looks only at the records the
+checked mods take part in. A mod already in the list can also undo a fix: a plugin made from the plain game carries
+Skyrim.esm's old values back over the plugins before it. `curate reverts` reads every active plugin's own bytes, in
+seconds and with no program. **Run it after every sort.** It reports:
+
+- **Water seams:** neighboring outdoor cells whose water types no longer match, which show as a straight line across a
+  river or lake. The plugin named has the wrong water. Fix each with a load order rule, and `modlist lint` warns
+  while one is left. This is how Riverwood's seam of 2026-12-22 would have been caught, and it found two more.
+- **Fixes undone,** per pair of plugins: fields that are Skyrim.esm's again after Bethesda's own updates or the
+  unofficial patch changed them. A lead, not a verdict: Lux moves lights on purpose. `--plugin <name>` lists that
+  plugin's records, `--all` every record.
+
+To see a place in the game, [visit it](../WORLD_TEST.md): `sovngarde test --world --candidate --visit
+Tamriel/25/-17`.
+
 **To look by hand,** `curate sseedit --open` starts SSEEdit with every plugin of `Curation` loaded. Look, never
 save: the plugins in its Data folder are the mods' own files. Every 14 days SSEEdit first shows a message from its
 developer; the person at the screen closes it. The curator may drive this window through computer use when a

@@ -210,7 +210,7 @@ const STOP: Record<WorldTestOutcome, { icon: LucideIcon; tone: string }> = {
   notRun: { icon: CircleDashed, tone: "text-snow-500" },
 };
 
-function worldFindings(report: WorldReport, t: T, open: Open): Finding[] {
+function worldFindings(report: WorldReport, t: T, open: Open, openShot: (file?: string) => void): Finding[] {
   const found: Finding[] = [];
   // Crash logs are named by time, and the stops crash in tour order: with one log per crash, they pair up.
   const crashed = report.tests.filter((s) => s.outcome === "crashed");
@@ -247,9 +247,17 @@ function worldFindings(report: WorldReport, t: T, open: Open): Finding[] {
   if (report.noScreen) {
     found.push({ key: "screen", icon: MonitorOff, tone: "gold", title: t("world.finding.noScreenTitle"), plainTitle: true, detail: t("world.finding.noScreen") });
   }
-  // Not a failure either: the stops ran, but another window had the focus, so Print Screen never reached the game.
-  if (report.notInFront) {
-    found.push({ key: "front", icon: ImageOff, tone: "gold", title: t("world.finding.notInFrontTitle"), plainTitle: true, detail: t("world.finding.notInFront") });
+  // A lead, not a verdict: the picture opens from here, so the player decides.
+  for (const odd of report.oddPictures ?? []) {
+    found.push({
+      key: `odd-${odd.file}`,
+      icon: ImageOff,
+      tone: "gold",
+      title: odd.label,
+      plainTitle: true,
+      detail: t(`world.finding.odd.${odd.oddity}`),
+      action: { label: t("world.shot"), run: () => openShot(odd.file) },
+    });
   }
   if (report.saveLoad === "notSaved") {
     found.push({ key: "save", icon: Hourglass, tone: "gold", title: t("world.facts.save"), plainTitle: true, detail: t("world.finding.notSaved") });
@@ -271,6 +279,7 @@ function Result({ report }: { report: WorldReport }) {
   const t = useT();
   const language = useStore((s) => s.language);
   const open = useOpen();
+  const openShot = useOpenShot();
   const [all, setAll] = useState(false);
   const look = VERDICT[report.verdict];
   const VerdictIcon = look.icon;
@@ -285,7 +294,7 @@ function Result({ report }: { report: WorldReport }) {
   const errors = report.issues.filter((i) => i.level === "error").length;
   const warningIssues = report.issues.filter((i) => i.level === "warning");
   const warnings = warningIssues.reduce((n, i) => n + i.count, 0);
-  const findings = worldFindings(report, t, open);
+  const findings = worldFindings(report, t, open, openShot);
   const shown = all ? findings : findings.slice(0, FIRST_FINDINGS);
   // A summary that names one point only when it is the only one.
   const onlyPoint = report.verdict === "warnings" && report.saveLoad === "loaded" && errors === 0 && !report.overwrite.some((g) => g.new > 0 && !g.cache);
@@ -293,9 +302,7 @@ function Result({ report }: { report: WorldReport }) {
     ? t(`world.halt.${report.halt}`)
     : onlyPoint && report.noScreen
       ? t("world.summary.noScreen")
-      : onlyPoint && report.notInFront
-        ? t("world.summary.notInFront")
-        : t(`world.summary.${report.verdict}`);
+      : t(`world.summary.${report.verdict}`);
   const date = new Date(report.startedAt).toLocaleString(language, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const saveBad = report.saveLoad === "notLoaded" || report.saveLoad === "crashed" || report.saveLoad === "frozen";
   // The start for the shaders counts among the starts, with the compile time when it saw the compile through (else
@@ -405,15 +412,20 @@ function Result({ report }: { report: WorldReport }) {
   );
 }
 
-/** Every stop, places then NPCs, with how it went; an NPC's screenshot opens from its row. */
-function Tour({ report }: { report: WorldReport }) {
-  const t = useT();
+/** Opens one of the run's screenshots, or their folder. */
+function useOpenShot() {
   const backend = useStore((s) => s.backend);
   const toast = useStore((s) => s.toast);
-  const openShot = (file?: string) => void backend?.openWorldShots(true, file).catch((e: unknown) => toast("error", String(e)));
+  return (file?: string) => void backend?.openWorldShots(true, file).catch((e: unknown) => toast("error", String(e)));
+}
+
+/** Every stop, places then NPCs, with how it went; its screenshot opens from its row. */
+function Tour({ report }: { report: WorldReport }) {
+  const t = useT();
+  const openShot = useOpenShot();
   const places = report.tests.filter((s) => s.suite === "locations");
   const npcs = report.tests.filter((s) => s.suite === "npcs");
-  const npcsRan = npcs.some((s) => s.outcome === "passed");
+  const ran = !report.noScreen && report.tests.some((s) => s.outcome === "passed");
 
   return (
     <div className="mt-5 border-t border-white/[0.06] pt-4">
@@ -427,10 +439,10 @@ function Tour({ report }: { report: WorldReport }) {
       </div>
       {/* Without a screen the NPC stops are left out: the places take the whole row. */}
       <div className={clsx("mt-3 grid gap-x-6 gap-y-4", npcs.length > 0 && "lg:grid-cols-[2fr_1fr]")}>
-        <StopGroup title={t("world.places")} icon={MapPin} stops={places} columns />
+        <StopGroup title={t("world.places")} icon={MapPin} stops={places} columns onShot={openShot} />
         {npcs.length > 0 && <StopGroup title={t("world.npcs")} icon={UserRound} stops={npcs} onShot={openShot} />}
       </div>
-      {npcsRan && report.screenshots.length === 0 && !report.notInFront && (
+      {ran && report.screenshots.length === 0 && (
         <p className="mt-3 flex items-start gap-2 text-[12px] leading-relaxed text-gold-200/90">
           <Camera className="mt-[3px] size-3.5 shrink-0" strokeWidth={2} />
           <span>{t("world.noShots")}</span>
@@ -451,7 +463,7 @@ function StopGroup({
   icon: LucideIcon;
   stops: WorldTest[];
   columns?: boolean;
-  onShot?: (file: string) => void;
+  onShot: (file: string) => void;
 }) {
   const t = useT();
   return (
@@ -481,7 +493,7 @@ function StopGroup({
               <span className={clsx("shrink-0 text-[11.5px] tabular-nums", stop.outcome === "passed" ? "text-snow-400" : look.tone)}>
                 {stop.outcome === "passed" && stop.secs !== null ? duration(stop.secs, t) : t(`world.outcome.${stop.outcome}`)}
               </span>
-              {onShot && stop.screenshot && (
+              {stop.screenshot && (
                 <button
                   type="button"
                   onClick={() => onShot(stop.screenshot!)}

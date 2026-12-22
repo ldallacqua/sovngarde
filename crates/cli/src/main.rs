@@ -18,7 +18,7 @@ use sovngarde_core::settings::{self, Settings};
 use sovngarde_core::workspace::Layout;
 use sovngarde_core::{
     clean, conflicts, context, coverage, curate, gametest, graphics, hardware, lab, launch, lint, listfeed,
-    listoptions, mo2, modlist, nexus, pgpatcher, promote, snapshot, sseedit, status, tweaks, usage,
+    listoptions, mo2, modlist, nexus, pgpatcher, promote, reverts, snapshot, sseedit, status, tweaks, usage,
 };
 
 #[derive(Parser)]
@@ -101,6 +101,14 @@ enum Command {
         /// photographs NPCs, then its save is loaded. Takes 10 to 40 minutes.
         #[arg(long)]
         world: bool,
+        /// With --world: go only to this place and photograph it, with no save check. Repeat it for more. A stop of
+        /// the tour ("Riverwood"), an outdoor cell (Tamriel/4/-12), a cell's editor ID, or an NPC
+        /// (Skyrim.esm/0x13BA1).
+        #[arg(long, requires = "world", allow_hyphen_values = true)]
+        visit: Vec<String>,
+        /// With --world: the hour the new game starts at (0 to 24).
+        #[arg(long, requires = "world")]
+        hour: Option<f32>,
         #[arg(long)]
         json: bool,
     },
@@ -340,6 +348,22 @@ enum CurateAction {
         /// List every path and record, not the first few.
         #[arg(long)]
         paths: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Changes the load order undoes: fields that are Skyrim.esm's again after an earlier plugin changed them
+    /// (Bethesda's and the unofficial patch's fixes first), and neighboring cells whose water no longer matches.
+    /// Reads every active plugin, in seconds: no program opens.
+    Reverts {
+        /// The MO2 profile to read.
+        #[arg(long, default_value = "Curation")]
+        profile: String,
+        /// List the records this plugin puts back.
+        #[arg(long)]
+        plugin: Option<String>,
+        /// List every record, other mods' undone changes too.
+        #[arg(long, conflicts_with = "plugin")]
+        all: bool,
         #[arg(long)]
         json: bool,
     },
@@ -686,12 +710,6 @@ fn print_world_report(layout: &Layout, report: &gametest::world::WorldReport) {
              again for those."
         );
     }
-    if report.not_in_front {
-        println!(
-            "\nNot in front the game wasn't the window in front during the NPC stops, so AutoTest's Print Screen \
-             didn't reach it and the NPCs have no pictures. Leave the game in front during the test."
-        );
-    }
     let passed = report.tests.iter().filter(|t| t.outcome == TestOutcome::Passed).count();
     println!("\nTests        {passed} of {} passed", report.tests.len());
     for test in report.tests.iter().filter(|t| t.outcome != TestOutcome::Passed) {
@@ -707,8 +725,19 @@ fn print_world_report(layout: &Layout, report: &gametest::world::WorldReport) {
         (Some(dir), n) if n > 0 => println!("Screenshots  {n} in {}", dir.display()),
         _ => println!("Screenshots  none"),
     }
-    for test in report.tests.iter().filter(|t| t.screenshot.is_some()) {
-        println!("  {:<20} {}", test.label, test.screenshot.as_deref().unwrap_or_default());
+    for test in &report.tests {
+        let own = test.screenshot.iter().filter(|s| !test.pictures.contains(s));
+        let files: Vec<&str> = own.chain(&test.pictures).map(String::as_str).collect();
+        if !files.is_empty() {
+            println!("  {:<20} {}", test.label, files.join(", "));
+        }
+    }
+    for odd in &report.odd_pictures {
+        let what = match odd.oddity {
+            gametest::camera::Oddity::Black => "black",
+            gametest::camera::Oddity::Purple => "purple, the color of a missing texture",
+        };
+        println!("Look at      {} ({}): {what}", odd.file, odd.label);
     }
     let save = match report.save_load {
         SaveLoad::Loaded => "loaded",
@@ -716,6 +745,7 @@ fn print_world_report(layout: &Layout, report: &gametest::world::WorldReport) {
         SaveLoad::NotLoaded => "didn't load: the game stayed at the main menu",
         SaveLoad::Crashed => "the game crashed loading it",
         SaveLoad::Frozen => "loaded, then the game stopped answering",
+        SaveLoad::NotRun if report.visit => "not tested: a visit only looks",
         SaveLoad::NotRun => "not tested: the tour stopped early",
     };
     println!("Save         {save}");
@@ -878,6 +908,45 @@ fn kinds<K: std::fmt::Display>(kinds: &std::collections::BTreeMap<K, usize>) -> 
 const SHOWN_PAIRS: usize = 12;
 /// How many records `curate records` shows in text.
 const SHOWN_RECORDS: usize = 30;
+
+fn print_reverts(got: &reverts::RevertReport, only: Option<&str>, all: bool) {
+    println!("Read {} plugins of the {} profile.", got.plugins, got.profile);
+    println!();
+    if got.seams.is_empty() {
+        println!("Water: no new seam between neighboring cells.");
+    } else {
+        println!("Water that no longer matches between neighboring cells ({}):", got.seams.len());
+        for s in &got.seams {
+            let [a, b] = &s.cells;
+            let side = |c: &reverts::CellWater| {
+                let name = c.name.as_deref().map(|n| format!(" {n}")).unwrap_or_default();
+                format!("{},{}{name}: {} ({})", c.x, c.y, c.water, c.plugin)
+            };
+            println!("  {}  {}  |  {}", s.world, side(a), side(b));
+        }
+    }
+    println!();
+    println!("Fixes of Bethesda or the unofficial patch that are undone: {} records", got.fixes);
+    let shown = |fix: bool, plugin: &str| match only {
+        Some(name) => plugin.eq_ignore_ascii_case(name),
+        None => fix || all,
+    };
+    for p in got.pairs.iter().filter(|p| shown(p.fix, &p.plugin)) {
+        println!("  {} over {}: {} ({})", p.plugin, p.loser, p.records, kinds(&p.fields));
+        if only.is_none() && !all {
+            continue;
+        }
+        for u in got.undone.iter().filter(|u| u.plugin == p.plugin && u.loser == p.loser) {
+            let name = u.name.as_deref().map(|n| format!(" {n}")).unwrap_or_default();
+            println!("    {}{name}: {}", u.record, u.fields.join(", "));
+        }
+    }
+    if only.is_none() && !all {
+        println!("Other mods' changes undone: {} records.", got.undone.len() - got.fixes);
+        println!("--plugin <name> lists one plugin's records, --all every record.");
+    }
+    print_flags(&got.flags, "");
+}
 
 fn print_conflicts(got: &conflicts::LabConflicts) {
     println!(
@@ -1429,6 +1498,13 @@ fn run_curate(action: CurateAction, layout: &Layout) -> Result<()> {
                 return print_json(&got);
             }
             print_conflicts(&got);
+        }
+        CurateAction::Reverts { profile, plugin, all, json } => {
+            let got = reverts::check(layout, &profile)?;
+            if json {
+                return print_json(&got);
+            }
+            print_reverts(&got, plugin.as_deref(), all);
         }
         CurateAction::Sseedit { yes, open, json } => {
             if open {
@@ -2080,7 +2156,7 @@ fn main() -> Result<()> {
                 println!("Launching Skyrim through Mod Organizer 2…");
             }
         }
-        Command::Test { candidate, world, json } => {
+        Command::Test { candidate, world, visit, hour, json } => {
             let build = if candidate { gametest::Build::Candidate } else { gametest::Build::List };
             if world {
                 eprintln!(
@@ -2088,7 +2164,13 @@ fn main() -> Result<()> {
                     if candidate { "release candidate" } else { "installed list" },
                     build.profile()
                 );
-                let report = gametest::world::run(&layout, build, &print_world_progress, &AtomicBool::new(false))?;
+                let report = gametest::world::run(
+                    &layout,
+                    build,
+                    &gametest::world::Options { visit, hour },
+                    &print_world_progress,
+                    &AtomicBool::new(false),
+                )?;
                 if json {
                     return print_json(&report);
                 }

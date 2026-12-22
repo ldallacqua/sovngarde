@@ -98,10 +98,15 @@ fn test_profile_needs_the_builds_profile() {
     assert!(matches!(err, Error::Precondition(_)), "{err}");
 }
 
+fn run_mod(layout: &Layout, screen: bool) {
+    let options = Options::default();
+    write_run_mod(layout, screen, &stops(&options, screen).unwrap(), &options).unwrap();
+}
+
 #[test]
 fn run_mod_holds_every_autotest_file_up_front() {
     let (_dir, layout) = workspace();
-    write_run_mod(&layout, true).unwrap();
+    run_mod(&layout, true);
     let storage = run_storage(&layout);
     let config = strings(&read_json(&layout, CONFIG_FILE).unwrap());
     assert_eq!(config.get("on_start").map(String::as_str), Some("run"));
@@ -144,7 +149,7 @@ fn run_mod_keeps_the_players_shader_settings() {
     write(&own, player);
     mo2::enable_mod_in(&layout.mo2().join("profiles").join(Build::Candidate.profile()), "Player Settings").unwrap();
     prepare_profile(&layout, Build::Candidate, &shots).unwrap();
-    write_run_mod(&layout, true).unwrap();
+    run_mod(&layout, true);
     let copy: Value = serde_json::from_str(&read(&layout.mo2_mods().join(RUN_MOD).join(SHADERS_SETTINGS))).unwrap();
     assert_eq!(copy["Menu"], json!({ "FirstTimeSetupCompleted": true, "ScreenshotKey": SHADERS_SCREENSHOT_KEY }));
     assert_eq!(copy["Upscaling"]["Frame Generation"], true);
@@ -155,13 +160,13 @@ fn run_mod_keeps_the_players_shader_settings() {
 #[test]
 fn without_a_screen_the_npc_stops_are_left_out() {
     let (_dir, layout) = workspace();
-    write_run_mod(&layout, false).unwrap();
+    run_mod(&layout, false);
     let npcs: Value = serde_json::from_str(&read(&run_storage(&layout).join(Suite::Npcs.file("Run")))).unwrap();
     assert_eq!(npcs["stringList"]["tests_to_run"], json!([]));
     let places: Value = serde_json::from_str(&read(&run_storage(&layout).join(Suite::Locations.file("Run")))).unwrap();
     assert_eq!(places["stringList"]["tests_to_run"].as_array().unwrap().len(), 12);
     let progress = |_: &WorldProgress| {};
-    let ctx = Ctx::new(&layout, layout.root.join("logs"), &progress, false);
+    let ctx = Ctx::new(&layout, layout.root.join("logs"), &progress, false, stops(&Options::default(), false).unwrap());
     assert_eq!(ctx.tests.len(), 12);
     assert!(ctx.tests.iter().all(|t| t.suite == Suite::Locations));
 }
@@ -177,9 +182,9 @@ fn without_a_screen_engine_fixes_save_screenshots_are_off() {
     prepare_profile(&layout, Build::Candidate, &shots).unwrap();
     let copy = layout.mo2_mods().join(RUN_MOD).join(ENGINE_FIXES_TOML);
     // With a screen, the build's own setting is tested.
-    write_run_mod(&layout, true).unwrap();
+    run_mod(&layout, true);
     assert!(!copy.exists());
-    write_run_mod(&layout, false).unwrap();
+    run_mod(&layout, false);
     assert_eq!(read(&copy), "[Fixes]\nbSaveScreenshots = false # blank screenshots\nbTreeReflections = true\n");
     // The build's own file is left alone.
     assert_eq!(read(&own), toml);
@@ -193,7 +198,7 @@ fn run_plugin_answers_survival_modes_prompt() {
     let profile = test_profile(&layout);
     let esp = layout.mo2_mods().join(RUN_MOD).join(RUN_PLUGIN);
     // Without Survival Mode, there is nothing to answer.
-    write_run_mod(&layout, true).unwrap();
+    run_mod(&layout, true);
     assert!(!esp.exists());
     assert!(!read(&profile.join("plugins.txt")).contains(RUN_PLUGIN));
 
@@ -204,14 +209,14 @@ fn run_plugin_answers_survival_modes_prompt() {
         &layout.stock_game().join("Data").join(survival),
         crate::plugin::tests::plugin_with_globals(&["Skyrim.esm", "Update.esm"], &globals),
     );
-    write_run_mod(&layout, true).unwrap();
+    run_mod(&layout, true);
     let header = plugin::read_header(&esp).unwrap();
     assert!(header.light);
     assert_eq!(header.masters, [survival]);
     assert_eq!(plugin::find_global(&esp, global).unwrap(), Some(plugin::Global { form_id: 0x0000_0802, kind: b'f' }));
     assert_eq!(crate::plugin::tests::first_global_value(&std::fs::read(&esp).unwrap()), 1.0);
     // It loads last, after AutoTest's plugin, once however often the run mod is made.
-    write_run_mod(&layout, true).unwrap();
+    run_mod(&layout, true);
     let plugins = read(&profile.join("plugins.txt"));
     assert!(plugins.ends_with(&format!("*{AUTOTEST_ESP}\r\n*{RUN_PLUGIN}\r\n")), "{plugins}");
     assert_eq!(plugins.matches(RUN_PLUGIN).count(), 1);
@@ -222,9 +227,82 @@ fn run_plugin_answers_survival_modes_prompt() {
 }
 
 #[test]
+fn a_visit_goes_only_where_asked_at_the_hour_asked() {
+    let (_dir, layout) = workspace();
+    prepare_profile(&layout, Build::Candidate, &layout.internal().join("shots")).unwrap();
+    write(
+        &layout.stock_game().join("Data").join("Skyrim.esm"),
+        crate::plugin::tests::plugin_with_globals(&[], &[(0x38, HOUR_GLOBAL)]),
+    );
+    let visit = ["riverwood", "Tamriel/-14/15", "Tamriel/4/-12", "Skyrim.esm/0x13BA1"].map(String::from).to_vec();
+    let options = Options { visit, hour: Some(22.0) };
+    let tests = stops(&options, true).unwrap();
+    // Riverwood by its label and by its cell is one stop, and Belethor is the tour's own once the id is read.
+    let names: Vec<(&str, &str)> = tests.iter().map(|t| (t.name.as_str(), t.label.as_str())).collect();
+    assert_eq!(
+        names,
+        [
+            ("Tamriel/4/-12", "Riverwood"),
+            ("Tamriel/-14/15", "Tamriel/-14/15"),
+            ("Skyrim.esm/80801", "Skyrim.esm/0x13BA1")
+        ]
+    );
+    write_run_mod(&layout, true, &tests, &options).unwrap();
+    let run = read_json(&layout, &Suite::Locations.file("Run")).unwrap();
+    assert_eq!(run["stringList"]["tests_to_run"], json!(["Tamriel/4/-12", "Tamriel/-14/15"]));
+    let config = strings(&read_json(&layout, &Suite::Locations.file("Config")).unwrap());
+    assert_eq!(config["panoramic_time_secs"], "15.0");
+    let esp = layout.mo2_mods().join(RUN_MOD).join(RUN_PLUGIN);
+    assert_eq!(plugin::find_global(&esp, HOUR_GLOBAL).unwrap().unwrap().form_id, 0x38);
+    assert_eq!(crate::plugin::tests::first_global_value(&std::fs::read(&esp).unwrap()), 22.0);
+
+    // The name ends up in a console command.
+    for bad in ["", "coc Riverwood", "Tamriel/1", "Tamriel/a/b", "a;qqq", "Skyrim.esm/x", "../a.esp/1"] {
+        assert!(stops(&Options { visit: vec![bad.into()], hour: None }, true).is_err(), "{bad}");
+    }
+    let npc = Options { visit: vec!["Lydia".into()], hour: None };
+    assert!(stops(&npc, true).is_ok() && stops(&npc, false).is_err());
+}
+
+#[test]
+fn each_stop_gets_the_pictures_taken_while_the_camera_turned() {
+    let (_ws, layout) = workspace();
+    let dir = tempfile::tempdir().unwrap();
+    let base = SystemTime::now() - Duration::from_secs(600);
+    let at = |secs: u64| base + Duration::from_secs(secs);
+    let frames: Vec<Frame> = (0..60)
+        .map(|i| {
+            let file = format!("{}{i:02}.jpg", camera::PREFIX);
+            write(&dir.path().join(&file), "x");
+            // Black at a loading screen, and one with a hole.
+            let oddity = match i {
+                0..10 => Some(Oddity::Black),
+                12 => Some(Oddity::Purple),
+                _ => None,
+            };
+            Frame { at: at(i), file, oddity }
+        })
+        .collect();
+    let progress = |_: &WorldProgress| {};
+    let mut ctx = ctx(&layout, &progress);
+    // Riverwood loads for 10 seconds, then the camera turns for 5. The bridge hangs.
+    (ctx.began[0], ctx.ended[0], ctx.tests[0].outcome) = (Some(at(0)), Some(at(15)), TestOutcome::Passed);
+    (ctx.began[1], ctx.ended[1], ctx.tests[1].outcome) = (Some(at(20)), Some(at(50)), TestOutcome::Frozen);
+    let odd = give_pictures(&mut ctx.tests, &ctx.began, &ctx.ended, &frames, dir.path(), &Options::default());
+    assert_eq!(ctx.tests[0].pictures, ["window-12.jpg", "window-13.jpg", "window-14.jpg"]);
+    assert_eq!(ctx.tests[0].screenshot.as_deref(), Some("window-13.jpg"));
+    assert_eq!(ctx.tests[1].pictures, ["window-47.jpg", "window-48.jpg", "window-49.jpg"]);
+    assert_eq!(odd, [OddPicture { label: "Riverwood".into(), file: "window-12.jpg".into(), oddity: Oddity::Purple }]);
+    // The others are gone, and the window's pictures aren't taken for AutoTest's.
+    let left = match_shots(&mut ctx.tests, &ctx.began, dir.path());
+    assert_eq!(left.len(), 6);
+    assert_eq!(ctx.tests[0].screenshot.as_deref(), Some("window-13.jpg"));
+}
+
+#[test]
 fn reads_overwrites_copy_first_and_ignores_case() {
     let (_dir, layout) = workspace();
-    write_run_mod(&layout, true).unwrap();
+    run_mod(&layout, true);
     write(&overwrite_storage(&layout).join("AutoTest_Config.json"), r#"{"string":{"Tests_Execution":"End"}}"#);
     assert_eq!(config_value(&layout, "tests_execution").as_deref(), Some("end"));
     // A half-written file reads as nothing.
@@ -235,7 +313,7 @@ fn reads_overwrites_copy_first_and_ignores_case() {
 #[test]
 fn take_back_moves_only_autotests_files() {
     let (_dir, layout) = workspace();
-    write_run_mod(&layout, true).unwrap();
+    run_mod(&layout, true);
     let over = overwrite_storage(&layout);
     write(&over.join("AutoTest_NPCs_Statuses.json"), r#"{"string":{"skyrim.esm/666766":"ok"}}"#);
     write(&over.join("OtherMod.json"), "{}");
@@ -252,13 +330,13 @@ fn take_back_moves_only_autotests_files() {
 }
 
 fn ctx<'a>(layout: &'a Layout, progress: &'a dyn Fn(&WorldProgress)) -> Ctx<'a> {
-    Ctx::new(layout, layout.root.join("logs"), progress, true)
+    Ctx::new(layout, layout.root.join("logs"), progress, true, stops(&Options::default(), true).unwrap())
 }
 
 #[test]
 fn follows_autotests_statuses() {
     let (_dir, layout) = workspace();
-    write_run_mod(&layout, true).unwrap();
+    run_mod(&layout, true);
     let seen = std::cell::RefCell::new(Vec::new());
     let progress = |p: &WorldProgress| seen.borrow_mut().push((p.phase, p.done, p.current.clone()));
     let mut ctx = ctx(&layout, &progress);
@@ -300,7 +378,7 @@ fn follows_autotests_statuses() {
 #[test]
 fn sets_values_in_the_run_mods_copy() {
     let (_dir, layout) = workspace();
-    write_run_mod(&layout, true).unwrap();
+    run_mod(&layout, true);
     write(&run_storage(&layout).join(CONFIG_FILE), r#"{"string":{"on_start":"nothing","tests_execution":"end"}}"#);
     set_string(&layout, CONFIG_FILE, "On_Start", "run").unwrap();
     let config: Value = serde_json::from_str(&read(&run_storage(&layout).join(CONFIG_FILE))).unwrap();
@@ -340,7 +418,7 @@ fn matches_each_npc_with_the_screenshot_taken_while_it_ran() {
 #[test]
 fn npc_stops_are_timed_by_autotests_file() {
     let (_dir, layout) = workspace();
-    write_run_mod(&layout, true).unwrap();
+    run_mod(&layout, true);
     let progress = |_: &WorldProgress| {};
     let mut ctx = ctx(&layout, &progress);
     let base = SystemTime::now() - Duration::from_secs(600);
@@ -401,6 +479,7 @@ fn report() -> WorldReport {
             outcome: TestOutcome::Passed,
             secs: Some(6),
             screenshot: None,
+            pictures: vec![],
         })
         .collect();
     WorldReport {
@@ -408,6 +487,7 @@ fn report() -> WorldReport {
         profile: "Curation".into(),
         started_at: Local::now(),
         verdict: Verdict::Passed,
+        visit: false,
         total_secs: 400,
         halt: None,
         warm_up: None,
@@ -416,9 +496,9 @@ fn report() -> WorldReport {
         tests,
         save_load: SaveLoad::Loaded,
         no_screen: false,
-        not_in_front: false,
         shots: "20261203-120000".into(),
         screenshots: vec![],
+        odd_pictures: vec![],
         failed_plugins: vec![],
         crash_logs: vec![],
         issues: vec![],
@@ -440,9 +520,16 @@ fn verdict_weighs_tests_the_save_and_the_logs() {
     let mut no_screen = report();
     no_screen.no_screen = true;
     assert_eq!(verdict(&no_screen), Verdict::Warnings);
-    let mut not_in_front = report();
-    not_in_front.not_in_front = true;
-    assert_eq!(verdict(&not_in_front), Verdict::Warnings);
+
+    let mut odd = report();
+    odd.odd_pictures.push(OddPicture { label: "Riverwood".into(), file: "a.jpg".into(), oddity: Oddity::Purple });
+    assert_eq!(verdict(&odd), Verdict::Warnings);
+    // A visit has no save check.
+    let mut visit = report();
+    visit.save_load = SaveLoad::NotRun;
+    assert_eq!(verdict(&visit), Verdict::Warnings);
+    visit.visit = true;
+    assert_eq!(verdict(&visit), Verdict::Passed);
 
     let mut error = report();
     error.issues.push(LogIssue { log: "x.log".into(), level: Level::Error, text: "bad".into(), count: 1 });
@@ -534,6 +621,10 @@ fn reports_are_kept_apart_from_the_startup_tests() {
     first.shots = "20261203-130000".into();
     first.verdict = Verdict::Failed;
     save(&layout, &first).unwrap();
+    assert_eq!(latest(&layout, Build::Candidate).unwrap().verdict, Verdict::Failed);
+    // A visit doesn't take the whole test's place.
+    let visit = WorldReport { visit: true, verdict: Verdict::Passed, shots: "20261203-140000".into(), ..report() };
+    save(&layout, &visit).unwrap();
     assert_eq!(latest(&layout, Build::Candidate).unwrap().verdict, Verdict::Failed);
     assert!(latest(&layout, Build::List).is_none());
     assert!(super::super::latest(&layout, Build::Candidate).is_none());

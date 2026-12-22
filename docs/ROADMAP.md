@@ -28,7 +28,7 @@
   (`sovngarde curate …`; `sovngarde-loot`, curator-only, GPL), with the list's own rules
   (`modlist/loot/userlist.yaml`) and a second sort that must change nothing; placing a mod in the lab (`curate
   place`); file and record overlap reports (`curate conflicts`); SSEEdit's record comparison without a click
-  (`curate sseedit`, `curate records`); Bethesda's dirty plugins cleaned with SSEEdit, in the lab and on players'
+  (`curate sseedit`, `curate records`); fixes and water the load order undoes (`curate reverts`); Bethesda's dirty plugins cleaned with SSEEdit, in the lab and on players'
   PCs (`curate clean`, [0002](../modlist/decisions/0002-clean-official-plugins.md)); the lab's order into `modlist.toml` (`curate order`); and the lab against
   the one-click install (`curate diff`); the Wabbajack lists that use a mod (`curate usage`); vanilla asset coverage
   (`curate coverage`); and the list health checks (`modlist lint`). The process they serve: [curation/README.md](curation/README.md)

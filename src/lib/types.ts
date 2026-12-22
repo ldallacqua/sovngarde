@@ -565,8 +565,17 @@ export interface WorldTest {
   label: string;
   outcome: WorldTestOutcome;
   secs: number | null;
-  /** The NPC's screenshot, in the run's screenshots folder. */
+  /** The picture that shows the stop best, in the run's screenshots folder. */
   screenshot: string | null;
+  /** The window's pictures during it, oldest first (`gametest::camera`). Reports from before 2026-12-22 have none. */
+  pictures?: string[];
+}
+
+/** A picture that shows something no place should (`gametest::world::OddPicture`): nothing at all, or the purple of a missing texture. */
+export interface OddPicture {
+  label: string;
+  file: string;
+  oddity: "black" | "purple";
 }
 
 /** Whether AutoTest's save loads (`gametest::world::SaveLoad`). */
@@ -597,11 +606,10 @@ export interface WorldReport {
   saveLoad: WorldSaveLoad;
   /** No screen was on: the NPC stops were left out (without one a screenshot takes minutes and saves nothing). */
   noScreen: boolean;
-  /** The game wasn't the window in front during the NPC stops, so Print Screen didn't reach it: NPCs without a picture. */
-  notInFront: boolean;
   /** The run's screenshots folder (kept for the newest runs only). */
   shots: string;
   screenshots: string[];
+  oddPictures?: OddPicture[];
   failedPlugins: PluginLoad[];
   crashLogs: string[];
   issues: LogIssue[];

@@ -71,7 +71,8 @@ SkyUILib is left out: AutoTest needs it only for its in-game menu (`AutoTest_InG
    "Community Shaders' shaders" below.
 1. **The tour.** AutoTest's config is `on_start=run`, `on_stop=exit` and `tests_execution=run`. With a session
    already running, AutoTest goes on with the tests at once and doesn't save first. It visits each stop, writes
-   each status as it goes, ends the session (`tests_execution=end`) and quits with `qqq`.
+   each status as it goes, ends the session (`tests_execution=end`) and quits with `qqq`. Meanwhile Sovngarde photographs the window
+   ("Pictures" below).
 2. **Crashes and freezes.** Sovngarde watches the status files and the process. If the game crashes, or no test
    moves for 5 minutes (15 before the first), the test marked `started` gets `failed_ctd` or `failed_frozen`,
    which AutoTest skips. The next start is a new game again, and AutoTest goes on with the tests that have no
@@ -139,18 +140,38 @@ The tour never saves (step 1), and the save has its own start after it (step 3):
 a new game is the riskiest place for it. If the save doesn't finish, the report says "not saved": a warning,
 since the tour itself ran.
 
-## The game in front (run 7)
+## Pictures (2026-12-22)
 
-AutoTest photographs an NPC with Print Screen, sent through SKSE's input hook. The game reads keys with
-DirectInput, which reads none while its window is in the background. In runs 6 and 7 the NPC stops passed in 1
-or 2 seconds and saved no picture: a Game Bar widget had the focus. This PC's `ForegroundLockTimeout` is at its
-maximum, so a background process can't take the focus for the game (`SetForegroundWindow`, `AttachThreadInput`
-and a synthetic Alt key all failed).
+While the tour runs, Sovngarde photographs the game's window every half second (`gametest::camera`), through
+Windows' `PrintWindow`. That works with other windows on top of the game and with the focus elsewhere; only a
+minimized window can't be photographed. The files are JPEGs, 1920 pixels wide, `window-<seconds>.jpg` in the run's
+folder under `.sovngarde/game-tests/shots/`.
 
-While NPC stops are left, Sovngarde brings the game to the front (`launch::focus_game`). Windows allows that only
-while Sovngarde is in front: in the app just after Test was clicked, or from a terminal the user runs. When the
-game wasn't in front during the NPC stops and an NPC has no picture, the report says "The game wasn't in front":
-a warning, not a failure.
+- AutoTest turns its camera at each place. Pictures from the loading screen, and from the fade-in after it, don't
+  count. Each stop keeps up to 3, spread over its time (8 on a visit), and the rest are deleted. An NPC stop lasts
+  about a second, so it has one.
+- Each kept picture is checked for two things no place should show: **black** (nothing was drawn) and **purple**
+  (more than 0.3% of it is the color the game draws where a texture is missing). A hit is a point to look at
+  (`oddPictures`), never a failure. Nothing else about a picture is judged: read them.
+- AutoTest also photographs an NPC with Print Screen, sent through SKSE's input hook. The game reads keys only while
+  its window is in front, so in runs 6 and 7 the NPCs had no pictures. Until 2026-12-22 the test tried to keep the
+  game in front and warned when it couldn't. The window's pictures don't need it, so that is gone. When the game is
+  in front, AutoTest's picture is kept too.
+
+## Visits: look at one place
+
+`sovngarde test --world --candidate --visit Tamriel/25/-17 --visit Lydia --hour 13` goes only to those places and
+photographs each one, in about 2 minutes. Use it after a change to a place, or to look into a report. MCP:
+`test_game` with `world: true`, `visit` and `hour`; `shotsDir` in the answer is where the pictures are.
+
+- A visit is a stop of the tour by name ("Riverwood"), an outdoor cell (`Tamriel/4/-12`: a position divided by 4096,
+  rounded down), an indoor cell's editor ID, or an NPC (`Skyrim.esm/0x13BA1`).
+- `--hour` (0 to 24) is the time of day the new game starts at. It works for whole tests too.
+- The camera turns for 15 s at each place, 5 s in a whole test.
+- A visit makes and loads no save, and a pass says nothing about the list. It is saved as `<time>.visit.json`, and
+  the app keeps showing the last whole test.
+
+The first visits, on 2026-12-22, showed Riverwood's river without its seam from every side, the wheel included.
 
 ## Run 9 (the owner's, game in front)
 
@@ -181,19 +202,18 @@ Mode's prompt instead, and in run 8, with the prompt answered, it passed.
 Each place and NPC with ok, crash, froze or not run, and its seconds; each start (new game or loaded save, and
 how it ended); the start for Community Shaders' shaders, when there was one (`warmUp`, apart from the tour's
 starts); how long Community Shaders compiled at the main menu (`shadersSecs`, like the startup test's); the NPC
-screenshots (the 3 newest runs are kept); the save check; crash logs; plugins that didn't load; log errors and
+pictures of each stop (the 6 newest runs are kept) and the ones that look wrong; the save check; crash logs; plugins that didn't load; log errors and
 warnings; new files in Overwrite; the mods turned off for the test.
 
 - **Failed:** the run stopped, a stop didn't pass, the save didn't load (or crashed or froze while loading), the
   game crashed at the main menu in the start for the shaders, a crash log, or a plugin that didn't load.
-- **Warnings:** no screen was on (the NPC stops were left out), the game wasn't in front during the NPC stops
-  (no pictures), the save wasn't made, Community Shaders was still compiling after 20 minutes (or no main menu
+- **Warnings:** no screen was on (the NPC stops were left out), a black or purple picture, the save wasn't made, Community Shaders was still compiling after 20 minutes (or no main menu
   came) in the start for the shaders, new non-cache files in Overwrite, or log errors.
 - **Passed:** none of these.
 
 Reports are kept in `.sovngarde/game-tests/`, apart from the startup tests.
 
-CLI: `sovngarde test --world [--candidate] [--json]`. MCP: `test_game` with `world: true`. The app: an
+CLI: `sovngarde test --world [--candidate] [--visit <place>] [--hour <h>] [--json]`. MCP: `test_game` with `world: true`. The app: an
 "In-world test" panel on the Ready screen, under the startup test (`test_world`, `last_world_test`,
 `open_world_shots`, `cancel_game_test`; progress on `sovngarde://world-test`). One game test runs at a time.
 

@@ -182,9 +182,9 @@ const SHADERS_CACHE_INFO: &str = "ShaderCache/Info.ini";
 const SHADERS_FEATURES: &str = "Shaders/Features";
 
 /// Overwrite folders where mods keep caches they rebuild on their own. New files there are expected:
-/// Community Shaders compiles shaders as the game needs them, and rebuilds its water caches when the
-/// load order changes.
-const CACHES: &[&str] = &["ShaderCache/", "SKSE/Plugins/CommunityShaders/"];
+/// Community Shaders compiles shaders as the game needs them, and rebuilds its water caches (Unified
+/// Water's flowmap among them, 100 MB) when the load order changes.
+const CACHES: &[&str] = &["ShaderCache/", "SKSE/Plugins/CommunityShaders/", "textures/water/flowmaps/"];
 
 /// Log lines at the error level that aren't problems, as their own authors say.
 const HARMLESS: &[&str] = &[
@@ -630,8 +630,8 @@ pub(crate) fn changes(
 ) -> Vec<OverwriteGroup> {
     let mut groups: BTreeMap<String, OverwriteGroup> = BTreeMap::new();
     for (path, &(bytes, _)) in after.iter().filter(|(path, now)| before.get(*path) != Some(*now)) {
-        let key = group_of(path);
-        let cache = CACHES.iter().any(|folder| key.to_ascii_lowercase().starts_with(&folder.to_ascii_lowercase()));
+        let cached = CACHES.iter().find(|c| path.to_ascii_lowercase().starts_with(&c.to_ascii_lowercase()));
+        let (key, cache) = cached.map_or_else(|| (group_of(path), false), |folder| ((*folder).to_owned(), true));
         let group =
             groups.entry(key.clone()).or_insert(OverwriteGroup { path: key, new: 0, changed: 0, bytes: 0, cache });
         if before.contains_key(path) {
@@ -683,6 +683,7 @@ fn save(layout: &Layout, report: &Report) -> Result<()> {
     Ok(())
 }
 
+pub mod camera;
 pub mod world;
 
 #[cfg(test)]

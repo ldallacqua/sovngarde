@@ -2,6 +2,7 @@
 //! photographs NPCs with no input. Sovngarde watches AutoTest's status files, starts the game again after a
 //! crash or a freeze and skips the test that broke, then checks that AutoTest's save loads. When Community
 //! Shaders' cache is out of date, a start before the tour stays at the main menu until its shaders are compiled.
+//! [`camera`] takes pictures of every stop. A **visit** ([`Options::visit`]) goes only to the places asked for.
 //!
 //! The tools live only in the test profile: never in the list, the manifest, or the Curation and Default
 //! profiles. See docs/WORLD_TEST.md.
@@ -14,6 +15,7 @@ use chrono::{DateTime, Local};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::camera::{self, Camera, Frame, Oddity};
 use super::{
     Before, Build, CLOSE_TIMEOUT, KEEP, Level, LogIssue, Outcome, OverwriteGroup, POLL, PluginLoad, SHADERS_CACHE_INFO,
     SHADERS_DLL, SHADERS_FEATURES, SHADERS_LOG, SKSE_LOG, START_TIMEOUT, Verdict, Watch, changes, crash_logs, drive,
@@ -75,8 +77,18 @@ const LOAD_TIMEOUT: Duration = Duration::from_secs(300);
 const LOADED_FOR: Duration = Duration::from_secs(30);
 /// How long a running MO2 gets to close before the test profile is made.
 const MO2_CLOSE_TIMEOUT: Duration = Duration::from_secs(15);
-/// Runs whose screenshots are kept: they are large.
-const KEEP_SHOTS: usize = 3;
+/// Runs whose screenshots are kept.
+const KEEP_SHOTS: usize = 6;
+/// How long AutoTest's camera turns in a place, in seconds: on the tour, and on a visit.
+const TURN_SECS: u64 = 5;
+const VISIT_TURN_SECS: u64 = 15;
+/// Pictures kept of each stop: on the tour, and on a visit.
+const PICTURES: usize = 3;
+const VISIT_PICTURES: usize = 8;
+/// A place fades in from black: its pictures start this long after AutoTest's camera does.
+const FADE: Duration = Duration::from_millis(1500);
+/// The hour of the day, in Skyrim.esm.
+const HOUR_GLOBAL: &str = "GameHour";
 /// SKSE's messages for a loaded save and a new game, in `skse64.log`.
 const LOADED_SAVE_MARK: &str = "dispatch message (3)";
 const NEW_GAME_MARK: &str = "dispatch message (7)";
@@ -294,10 +306,10 @@ impl Suite {
         format!("AutoTest_{}_{kind}.json", self.name())
     }
 
-    /// Five seconds of camera per place. NPCs keep their clothes.
-    fn config(self) -> Value {
+    /// `turn`: seconds of camera per place. NPCs keep their clothes.
+    fn config(self, turn: u64) -> Value {
         match self {
-            Suite::Locations => json!({ "panoramic_time_secs": "5.0" }),
+            Suite::Locations => json!({ "panoramic_time_secs": format!("{turn}.0") }),
             Suite::Npcs => json!({ "non_nude": "true" }),
         }
     }
@@ -332,6 +344,83 @@ const TOUR: &[Stop] = &[
     Stop { suite: Suite::Npcs, name: "Skyrim.esm/108182", label: "Aela the Huntress" },
 ];
 
+/// What a run does besides the tour.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Options {
+    /// Go only to these, and skip the save check: a stop of the tour by its label, `World/x/y` for an outdoor cell,
+    /// a cell's editor ID, or `Plugin.esm/form id` for an NPC. Empty: the whole test.
+    pub visit: Vec<String>,
+    /// The hour the new game starts at (0 to 24), to see a place at night.
+    pub hour: Option<f32>,
+}
+
+impl Options {
+    fn turn_secs(&self) -> u64 {
+        if self.visit.is_empty() { TURN_SECS } else { VISIT_TURN_SECS }
+    }
+}
+
+/// The run's stops, none run yet. Without a screen, the NPCs are left out.
+fn stops(options: &Options, screen: bool) -> Result<Vec<WorldTest>> {
+    let test = |suite, name: String, label: String| WorldTest {
+        suite,
+        name,
+        label,
+        outcome: TestOutcome::NotRun,
+        secs: None,
+        screenshot: None,
+        pictures: Vec::new(),
+    };
+    let known = |s: &Stop| test(s.suite, s.name.into(), s.label.into());
+    let mut all: Vec<WorldTest> = Vec::new();
+    if options.visit.is_empty() {
+        all.extend(TOUR.iter().map(known));
+    }
+    for asked in &options.visit {
+        let asked = asked.trim();
+        let same = |s: &&Stop| s.label.eq_ignore_ascii_case(asked) || s.name.eq_ignore_ascii_case(asked);
+        let stop = match TOUR.iter().find(same) {
+            Some(stop) => known(stop),
+            None => {
+                let (suite, name) = parse_stop(asked).ok_or_else(|| {
+                    Error::Precondition(format!(
+                        "{asked} isn't a place to visit. Give World/x/y (Tamriel/4/-12), a cell's editor ID, an NPC as \
+                         Plugin.esm/form id (Skyrim.esm/0x13BA1), or a stop of the tour by its name."
+                    ))
+                })?;
+                test(suite, name, asked.to_owned())
+            }
+        };
+        if !all.iter().any(|t| t.name.eq_ignore_ascii_case(&stop.name)) {
+            all.push(stop);
+        }
+    }
+    all.retain(|t| screen || t.suite != Suite::Npcs);
+    if all.is_empty() {
+        return Err(Error::Precondition("No screen is on, and NPCs can't be seen without one.".into()));
+    }
+    Ok(all)
+}
+
+/// AutoTest's name for a stop. It ends up in a console command, so only plain names pass.
+fn parse_stop(text: &str) -> Option<(Suite, String)> {
+    let word = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    let parts: Vec<&str> = text.split('/').collect();
+    match parts[..] {
+        [cell] if word(cell) => Some((Suite::Locations, cell.to_owned())),
+        [world, x, y] if word(world) => {
+            let (x, y): (i16, i16) = (x.parse().ok()?, y.parse().ok()?);
+            Some((Suite::Locations, format!("{world}/{x}/{y}")))
+        }
+        [plugin, id] if crate::manifest::is_safe_name(plugin) && plugin.to_lowercase().contains(".es") => {
+            let hex = id.strip_prefix("0x").or_else(|| id.strip_prefix("0X"));
+            let id = hex.map_or_else(|| id.parse().ok(), |hex| u32::from_str_radix(hex, 16).ok())?;
+            Some((Suite::Npcs, format!("{plugin}/{id}")))
+        }
+        _ => None,
+    }
+}
+
 // --- The report ----------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -355,8 +444,21 @@ pub struct WorldTest {
     pub label: String,
     pub outcome: TestOutcome,
     pub secs: Option<u64>,
-    /// The NPC's screenshot, in the run's screenshots folder.
+    /// The picture that shows the stop best, in the run's screenshots folder.
     pub screenshot: Option<String>,
+    /// The window's pictures during it, oldest first ([`camera`]). Of a stop that broke, the last ones.
+    #[serde(default)]
+    pub pictures: Vec<String>,
+}
+
+/// A picture that shows something no place should.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OddPicture {
+    /// The stop's label.
+    pub label: String,
+    pub file: String,
+    pub oddity: Oddity,
 }
 
 /// Whether AutoTest's save loads.
@@ -430,6 +532,9 @@ pub struct WorldReport {
     pub profile: String,
     pub started_at: DateTime<Local>,
     pub verdict: Verdict,
+    /// Only the places asked for, with no save check. The app shows whole tests only.
+    #[serde(default)]
+    pub visit: bool,
     pub total_secs: u64,
     pub halt: Option<Halt>,
     /// The start before the tour that stayed at the main menu while Community Shaders compiled its shaders, when
@@ -447,13 +552,11 @@ pub struct WorldReport {
     /// save screenshot fix was off.
     #[serde(default)]
     pub no_screen: bool,
-    /// During the NPC stops the game wasn't the window in front, and an NPC has no screenshot: AutoTest's Print
-    /// Screen only reaches the game while it has the keyboard.
-    #[serde(default)]
-    pub not_in_front: bool,
     /// The run's screenshots folder, under `game-tests/shots` (kept for the newest runs only).
     pub shots: String,
     pub screenshots: Vec<String>,
+    #[serde(default)]
+    pub odd_pictures: Vec<OddPicture>,
     /// SKSE plugins that didn't load, in any start.
     pub failed_plugins: Vec<PluginLoad>,
     pub crash_logs: Vec<String>,
@@ -503,14 +606,20 @@ pub struct WorldProgress {
 pub fn run(
     layout: &Layout,
     build: Build,
+    options: &Options,
     progress: &dyn Fn(&WorldProgress),
     cancel: &AtomicBool,
 ) -> Result<WorldReport> {
+    if options.hour.is_some_and(|h| !(0.0..=24.0).contains(&h)) {
+        return Err(Error::Precondition("The hour goes from 0 to 24.".into()));
+    }
+    let screen = crate::hardware::screen_attached();
+    let tests = stops(options, screen)?;
     let logs = skse_log_dir().ok_or_else(|| Error::Other("The Documents folder was not found.".into()))?;
     if launch::session(layout).game_running {
         return Err(Error::Precondition("Skyrim is already running.".into()));
     }
-    let mut ctx = Ctx::new(layout, logs, progress, crate::hardware::screen_attached());
+    let mut ctx = Ctx::new(layout, logs, progress, screen, tests);
     ctx.show(WorldPhase::Preparing);
     ensure_tools(layout)?;
     launch::close_mo2(layout, MO2_CLOSE_TIMEOUT);
@@ -525,20 +634,22 @@ pub fn run(
     let shots = shots_root(layout).join(&id);
     std::fs::create_dir_all(&shots).at(&shots)?;
 
-    let result = tour_and_load(&mut ctx, build, &shots, cancel, started_at);
+    ctx.shots = Some(shots.clone());
+
+    let result = tour_and_load(&mut ctx, build, options, &shots, cancel, started_at);
     ctx.show(WorldPhase::Closing);
     wrap_up(layout, selected.as_deref(), build);
     let (before, disabled, halt, save_load) = result?;
 
     let mut tests = ctx.tests;
+    let odd_pictures = give_pictures(&mut tests, &ctx.began, &ctx.ended, &ctx.frames, &shots, options);
     let screenshots = match_shots(&mut tests, &ctx.began, &shots);
-    let unshot =
-        tests.iter().any(|t| t.suite == Suite::Npcs && t.outcome == TestOutcome::Passed && t.screenshot.is_none());
     let mut report = WorldReport {
         build,
         profile: build.profile().to_owned(),
         started_at,
         verdict: Verdict::Passed,
+        visit: !options.visit.is_empty(),
         total_secs: before.clock.elapsed().as_secs(),
         halt,
         warm_up: ctx.warm_up,
@@ -547,9 +658,9 @@ pub fn run(
         tests,
         save_load,
         no_screen: !ctx.screen,
-        not_in_front: ctx.out_of_front && unshot,
         shots: id,
         screenshots,
+        odd_pictures,
         failed_plugins: ctx.failed_plugins,
         crash_logs: crash_logs(&ctx.logs).into_iter().filter(|n| !before.crash_logs.contains(n)).collect(),
         issues: issues_in(&ctx.logs, before.since),
@@ -566,7 +677,7 @@ pub fn run(
 
 /// The latest in-world report for `build`, if any.
 pub fn latest(layout: &Layout, build: Build) -> Option<WorldReport> {
-    let name = saved(layout, build.profile()).pop()?;
+    let name = saved(layout, build.profile(), false).pop()?;
     let text = std::fs::read_to_string(reports_dir(layout).join(name)).ok()?;
     serde_json::from_str(&text).ok()
 }
@@ -583,6 +694,7 @@ type Toured = (Before, Disabled, Option<Halt>, SaveLoad);
 fn tour_and_load(
     ctx: &mut Ctx,
     build: Build,
+    options: &Options,
     shots: &Path,
     cancel: &AtomicBool,
     started_at: DateTime<Local>,
@@ -591,7 +703,7 @@ fn tour_and_load(
     // Files an earlier run left in Overwrite go back to the run mod, which is made new.
     take_back(layout)?;
     let disabled = prepare_profile(layout, build, shots)?;
-    write_run_mod(layout, ctx.screen)?;
+    write_run_mod(layout, ctx.screen, &ctx.tests, options)?;
     let before = Before {
         started_at,
         since: SystemTime::now() - Duration::from_secs(2),
@@ -605,7 +717,7 @@ fn tour_and_load(
     } else {
         ctx.tour(&mut watch)?
     };
-    let save_load = if halt.is_some() {
+    let save_load = if halt.is_some() || !options.visit.is_empty() {
         SaveLoad::NotRun
     } else if ctx.make_save(&mut watch)? {
         ctx.save_load(&mut watch)?
@@ -623,6 +735,14 @@ struct Ctx<'a> {
     tests: Vec<WorldTest>,
     /// When each test started, by the wall clock, to match the screenshots.
     began: Vec<Option<SystemTime>>,
+    /// When each one passed or broke.
+    ended: Vec<Option<SystemTime>>,
+    /// The run's screenshots folder. None: no pictures.
+    shots: Option<PathBuf>,
+    /// The pictures of the window during the tour, all starts together.
+    frames: Vec<Frame>,
+    /// When the run began: the pictures are named by it.
+    clock: Instant,
     /// The test running now.
     current: Option<usize>,
     /// When the last look at AutoTest's statuses began.
@@ -634,24 +754,16 @@ struct Ctx<'a> {
     failed_plugins: Vec<PluginLoad>,
     /// A screen is on. Without one, the NPC stops are left out and Engine Fixes' save screenshot fix is off.
     screen: bool,
-    /// The game wasn't the window in front while NPC stops were left: Print Screen couldn't reach it.
-    out_of_front: bool,
 }
 
 impl<'a> Ctx<'a> {
-    fn new(layout: &'a Layout, logs: PathBuf, progress: &'a dyn Fn(&WorldProgress), screen: bool) -> Self {
-        let tests: Vec<WorldTest> = TOUR
-            .iter()
-            .filter(|s| screen || s.suite != Suite::Npcs)
-            .map(|s| WorldTest {
-                suite: s.suite,
-                name: s.name.into(),
-                label: s.label.into(),
-                outcome: TestOutcome::NotRun,
-                secs: None,
-                screenshot: None,
-            })
-            .collect();
+    fn new(
+        layout: &'a Layout,
+        logs: PathBuf,
+        progress: &'a dyn Fn(&WorldProgress),
+        screen: bool,
+        tests: Vec<WorldTest>,
+    ) -> Self {
         let began = vec![None; tests.len()];
         Ctx {
             layout,
@@ -659,7 +771,11 @@ impl<'a> Ctx<'a> {
             progress,
             shown: None,
             tests,
+            ended: began.clone(),
             began,
+            shots: None,
+            frames: Vec::new(),
+            clock: Instant::now(),
             current: None,
             looked: None,
             launches: Vec::new(),
@@ -667,7 +783,6 @@ impl<'a> Ctx<'a> {
             shaders_secs: None,
             failed_plugins: Vec::new(),
             screen,
-            out_of_front: false,
         }
     }
 
@@ -718,6 +833,7 @@ impl<'a> Ctx<'a> {
                     Some("ok") => {
                         self.tests[i].outcome = TestOutcome::Passed;
                         self.tests[i].secs = secs_between(self.began[i], at);
+                        self.ended[i] = Some(at);
                         if self.current == Some(i) {
                             self.current = None;
                         }
@@ -746,16 +862,12 @@ impl<'a> Ctx<'a> {
                 set_string(self.layout, &file, &self.tests[i].name, status)?;
                 self.tests[i].outcome = outcome;
                 self.tests[i].secs = secs_between(self.began[i], SystemTime::now());
+                self.ended[i] = Some(SystemTime::now());
                 found = true;
             }
         }
         self.current = None;
         Ok(found)
-    }
-
-    /// An NPC stop hasn't run yet.
-    fn npcs_left(&self) -> bool {
-        self.tests.iter().any(|t| t.suite == Suite::Npcs && t.outcome == TestOutcome::NotRun)
     }
 
     /// The tests of `suite`, by index.
@@ -847,6 +959,14 @@ impl<'a> Ctx<'a> {
         if !wait_for_start(watch, clock)? {
             return Ok((GameEnd::NotStarted, false));
         }
+        let mut camera = None;
+        let got = self.watch_stops(watch, &mut camera);
+        self.frames.extend(camera.map(Camera::stop).unwrap_or_default());
+        got
+    }
+
+    /// [`Ctx::watch_tour`] once the game runs. `camera` starts with the first test.
+    fn watch_stops(&mut self, watch: &mut Watch, camera: &mut Option<Camera>) -> Result<(GameEnd, bool)> {
         self.show(WorldPhase::Loading);
         let mut progressed = false;
         let mut last = Instant::now();
@@ -856,12 +976,10 @@ impl<'a> Ctx<'a> {
                 progressed = true;
                 last = Instant::now();
             }
-            self.show(if progressed { WorldPhase::Testing } else { WorldPhase::Loading });
-            // AutoTest's Print Screen only reaches the game while it is in front. Sovngarde hands it the focus;
-            // Windows allows that only while Sovngarde itself is in front.
-            if self.screen && self.npcs_left() && !launch::focus_game(self.layout) && progressed {
-                self.out_of_front = true;
+            if progressed && camera.is_none() && self.screen {
+                *camera = self.shots.as_ref().map(|dir| Camera::start(self.layout, dir, self.clock));
             }
+            self.show(if progressed { WorldPhase::Testing } else { WorldPhase::Loading });
             if config_value(self.layout, "tests_execution").as_deref() == Some("end") {
                 self.show(WorldPhase::Closing);
                 quit(self.layout, watch)?;
@@ -1094,10 +1212,10 @@ fn verdict(report: &WorldReport) -> Verdict {
         || !report.failed_plugins.is_empty()
     {
         Verdict::Failed
-    } else if report.save_load != SaveLoad::Loaded
+    } else if (report.save_load != SaveLoad::Loaded && !report.visit)
+        || !report.odd_pictures.is_empty()
         || warm_up == Some(GameEnd::Frozen)
         || report.no_screen
-        || report.not_in_front
         || report.overwrite.iter().any(|g| g.new > 0 && !g.cache)
         || report.issues.iter().any(|i| i.level == Level::Error)
     {
@@ -1276,7 +1394,7 @@ fn overwrite_storage(layout: &Layout) -> PathBuf {
 ///
 /// Without a screen, a screenshot waits minutes for a frame and saves no picture, so the NPC stops are left out.
 /// Engine Fixes' save screenshot fix waits for a frame too, and froze the game's save; it is turned off.
-fn write_run_mod(layout: &Layout, screen: bool) -> Result<()> {
+fn write_run_mod(layout: &Layout, screen: bool, tests: &[WorldTest], options: &Options) -> Result<()> {
     let dir = layout.mo2_mods().join(RUN_MOD);
     if dir.exists() {
         std::fs::remove_dir_all(&dir).at(&dir)?;
@@ -1288,7 +1406,7 @@ fn write_run_mod(layout: &Layout, screen: bool) -> Result<()> {
     write_start_on_save(layout)?;
     set_new_game(layout, false)?;
     write_shaders_settings(layout)?;
-    write_run_plugin(layout)?;
+    write_run_plugin(layout, options.hour)?;
     if !screen {
         turn_off_save_screenshots(layout)?;
     }
@@ -1299,11 +1417,10 @@ fn write_run_mod(layout: &Layout, screen: bool) -> Result<()> {
         &json!({ "string": { "on_start": "run", "on_stop": "exit", "tests_execution": "run" } }),
     )?;
     for suite in Suite::ALL {
-        let names: Vec<&str> =
-            TOUR.iter().filter(|s| s.suite == suite && (screen || s.suite != Suite::Npcs)).map(|s| s.name).collect();
+        let names: Vec<&str> = tests.iter().filter(|t| t.suite == suite).map(|t| t.name.as_str()).collect();
         write_json(&storage.join(suite.file("Run")), &json!({ "stringList": { "tests_to_run": names } }))?;
         write_json(&storage.join(suite.file("Statuses")), &json!({ "string": {} }))?;
-        write_json(&storage.join(suite.file("Config")), &json!({ "string": suite.config() }))?;
+        write_json(&storage.join(suite.file("Config")), &json!({ "string": suite.config(options.turn_secs()) }))?;
     }
     Ok(())
 }
@@ -1339,14 +1456,15 @@ fn shaders_outdated(layout: &Layout) -> bool {
     !shader_cache_current(&info, &plugin, &feature)
 }
 
-/// [`RUN_PLUGIN`]: the globals of [`PROMPT_GLOBALS`] whose plugin is in the test profile, set to 1. It loads
-/// last. Nothing is written when none of those plugins is there.
-fn write_run_plugin(layout: &Layout) -> Result<()> {
+/// [`RUN_PLUGIN`]: the globals of [`PROMPT_GLOBALS`] whose plugin is in the test profile, set to 1, and the hour when
+/// one is asked for. It loads last. Nothing is written when there is nothing to set.
+fn write_run_plugin(layout: &Layout, hour: Option<f32>) -> Result<()> {
     let profile = test_profile(layout);
     let off: Vec<String> = mo2::read_plugins_in(&profile).into_iter().filter(|p| !p.enabled).map(|p| p.name).collect();
     let data = layout.stock_game().join("Data");
     let mut globals = Vec::new();
-    for (name, global) in PROMPT_GLOBALS {
+    let prompts = PROMPT_GLOBALS.iter().map(|(name, global)| (*name, *global, 1.0));
+    for (name, global, value) in prompts.chain(hour.map(|hour| ("Skyrim.esm", HOUR_GLOBAL, hour))) {
         let file = winning_file(layout, name).or_else(|| Some(data.join(name)).filter(|p| p.is_file()));
         let Some(file) = file.filter(|_| !has(&off, name)) else { continue };
         // A plugin we can't read has bigger problems than a prompt; the test reports those.
@@ -1354,13 +1472,13 @@ fn write_run_plugin(layout: &Layout) -> Result<()> {
             continue;
         };
         // The FormID's top byte points at the master that defines the global, or past them at this plugin.
-        let master = header.masters.get((found.form_id >> 24) as usize).cloned().unwrap_or_else(|| (*name).to_owned());
+        let master = header.masters.get((found.form_id >> 24) as usize).cloned().unwrap_or_else(|| name.to_owned());
         globals.push(plugin::GlobalValue {
             master,
             form_id: found.form_id,
             kind: found.kind,
-            editor_id: (*global).to_owned(),
-            value: 1.0,
+            editor_id: global.to_owned(),
+            value,
         });
     }
     if globals.is_empty() {
@@ -1552,7 +1670,47 @@ fn shots_root(layout: &Layout) -> PathBuf {
     reports_dir(layout).join("shots")
 }
 
-/// Give each NPC test the screenshot taken while it ran: after its start and before the next one's. The starts
+/// Give each stop its pictures of the window, and delete the others. A place's are from while AutoTest's camera
+/// turned, after the [`FADE`]: before that the game loads. Returns the ones that look wrong.
+fn give_pictures(
+    tests: &mut [WorldTest],
+    began: &[Option<SystemTime>],
+    ended: &[Option<SystemTime>],
+    frames: &[Frame],
+    dir: &Path,
+    options: &Options,
+) -> Vec<OddPicture> {
+    let count = if options.visit.is_empty() { PICTURES } else { VISIT_PICTURES };
+    let mut kept = Vec::new();
+    let mut odd = Vec::new();
+    for (i, test) in tests.iter_mut().enumerate() {
+        let (Some(from), Some(to)) = (began[i], ended[i]) else { continue };
+        let got = match (test.outcome, test.suite) {
+            (TestOutcome::Passed, Suite::Locations) => {
+                let shown = Duration::from_secs(options.turn_secs()) - FADE;
+                let turned = to.checked_sub(shown).map_or(from, |t| t.max(from));
+                camera::pick(frames, turned, to, count)
+            }
+            (TestOutcome::Passed, Suite::Npcs) => camera::pick(frames, from, to, count),
+            // What it showed when it broke.
+            _ => {
+                let mut all = camera::pick(frames, from, to, usize::MAX);
+                all.split_off(all.len().saturating_sub(count))
+            }
+        };
+        test.pictures = got.iter().map(|f| f.file.clone()).collect();
+        test.screenshot = got.get(got.len() / 2).map(|f| f.file.clone());
+        kept.extend(test.pictures.iter().cloned());
+        odd.extend(
+            got.into_iter()
+                .filter_map(|f| Some(OddPicture { label: test.label.clone(), file: f.file, oddity: f.oddity? })),
+        );
+    }
+    camera::discard(dir, frames, &kept);
+    odd
+}
+
+/// Give each NPC test AutoTest's own screenshot taken while it ran: after its start and before the next one's. The starts
 /// are when AutoTest wrote them (see [`Ctx::update`]). Returns every screenshot, oldest first.
 fn match_shots(tests: &mut [WorldTest], began: &[Option<SystemTime>], dir: &Path) -> Vec<String> {
     let mut shots: Vec<(SystemTime, String)> = std::fs::read_dir(dir)
@@ -1570,6 +1728,8 @@ fn match_shots(tests: &mut [WorldTest], began: &[Option<SystemTime>], dir: &Path
         })
         .collect();
     shots.sort();
+    let names = shots.iter().map(|(_, name)| name.clone()).collect();
+    shots.retain(|(_, name)| !name.starts_with(camera::PREFIX));
     let mut npcs: Vec<(usize, SystemTime)> = (0..tests.len())
         .filter(|&i| tests[i].suite == Suite::Npcs)
         .filter_map(|i| Some((i, began.get(i).copied().flatten()?)))
@@ -1577,9 +1737,11 @@ fn match_shots(tests: &mut [WorldTest], began: &[Option<SystemTime>], dir: &Path
     npcs.sort_by_key(|&(_, start)| start);
     for (k, &(i, start)) in npcs.iter().enumerate() {
         let to = npcs.get(k + 1).map(|&(_, next)| next).unwrap_or(start + Duration::from_secs(120));
-        tests[i].screenshot = shots.iter().find(|(time, _)| *time >= start && *time < to).map(|(_, name)| name.clone());
+        if let Some((_, name)) = shots.iter().find(|(time, _)| *time >= start && *time < to) {
+            tests[i].screenshot = Some(name.clone());
+        }
     }
-    shots.into_iter().map(|(_, name)| name).collect()
+    names
 }
 
 /// Keep the screenshots of the newest runs only.
@@ -1594,9 +1756,14 @@ fn prune_shots(layout: &Layout) {
     }
 }
 
+/// How a report's file name ends. Visits are kept apart: [`latest`] is the latest whole test.
+fn suffix(profile: &str, visit: bool) -> String {
+    format!("-{profile}.{}.json", if visit { "visit" } else { "world" })
+}
+
 /// Saved in-world reports for `profile`, oldest first.
-fn saved(layout: &Layout, profile: &str) -> Vec<String> {
-    let suffix = format!("-{profile}.world.json");
+fn saved(layout: &Layout, profile: &str, visit: bool) -> Vec<String> {
+    let suffix = suffix(profile, visit);
     let Ok(entries) = std::fs::read_dir(reports_dir(layout)) else { return Vec::new() };
     let mut names: Vec<String> = entries
         .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
@@ -1610,9 +1777,9 @@ fn saved(layout: &Layout, profile: &str) -> Vec<String> {
 fn save(layout: &Layout, report: &WorldReport) -> Result<()> {
     let dir = reports_dir(layout);
     std::fs::create_dir_all(&dir).at(&dir)?;
-    let path = dir.join(format!("{}-{}.world.json", report.shots, report.profile));
+    let path = dir.join(format!("{}{}", report.shots, suffix(&report.profile, report.visit)));
     std::fs::write(&path, serde_json::to_string_pretty(report)?).at(&path)?;
-    let names = saved(layout, &report.profile);
+    let names = saved(layout, &report.profile, report.visit);
     for old in &names[..names.len().saturating_sub(KEEP)] {
         let _ = std::fs::remove_file(dir.join(old));
     }

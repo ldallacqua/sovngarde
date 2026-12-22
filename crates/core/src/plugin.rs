@@ -113,6 +113,48 @@ pub struct RecordRef {
 /// Call `f` with every record of the plugin at `path` (its header aside), in file order, and
 /// return its masters. Groups are walked, not skipped, so cells' references and navmeshes count.
 pub fn each_record(path: &Path, mut f: impl FnMut(RecordRef)) -> Result<Vec<String>> {
+    walk_records(
+        path,
+        |r| {
+            f(r);
+            false
+        },
+        |_, _| {},
+    )
+}
+
+/// A record's data, for [`walk_records`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecordData {
+    /// The header's flags: deleted, disabled at the start…
+    pub flags: u32,
+    /// The worldspace the record is in, as the plugin has its form id. None outside worldspaces.
+    pub world: Option<u32>,
+    /// The cell the record is placed in, the same way. None for a cell itself.
+    pub cell: Option<u32>,
+    /// The fields in file order, unpacked.
+    pub fields: Vec<([u8; 4], Vec<u8>)>,
+}
+
+impl RecordData {
+    /// The first field of this kind.
+    pub fn field(&self, kind: &[u8; 4]) -> Option<&[u8]> {
+        self.fields.iter().find(|(k, _)| k == kind).map(|(_, v)| v.as_slice())
+    }
+
+    /// The editor ID, when the record has one.
+    pub fn editor_id(&self) -> Option<String> {
+        self.field(b"EDID").map(zstring).filter(|s| !s.is_empty())
+    }
+}
+
+/// [`each_record`], and the data of each record for which `want` says true goes to `f`. A record whose data can't
+/// be unpacked is left out.
+pub fn walk_records(
+    path: &Path,
+    mut want: impl FnMut(RecordRef) -> bool,
+    mut f: impl FnMut(RecordRef, RecordData),
+) -> Result<Vec<String>> {
     let bad = |why: &str| Error::Other(format!("{} isn't a valid plugin: {why}", path.display()));
     let masters = read_header(path)?.masters;
     let file = std::fs::File::open(path).at(path)?;
@@ -123,24 +165,54 @@ pub fn each_record(path: &Path, mut f: impl FnMut(RecordRef)) -> Result<Vec<Stri
     let size = u32::from_le_bytes(head[4..8].try_into().unwrap()) as u64;
     r.seek_relative(size as i64).at(path)?;
     let mut at = HEADER_LEN as u64 + size;
+    let mut world = None;
+    let mut cell = None;
     while at + HEADER_LEN as u64 <= len {
         r.read_exact(&mut head).map_err(|_| bad("a record cut short"))?;
         at += HEADER_LEN as u64;
         if &head[0..4] == b"GRUP" {
-            // A group's records follow its header; reading on walks into it.
+            // A group's records follow its header; reading on walks into it. Kind 0 is a top-level group, kind 1
+            // a worldspace's children, kinds 6, 8 and 9 a cell's, with the worldspace or the cell as the label.
+            let label = u32::from_le_bytes(head[8..12].try_into().unwrap());
+            match u32::from_le_bytes(head[12..16].try_into().unwrap()) {
+                0 => (world, cell) = (None, None),
+                1 => (world, cell) = (Some(label), None),
+                6 | 8 | 9 => cell = Some(label),
+                _ => {}
+            }
             continue;
         }
         let size = u32::from_le_bytes(head[4..8].try_into().unwrap()) as u64;
         let form_id = u32::from_le_bytes(head[12..16].try_into().unwrap());
-        if form_id != 0 {
-            f(RecordRef {
-                origin: ((form_id >> 24) as usize).min(masters.len()),
-                id: form_id & 0x00FF_FFFF,
-                signature: head[0..4].try_into().unwrap(),
-            });
+        if at + size > len {
+            return Err(bad("the last record is cut short"));
         }
-        r.seek_relative(size as i64).at(path)?;
         at += size;
+        let record = RecordRef {
+            origin: ((form_id >> 24) as usize).min(masters.len()),
+            id: form_id & 0x00FF_FFFF,
+            signature: head[0..4].try_into().unwrap(),
+        };
+        if form_id == 0 || !want(record) {
+            r.seek_relative(size as i64).at(path)?;
+            continue;
+        }
+        let mut data = vec![0u8; size as usize];
+        r.read_exact(&mut data).map_err(|_| bad("a record cut short"))?;
+        let flags = u32::from_le_bytes(head[8..12].try_into().unwrap());
+        if flags & COMPRESSED_FLAG != 0 {
+            // The unpacked size comes first.
+            let mut unpacked = Vec::new();
+            let packed = data.get(4..).unwrap_or_default();
+            if flate2::read::ZlibDecoder::new(packed).read_to_end(&mut unpacked).is_err() {
+                continue;
+            }
+            data = unpacked;
+        }
+        let mut fields = Vec::new();
+        each_field(&data, |kind, field| fields.push((kind.try_into().unwrap(), field.to_vec())));
+        let cell = cell.filter(|_| &record.signature != b"CELL");
+        f(record, RecordData { flags, world, cell, fields });
     }
     if at != len {
         return Err(bad("the last record is cut short"));
