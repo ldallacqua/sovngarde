@@ -6,10 +6,11 @@ Each version says whether it's safe for an existing save. Changes are marked **A
 
 ## 0.6.0 (2026-12-22): safe for saves from 0.5.0 on
 
-In progress: not published. New weathers and water: NAT III under the Golden Hour preset, Natural Waterfalls and
+New weathers and water: NAT III under the Golden Hour preset, Natural Waterfalls and
 Simplicity of Sea. Community Shaders 2.0.8 and its updated features, darker interiors and nights, and Riverwood's river
 without its seam. Seven new files, 0.4 GB; the list is now 108 mods and 23.4 GB. Research:
-[weather-water.md](research/weather-water.md). The heading's promise about saves waits for a test on a 0.5.0 save.
+[weather-water.md](research/weather-water.md). The list accepts saves from 0.5.0 on, but no
+0.5.0 save has been tested on it: keep a copy of yours.
 
 - **Added, new Weather & Water section** (after Architecture): NAT.ENB III 3.1.1C-F
   ([Nexus 27141](https://www.nexusmods.com/skyrimspecialedition/mods/27141), file 394915); Golden Hour - NATIII 1.0.4
