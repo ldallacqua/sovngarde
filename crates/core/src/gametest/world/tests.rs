@@ -235,7 +235,7 @@ fn a_visit_goes_only_where_asked_at_the_hour_asked() {
         crate::plugin::tests::plugin_with_globals(&[], &[(0x38, HOUR_GLOBAL)]),
     );
     let visit = ["riverwood", "Tamriel/-14/15", "Tamriel/4/-12", "Skyrim.esm/0x13BA1"].map(String::from).to_vec();
-    let options = Options { visit, hour: Some(22.0), still: false };
+    let options = Options { visit, hour: Some(22.0), ..Options::default() };
     let tests = stops(&options, true).unwrap();
     // Riverwood by its label and by its cell is one stop, and Belethor is the tour's own once the id is read.
     let names: Vec<(&str, &str)> = tests.iter().map(|t| (t.name.as_str(), t.label.as_str())).collect();
@@ -694,6 +694,10 @@ fn a_still_visit_runs_batch_files_and_names_its_pictures_by_the_view() {
         assert!(stops(&Options { visit: vec![bad.into()], ..options.clone() }, true).is_err(), "{bad}");
     }
     assert!(stops(&Options { visit: Vec::new(), ..options.clone() }, true).is_err());
+    let storm =
+        |still| Options { visit: vec!["Riverwood@90".into()], still, weather: Some("storm".into()), hour: None };
+    assert_eq!(stops(&storm(true), true).unwrap()[1].name, "fw c8220");
+    assert!(stops(&storm(false), true).is_err());
 
     // Without AutoTest's own script there is nothing to change.
     assert!(write_run_mod(&layout, true, &tests, &options).is_err());

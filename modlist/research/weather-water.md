@@ -365,8 +365,15 @@ Blackreach's weather among them). Simplicity of Sea still drops USSEP's flag on 
 - **Nights differ a lot.** The same place at the same hour averages 0.08 to 0.19 of full brightness, and Riverwood
   0.10 in one visit and 0.31 in another, almost an overcast day with stars. Interior settings don't leak outdoors: they
   are worked out again on every change of place (`ResolveAndApply`). The weather is the likely cause, not proven:
-  Golden Hour has its own settings per weather, and a visit can't choose the weather yet. Still views
-  (`--still`) always have clear weather.
+  Golden Hour has its own settings per weather. Still views can now choose it (`--weather`).
+- **Nights are too bright** (2026-12-22, still views at 23:00). Clear and cloudy nights look like an overcast day with
+  stars, about 0.33 of full brightness at four places. The cause is the interiors' one: Golden Hour lets the exposure
+  adapt down to -5 at night too (`Baseline/PostProcessing.json`; its night file doesn't change it). With
+  `AdaptationRange` x in the night file at -2.5, three of the four places are at 0.10 to 0.11: a night one can still
+  walk in, with lit windows and stars. At 0 they are at 0.03, nearly black. Both were trials, and the file is back as
+  it came. **Open:** the owner picks. The list can bring it as an option, like `interior-exposure`.
+- **Storm and snowstorm** (still views, NAT III's `SkyrimStormRain` and `SkyrimStormSnow`): rain, fog and snow all
+  show, and nothing is missing.
 
 ## Not verified
 

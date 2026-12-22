@@ -359,6 +359,8 @@ pub struct Options {
     /// With `visit`: the player stands at one spot and looks one way per picture, always the same ([`still`]). A place
     /// may say where after an `@` ([`still::parse`]).
     pub still: bool,
+    /// With `still`: the weather outdoors ([`still::weather`]). `None`: clear.
+    pub weather: Option<String>,
 }
 
 impl Options {
@@ -396,6 +398,10 @@ fn stops(options: &Options, screen: bool) -> Result<Vec<WorldTest>> {
     if options.still && options.visit.is_empty() {
         return Err(Error::Precondition("Still pictures need a place to visit.".into()));
     }
+    if options.weather.is_some() && !options.still {
+        return Err(Error::Precondition("Only still pictures can have a weather.".into()));
+    }
+    let weather = still::weather(options.weather.as_deref())?;
     for (place, wanted) in options.visit.iter().enumerate() {
         let (asked, pose) = if options.still {
             let (asked, pose) = still::parse(wanted)?;
@@ -420,7 +426,7 @@ fn stops(options: &Options, screen: bool) -> Result<Vec<WorldTest>> {
             if stop.suite == Suite::Npcs {
                 return Err(Error::Precondition(format!("{asked} is an NPC. Still pictures are of places.")));
             }
-            for step in still::steps(place, &stop.name, &stop.label, &pose) {
+            for step in still::steps(place, &stop.name, &stop.label, &pose, weather) {
                 all.push(WorldTest {
                     still: Some(StillStep { place, picture: step.picture }),
                     ..test(stop.suite, step.command, step.label)

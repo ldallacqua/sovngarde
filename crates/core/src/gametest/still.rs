@@ -21,8 +21,17 @@ pub const TIME_SCALE: (&str, f32) = ("TimeScale", 1.0);
 pub const SCRIPT: &str = "Scripts/AutoTest_Suite_Locations.pex";
 /// Without a view asked for, the four sides.
 const SIDES: [f32; 4] = [0.0, 90.0, 180.0, 270.0];
-/// `SkyrimClear`, in Skyrim.esm.
-const CLEAR_WEATHER: &str = "81a";
+/// The weathers a still visit can have outdoors, by Skyrim.esm's form ID. Weather mods change these records, so each
+/// one looks as the list's weather mod makes it. The first is the one when none is asked for.
+const WEATHERS: [(&str, u32); 7] = [
+    ("clear", 0x81A),       // SkyrimClear
+    ("cloudy", 0x12F89),    // SkyrimCloudy
+    ("fog", 0xC821E),       // SkyrimFog
+    ("rain", 0xC821F),      // SkyrimOvercastRain
+    ("storm", 0xC8220),     // SkyrimStormRain
+    ("snow", 0x4D7FB),      // SkyrimOvercastSnow
+    ("snowstorm", 0xC8221), // SkyrimStormSnow
+];
 /// The script's strings that change. The first three run once before the tests: they start the turning camera. Now
 /// NPCs stand still, the HUD hides, and the camera the game turns when nobody plays never starts. The last goes before
 /// a cell's name.
@@ -37,7 +46,7 @@ const STRINGS: [(&str, &str); 4] = [
 #[derive(Debug, Clone, PartialEq)]
 pub struct Pose {
     /// The object to stand at, by its reference ID as the console shows it. `None`: where the game puts the player
-    /// on arrival, always the same spot.
+    /// on arrival (indoors always the same spot).
     pub at: Option<u32>,
     /// Compass degrees: 0 is north, 90 east.
     pub headings: Vec<f32>,
@@ -53,6 +62,22 @@ pub struct Step {
     pub label: String,
     /// The view's picture. `None` for the steps before the views.
     pub picture: Option<String>,
+}
+
+/// The form ID of a weather by its name in [`WEATHERS`], or as the console shows it (`0x10A241`).
+pub fn weather(asked: Option<&str>) -> Result<u32> {
+    let Some(asked) = asked.map(str::trim) else { return Ok(WEATHERS[0].1) };
+    let by_name = WEATHERS.iter().find(|(name, _)| name.eq_ignore_ascii_case(asked)).map(|(_, id)| *id);
+    let id = || {
+        asked.strip_prefix("0x").or_else(|| asked.strip_prefix("0X")).and_then(|id| u32::from_str_radix(id, 16).ok())
+    };
+    by_name.or_else(id).ok_or_else(|| {
+        let names: Vec<&str> = WEATHERS.iter().map(|(name, _)| *name).collect();
+        Error::Precondition(format!(
+            "{asked} isn't a weather. Give one of {}, or its form ID (0x10A241).",
+            names.join(", ")
+        ))
+    })
 }
 
 /// Split `Place@heading` or `Place@0xID`, `Place@0xID,heading`, each with a pitch last if it isn't level (then with a
@@ -82,8 +107,9 @@ pub fn parse(asked: &str) -> Result<(&str, Pose)> {
 }
 
 /// The steps of one place. `place` counts them from 0, `test` is AutoTest's name for it (a cell, or `World/x/y`).
-/// The pictures' names say the place and the view, so two runs give the same names.
-pub fn steps(place: usize, test: &str, label: &str, pose: &Pose) -> Vec<Step> {
+/// The pictures' names say the place and the view, so two runs give the same names. Only places outdoors get
+/// `weather`.
+pub fn steps(place: usize, test: &str, label: &str, pose: &Pose, weather: u32) -> Vec<Step> {
     let outdoors = test.contains('/');
     // AutoTest keeps a status by name, so the same command at two places needs two names: spaces at the end.
     let step = |command: String, label: String, picture| Step {
@@ -95,7 +121,7 @@ pub fn steps(place: usize, test: &str, label: &str, pose: &Pose) -> Vec<Step> {
     let mut all =
         vec![before(if outdoors { format!("cow {}", test.replace('/', " ")) } else { format!("coc {test}") })];
     if outdoors {
-        all.push(before(format!("fw {CLEAR_WEATHER}")));
+        all.push(before(format!("fw {weather:x}")));
     }
     let mut file = format!("still-{}", slug(test));
     if let Some(id) = pose.at {
@@ -195,7 +221,7 @@ pub(super) mod tests {
     fn goes_there_then_turns_to_each_view() {
         let commands = |all: &[Step]| all.iter().map(|s| s.command.clone()).collect::<Vec<_>>();
         let (_, pose) = parse("Tamriel/4/-12@0x1A2B,90,5").unwrap();
-        let all = steps(1, "Tamriel/4/-12", "Riverwood", &pose);
+        let all = steps(1, "Tamriel/4/-12", "Riverwood", &pose, weather(None).unwrap());
         assert_eq!(
             commands(&all),
             [
@@ -210,9 +236,19 @@ pub(super) mod tests {
         assert_eq!(all[4].label, "Riverwood, 90°");
         assert_eq!(all[4].picture.as_deref(), Some("still-tamriel-4--12-00001a2b-pitch5-090.jpg"));
 
-        let all = steps(0, "Cave01", "Cave01", &parse("Cave01").unwrap().1);
+        let all = steps(0, "Cave01", "Cave01", &parse("Cave01").unwrap().1, 0x81A);
         assert_eq!(commands(&all)[..3], ["coc Cave01", "player.setangle x 0", "player.setangle z 0"]);
         assert_eq!((all.len(), all[5].picture.as_deref()), (6, Some("still-cave01-270.jpg")));
+    }
+
+    #[test]
+    fn a_weather_has_a_name_or_a_form_id() {
+        assert_eq!(weather(None).unwrap(), 0x81A);
+        assert_eq!(weather(Some("Storm")).unwrap(), 0xC8220);
+        assert_eq!(weather(Some("0x10A241")).unwrap(), 0x10A241);
+        for bad in ["", "windy", "10A241", "0x1;tgm"] {
+            assert!(weather(Some(bad)).is_err(), "{bad}");
+        }
     }
 
     #[test]
