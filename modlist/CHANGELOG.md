@@ -20,11 +20,15 @@ lab, waiting for the owner's look.
 - **Fixed, Riverwood's river:** `Northern Roads - Floating Plants Fix.esp` put an old water type back on two cells,
   with a straight seam by the water wheel. `Nature of the Wild Lands - Northern Roads Patch.esp`, which has the right
   water, now loads after it (`loot/userlist.yaml`).
+- **Fixed, two more stretches of river:** `Northern Roads - Rocks Patch.esp` did the same at 25,-17, and put marsh water
+  in the river by Fort Snowhawk (-14,15). It now loads before `Northern Roads - Lux Via patch.esp` and `Northern Roads -
+  Collision and Placement Fix.esp`, as the second one's page asks. `curate reverts` finds no seam left.
 - **Load order:** LOOT also moves Lux Orbis before Northern Roads, and SMIM after Particle Patch. A second sort
   changes nothing.
-- **Tested:** startup and in-world tests on the release candidate (16 of 16 stops, save and load), which also has the
-  weather and water mods. The river's final order: startup test only so far.
-- **Not tested:** the river by eye, and a save from 0.5.0.
+- **Tested:** startup and in-world tests on the release candidate in its final order (16 of 16 stops, save and load),
+  which also has the weather and water mods. Riverwood's river and six places the new order changed were checked in
+  pictures the test took: no seam and no floating rock in them.
+- **Not tested:** the owner's own look, and a save from 0.5.0.
 
 ## 0.5.0 (2026-12-07): new game required
 

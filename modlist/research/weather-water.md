@@ -335,9 +335,11 @@ Blackreach's weather among them). Simplicity of Sea still drops USSEP's flag on 
   list has had it since 0.5.0; `curate records` missed it, since no trial plugin touches those cells.
 - **Fix:** two rules in `loot/userlist.yaml`. `Nature of the Wild Lands - Northern Roads Patch.esp` has both cells with
   the right water and now loads after it. Sorted in the lab: both cells have RiverWaterFlow, and the startup test
-  passes. The owner has not seen it in game yet.
+  passes. Seen in the game with pictures from a visit (2026-12-22): the river is one surface from every side, the wheel
+  included.
 - **The rest of Tamriel:** only two more cells differ from Update.esm and USSEP, both from the Rocks Patch: 25,-17 and
-  -14,15 (marsh water). Not examined.
+  -14,15 (marsh water). `curate reverts` found the seams on both. The Rocks Patch now loads before the Lux Via patch and
+  the Collision and Placement Fix, which have the right water; its author asks for that order too. No seam is left.
 
 **Open:** Golden Hour applies only after the player picks it in Community Shaders' menu (Presets). How the list does
 that is undecided. Its page also asks for Helios (181533), left out: it edits interior light, as Lux does.
