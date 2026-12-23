@@ -193,9 +193,10 @@ Makes the grass cache and the distant world from the player's own mods (`lod/`,
 [decision 0004](../modlist/decisions/0004-generate-lod-on-the-players-pc.md)). It comes after `finalize` on purpose:
 it can take long, and neither its time nor a failure holds Play back. A list without `[lod]` skips it.
 
-It runs only the parts that are missing or out of date, in this order: the programs the list pins, into `Tools\`;
-the records Creation Club content needs from the player's Steam copy (`update_records.rs`); the grass cache (FasterNGIO); the ground (xLODGen); PGPatcher, when its output is out of date; the far textures
-(TexGen); then trees, mountains and buildings (DynDOLOD). For each one:
+It runs only the parts that are missing or out of date ([MODLIST.md](MODLIST.md) says what counts), in this order: the
+programs the list pins, into `Tools\`; the records Creation Club content needs from the player's Steam copy
+(`update_records.rs`); the grass cache (FasterNGIO); the ground (xLODGen); PGPatcher, when its output is out of date;
+the far textures (TexGen); then trees, mountains and buildings (DynDOLOD). For each one:
 
 1. The profile's `modlist.txt`, `plugins.txt` and `loadorder.txt` are kept aside, and the old outputs from this part
    on are turned off. `aside.json` names them, so a run cut short is undone before the next run or the next Play

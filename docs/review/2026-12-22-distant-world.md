@@ -44,3 +44,10 @@ The list now has the distant world, so its screens show 117 mods. Captured the M
 the Ready stage (list update, app update first, distant world missing and done, candidate), the Game tab's list
 settings and the Mods tab, in every size and language. No layout changed. Looked at: the list update in both stages,
 the finished list, the missing distant world and the list settings. **Result: zero blockers, zero major findings.**
+
+## Round 4: what counts as out of date
+
+The two "out of date" cards now say that something that shows from far away changed, because a new sword or menu no
+longer counts. Captured both in every size and language. Looked at: both at 1280×800, in Portuguese and one in English,
+and one at 1920×1080. The text takes two lines in English and three in Portuguese, as before, and the button stays
+beside it. **Result: zero blockers, zero major findings.**

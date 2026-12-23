@@ -26,12 +26,26 @@ pub fn is_output_plugin(name: &str) -> bool {
 /// installed from, and its active plugins in load order. A Nexus file is known by its id: the lab, the list and MO2
 /// each name its archive and version in their own way, and the same files must not look changed.
 pub(crate) fn sources(layout: &Layout, profile_dir: &Path) -> String {
+    sources_where(layout, profile_dir, |_| true, |_| true)
+}
+
+/// [`sources`], with only the mods whose folder `keep_mod` picks and the plugins `keep_plugin` does.
+pub(crate) fn sources_where(
+    layout: &Layout,
+    profile_dir: &Path,
+    keep_mod: impl Fn(&Path) -> bool,
+    keep_plugin: impl Fn(&str) -> bool,
+) -> String {
     let mut text = String::from("mods\n");
     for m in mo2::read_modlist_in(profile_dir) {
         if !m.enabled || !m.managed || m.separator || is_output_mod(&m.name) {
             continue;
         }
-        let meta = IniDocument::load(&layout.mo2_mods().join(&m.name).join("meta.ini")).ok();
+        let folder = layout.mo2_mods().join(&m.name);
+        if !keep_mod(&folder) {
+            continue;
+        }
+        let meta = IniDocument::load(&folder.join("meta.ini")).ok();
         let field = |section: &str, key: &str| {
             meta.as_ref().and_then(|ini| ini.get(section, key)).unwrap_or_default().to_string()
         };
@@ -45,7 +59,7 @@ pub(crate) fn sources(layout: &Layout, profile_dir: &Path) -> String {
     }
     text.push_str("plugins\n");
     for p in mo2::read_plugins_in(profile_dir) {
-        if p.enabled && !is_output_plugin(&p.name) {
+        if p.enabled && !is_output_plugin(&p.name) && keep_plugin(&p.name) {
             text.push_str(&p.name);
             text.push('\n');
         }

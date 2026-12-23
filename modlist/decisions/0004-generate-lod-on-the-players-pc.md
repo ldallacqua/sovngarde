@@ -40,9 +40,11 @@ Run them on the player's PC.
 Before them, the records Creation Club content needs from a newer `Update.esm` are added
 ([MODLIST.md](../../docs/MODLIST.md), "The distant world"): DynDOLOD stops at a plugin that names a missing record.
 
-A step runs only when what it reads changed. Each keeps its own fingerprint, record and progress, as PGPatcher does,
-and no fingerprint counts another generator's output mod or plugins as one of the player's mods. A Nexus file
-counts by its file id, so the lab's copy and the list's copy of a mod are the same.
+A step runs only when what it reads changed: a mod or plugin with nothing that can show far away doesn't count
+(`lod/reads.rs`), or every list update would ask for half an hour and touch the saves. Each keeps its own
+fingerprint, record and progress, as PGPatcher does, and no fingerprint counts another generator's output mod or
+plugins as one of the player's mods. A Nexus file counts by its file id, so the lab's copy and the list's copy of a
+mod are the same.
 
 ### One step
 
@@ -99,7 +101,7 @@ counts by its file id, so the lab's copy and the list's copy of a mod are the sa
 
 The lab met all four on 2026-12-22. The in-world test passed 16 of 16 and its save loaded, with no new file in Overwrite.
 Pictures from 14 places, same spot, hour and weather, show forests on the far mountains and rock instead of a white blur.
-On the installed list (`Default`), the same day, the step made it in 35 minutes, 11.5 GB, and the in-world test passed
+On the installed list (`Default`), the same day, the step made it in 35 minutes (40 the second time), 11.5 GB, and the in-world test passed
 16 of 16. Copies of two saves made before it, from lists 0.4.0 and 0.5.0, loaded and ran for 30 seconds each. Not
 measured: the frame rate, and a long game on such a save.
 

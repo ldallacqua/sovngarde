@@ -20,6 +20,7 @@ mod drive;
 mod grass;
 mod ground;
 mod objects;
+mod reads;
 mod textures;
 pub mod tools;
 pub mod world;
@@ -277,27 +278,30 @@ pub enum State {
 }
 
 pub fn state(layout: &Layout, profile: &str, step: Step, quality: Quality) -> Result<State> {
-    let sources = generated::sources(layout, &layout.mo2().join("profiles").join(profile));
+    let sources = reads::sources(layout, profile);
     state_from(layout, profile, step, quality, &sources)
 }
 
-/// [`state`], with the profile's mods and load order already read ([`generated::sources`]).
+/// [`state`], with the profile's mods and load order already read ([`reads::sources`]).
 fn state_from(layout: &Layout, profile: &str, step: Step, quality: Quality, sources: &str) -> Result<State> {
     let output = step.output_mod(profile)?;
     let Some(run) = last_run(layout, profile, step) else { return Ok(State::Missing) };
-    if !layout.mo2_mods().join(output).is_dir() {
+    let output_dir = layout.mo2_mods().join(output);
+    if !output_dir.is_dir() {
         return Ok(State::Missing);
     }
     let profile_dir = layout.mo2().join("profiles").join(profile);
-    if run.fingerprint != fingerprint(layout, profile, step, quality, sources) {
+    if run.fingerprint != fingerprint(layout, profile, step, quality, sources)
+        || reads::masters_gone(layout, profile, &output_dir, &run.plugins)
+    {
         return Ok(State::Stale);
     }
     let on = mo2::read_modlist_in(&profile_dir).iter().any(|m| m.enabled && m.name.eq_ignore_ascii_case(output));
     Ok(if on { State::Current } else { State::Off })
 }
 
-/// BLAKE3 of what a step reads: the player's mods and load order, the program itself, its settings, and the outputs
-/// of the steps before it.
+/// BLAKE3 of what a step reads: the player's mods and plugins that show in the distance ([`reads`]), the program
+/// itself, its settings, and the outputs of the steps before it.
 fn fingerprint(layout: &Layout, profile: &str, step: Step, quality: Quality, sources: &str) -> String {
     let profile_dir = layout.mo2().join("profiles").join(profile);
     let program = std::fs::metadata(step.exe(layout)).map(|m| m.len()).unwrap_or(0);
@@ -314,7 +318,8 @@ fn fingerprint(layout: &Layout, profile: &str, step: Step, quality: Quality, sou
     text.push_str(sources);
     // The far buildings and trees are made from what the steps before them made.
     if matches!(step, Step::Textures | Step::Objects) {
-        let patched = pgpatcher::last_run(layout, profile).map(|r| r.fingerprint);
+        // Not PGPatcher's own fingerprint: it reads every mesh, and a new armor would count here too.
+        let patched = pgpatcher::last_run(layout, profile).map(|r| format!("{} {:?}", r.version, r.patchers));
         text.push_str(&format!("pgpatcher {}\n", patched.unwrap_or_default()));
     }
     if step == Step::Objects {
@@ -522,7 +527,7 @@ fn make(
     let run = Run {
         step,
         quality,
-        fingerprint: fingerprint(layout, profile, step, quality, &generated::sources(layout, &profile_dir)),
+        fingerprint: fingerprint(layout, profile, step, quality, &reads::sources(layout, profile)),
         finished: Utc::now(),
         seconds: started.elapsed().as_secs(),
         files,

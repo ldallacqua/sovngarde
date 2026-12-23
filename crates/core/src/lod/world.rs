@@ -10,7 +10,7 @@ use crate::events::StepContext;
 use crate::manifest::LodSpec;
 use crate::update::compare_versions;
 use crate::workspace::Layout;
-use crate::{Error, Result, generated, pgpatcher, update_records};
+use crate::{Error, Result, pgpatcher, update_records};
 
 use super::{Live, Quality, Run, State, Step, last_run, live, run, set_aside, state_from, tools};
 
@@ -85,7 +85,7 @@ pub struct View {
 }
 
 pub fn view(layout: &Layout, profile: &str, spec: &LodSpec, quality: Quality) -> Result<View> {
-    let sources = generated::sources(layout, &layout.mo2().join("profiles").join(profile));
+    let sources = super::reads::sources(layout, profile);
     let mut steps = Vec::new();
     for step in Step::ALL {
         let tool = spec.tools.iter().find(|t| t.program == step.tool());

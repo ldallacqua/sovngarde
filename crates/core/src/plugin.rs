@@ -99,6 +99,32 @@ fn zstring(field: &[u8]) -> String {
     field.iter().take_while(|b| **b != 0).map(|b| *b as char).collect()
 }
 
+/// The types of the plugin's top-level groups, in file order. Skips from one to the next: quick on any size.
+pub(crate) fn top_groups(path: &Path) -> Result<Vec<[u8; 4]>> {
+    let bad = |why: &str| Error::Other(format!("{} isn't a valid plugin: {why}", path.display()));
+    let mut file = std::fs::File::open(path).at(path)?;
+    let len = file.metadata().at(path)?.len();
+    let mut head = [0u8; HEADER_LEN];
+    file.read_exact(&mut head).map_err(|_| bad("too short"))?;
+    if &head[0..4] != b"TES4" {
+        return Err(bad("no TES4 header"));
+    }
+    let size = |head: &[u8]| u32::from_le_bytes(head[4..8].try_into().unwrap()) as u64;
+    let mut at = HEADER_LEN as u64 + size(&head);
+    let mut groups = Vec::new();
+    while at < len {
+        file.seek(SeekFrom::Start(at)).at(path)?;
+        file.read_exact(&mut head).map_err(|_| bad("a group cut short"))?;
+        // A group's size counts its own header.
+        if &head[0..4] != b"GRUP" || size(&head) < HEADER_LEN as u64 {
+            return Err(bad("no group where one must start"));
+        }
+        groups.push(head[8..12].try_into().unwrap());
+        at += size(&head);
+    }
+    Ok(groups)
+}
+
 /// One record of a plugin, from its 24-byte header: enough to tell which plugins change the same
 /// record. The record's data is never read (it may be compressed).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

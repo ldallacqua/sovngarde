@@ -407,6 +407,15 @@ blake3 = "…"
 - **What the player sees:** a "distant world" card on the Ready screen, once the list and PGPatcher are up to date:
   make it, its parts with their progress, what stopped it, or that it no longer matches the mods. When saves would
   change, the button waits for the player's yes. `lod::world::view` gives `StatusReport.distantWorld`.
+- **What makes it out of date** (`lod/reads.rs`): a change in what the programs read, or in the graphics preset's detail.
+  - A mod counts when it has a model, texture or setting that can show far away, loose or in a BSA. Armor, weapons,
+    people, sky, menus, sounds, scripts and SKSE plugins don't.
+  - A plugin counts when it has any record type that can stand in the landscape. Weather, quests, items and interiors
+    don't. In doubt, it counts.
+  - It is also out of date when a master of DynDOLOD's plugins is no longer active.
+  - A mod left out can be added, updated or removed freely. PGPatcher may run again for it: DynDOLOD's plugins don't
+    use PGPatcher's, so the distant world stays good.
+  - Files changed by hand inside a mod aren't seen. To make everything again, delete the "Sovngarde …" output mods in MO2.
 
 ### List updates (built 2026-12-04)
 
