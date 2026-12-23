@@ -2212,6 +2212,15 @@ const modDescriptionsPt: Record<string, string> = {
   "simplicity-of-sea": "Água com profundidade, ondas e cores mais limpas, nos rios, nos lagos e no mar.",
   "water-effects-fix": "Cachoeiras, corredeiras e respingos param de brilhar à noite.",
   "natural-waterfalls": "Cachoeiras, corredeiras e sons de rio novos em toda Skyrim, em Solstheim e em Blackreach.",
+  "dyndolod-resources": "Os modelos de longe das construções, montanhas e objetos do jogo, com que o mundo distante é gerado.",
+  "dyndolod-dll": "Faz os objetos distantes acenderem, se moverem e trocarem pelos de perto na distância certa.",
+  "lod-model-library": "Modelos de longe que combinam com o SMIM, o gelo e os objetos de outros mods.",
+  "far-object-lod": "Mostra objetos grandes que o jogo não desenha de muito longe.",
+  "erm-dyndolod": "Montanhas e rochas distantes com a forma das que a lista usa de perto.",
+  "notwl-hybrid-lod": "Árvores 3D distantes que combinam com as de perto.",
+  "northern-roads-bridge-lod": "Põe o modelo distante da ponte perto da Hidromelaria Honningbrew no lugar da ponte de verdade.",
+  "hd-terrain-noise": "Detalhe mais fino no chão distante, que a textura do jogo deixa escuro demais.",
+  "terrain-tamriel-extend": "O chão além das fronteiras de Skyrim. Fica ligado só enquanto o mundo distante é gerado.",
 };
 
 /** The list's sections (MO2 separators) keep their names; their one-line descriptions are translated here. */
@@ -2225,6 +2234,7 @@ const sectionBlurbsPt: Record<string, string> = {
   lighting: "Luz para interiores, cidades, estradas e fogueiras, feita para o Community Shaders.",
   architecture: "Cidades, fortes, casas de fazenda, minas e ruínas com texturas que reagem à luz.",
   "weather & water": "Os climas, a luz do céu, os rios, as cachoeiras e o mar.",
+  lod: "Modelos e texturas do que você vê de longe.",
   interface: "Menus, e o menu de configuração que outros mods usam.",
   gameplay: "Como um jogo começa e se joga.",
 };
@@ -2237,7 +2247,7 @@ export function sectionBlurb(language: Language, name: string, fallback: string 
 const listOptionsPt: Record<string, { name: string; why: string; choices: Record<string, string> }> = {
   "grass-distance": {
     name: "Distância da grama",
-    why: "Até onde a grama aparece: a distância do jogo, por enquanto. Grama longe precisa antes de um cache de grama.",
+    why: "Até onde a grama aparece: a distância do jogo, por enquanto.",
     choices: { game: "Padrão do jogo" },
   },
   "sky-preset": {

@@ -361,6 +361,9 @@ pub struct Options {
     pub still: bool,
     /// With `still`: the weather outdoors ([`still::weather`]). `None`: clear.
     pub weather: Option<String>,
+    /// Only load this save (`.ess`), a copy of it, with the profile's mods as a player has them: does an old save
+    /// still work with the list as it is now? No tour, and no save made.
+    pub load: Option<PathBuf>,
 }
 
 impl Options {
@@ -380,6 +383,15 @@ impl Options {
 
 /// The run's stops, none run yet. Without a screen, the NPCs are left out.
 fn stops(options: &Options, screen: bool) -> Result<Vec<WorldTest>> {
+    if let Some(save) = &options.load {
+        if !options.visit.is_empty() || options.still || options.hour.is_some() {
+            return Err(Error::Precondition("Loading a save visits no place and keeps its own hour.".into()));
+        }
+        if !(save.is_file() && save.extension().is_some_and(|e| e.eq_ignore_ascii_case("ess"))) {
+            return Err(Error::Precondition(format!("{} isn't a save (.ess).", save.display())));
+        }
+        return Ok(Vec::new());
+    }
     let test = |suite, name: String, label: String| WorldTest {
         suite,
         name,
@@ -703,7 +715,7 @@ pub fn run(
         profile: build.profile().to_owned(),
         started_at,
         verdict: Verdict::Passed,
-        visit: !options.visit.is_empty(),
+        visit: !options.visit.is_empty() || options.load.is_some(),
         total_secs: before.clock.elapsed().as_secs(),
         halt,
         warm_up: ctx.warm_up,
@@ -758,6 +770,9 @@ fn tour_and_load(
     take_back(layout)?;
     let disabled = prepare_profile(layout, build, shots, options)?;
     write_run_mod(layout, ctx.screen, &ctx.tests, options)?;
+    if let Some(save) = &options.load {
+        copy_save(save, &test_profile(layout).join("saves"))?;
+    }
     let before = Before {
         started_at,
         since: SystemTime::now() - Duration::from_secs(2),
@@ -768,10 +783,14 @@ fn tour_and_load(
     let mut watch = Watch { layout, cancel, misses: 0 };
     let halt = if shaders_outdated(layout) && ctx.warm_up(&mut watch)? == GameEnd::NotStarted {
         Some(Halt::NotStarted)
+    } else if options.load.is_some() {
+        None
     } else {
         ctx.tour(&mut watch)?
     };
-    let save_load = if halt.is_some() || !options.visit.is_empty() {
+    let save_load = if halt.is_none() && options.load.is_some() {
+        ctx.save_load(&mut watch)?
+    } else if halt.is_some() || !options.visit.is_empty() {
         SaveLoad::NotRun
     } else if ctx.make_save(&mut watch)? {
         ctx.save_load(&mut watch)?
@@ -1115,7 +1134,14 @@ impl<'a> Ctx<'a> {
         self.show(WorldPhase::SaveLoad);
         let (since, clock) = (SystemTime::now() - Duration::from_secs(2), Instant::now());
         launch::play_profile(self.layout, TEST_PROFILE)?;
-        let watched = self.watch_load(watch, since, clock);
+        let mut camera = None;
+        let watched = self.watch_load(watch, since, clock, &mut camera);
+        if let (Some(camera), Some(dir)) = (camera, &self.shots) {
+            let frames = camera.stop();
+            let (from, to) = (frames.first().map_or(since, |f| f.at) + FADE, SystemTime::now());
+            let kept: Vec<String> = camera::pick(&frames, from, to, PICTURES).into_iter().map(|f| f.file).collect();
+            camera::discard(dir, &frames, &kept);
+        }
         let (end, result) = match watched {
             Ok(got) => got,
             Err(e) => {
@@ -1127,7 +1153,14 @@ impl<'a> Ctx<'a> {
         Ok(result)
     }
 
-    fn watch_load(&mut self, watch: &mut Watch, since: SystemTime, clock: Instant) -> Result<(GameEnd, SaveLoad)> {
+    /// `camera` starts once the save loaded, when there's no tour: its own pictures are enough otherwise.
+    fn watch_load(
+        &mut self,
+        watch: &mut Watch,
+        since: SystemTime,
+        clock: Instant,
+        camera: &mut Option<Camera>,
+    ) -> Result<(GameEnd, SaveLoad)> {
         if !wait_for_start(watch, clock)? {
             return Ok((GameEnd::NotStarted, SaveLoad::NotLoaded));
         }
@@ -1139,6 +1172,9 @@ impl<'a> Ctx<'a> {
                 && fresh_text(&self.logs.join(SKSE_LOG), since).is_some_and(|log| log.contains(LOADED_SAVE_MARK))
             {
                 loaded_at = Some(Instant::now());
+                if self.tests.is_empty() && self.screen {
+                    *camera = self.shots.as_ref().map(|dir| Camera::start(self.layout, dir, self.clock));
+                }
             }
             if watch.gone() {
                 return Ok((
@@ -1344,7 +1380,8 @@ fn prepare_profile(layout: &Layout, build: Build, shots: &Path, options: &Option
     settings.set("General", "LocalSettings", "true");
     settings.save(&settings_path)?;
 
-    let disabled = turn_off_new_game_starts(layout, &dir)?;
+    // A save needs every plugin it was made with.
+    let disabled = if options.load.is_some() { Disabled::default() } else { turn_off_new_game_starts(layout, &dir)? };
     mo2::ensure_enabled_at_bottom(&dir, TOOLS_MOD)?;
     // Highest priority: its INIs and the Engine Fixes copy win over every mod's own.
     mo2::enable_at_top(&dir, RUN_MOD)?;
@@ -1367,6 +1404,17 @@ fn prepare_profile(layout: &Layout, build: Build, shots: &Path, options: &Option
     ini.set("Display", "SScreenShotBaseName", &format!("{}\\Shot", shots.display()));
     ini.save(&path)?;
     Ok(disabled)
+}
+
+/// Copy a save and its SKSE file to `saves`. The original isn't touched.
+fn copy_save(save: &Path, saves: &Path) -> Result<()> {
+    for from in [save.to_path_buf(), save.with_extension("skse")] {
+        if let (true, Some(name)) = (from.is_file(), from.file_name()) {
+            let to = saves.join(name);
+            std::fs::copy(&from, &to).at(&to)?;
+        }
+    }
+    Ok(())
 }
 
 /// Turn off the mods with a new-game start in the profile at `dir`, and list their plugins and the active

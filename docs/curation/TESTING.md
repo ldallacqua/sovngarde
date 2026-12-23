@@ -84,7 +84,7 @@ Write the review's result in the changelog, even when it finds nothing.
 sources and `manifest.json` agree, every archive has its BLAKE3, each mod file has its `# Conflicts`, `# Load order`
 and `# Save safety` comments, the changelog has the version's entry and says what happens to saves, the app's
 Portuguese covers the list's mods, sections and options, the plugin budget, and the lab (Overwrite empty, `Default`
-selected, trial mods named, `curate order` agreeing). `--nexus` also asks Nexus about every pinned file. It reads
+selected, trial mods named, `curate order` agreeing, PGPatcher's output and the distant world made from it as it is now). `--nexus` also asks Nexus about every pinned file. It reads
 the decision records too: each `**Check:**` line is a check that names its record. A failed check on an accepted
 decision is an error, which fails the run; on a proposed decision it only warns (the forms are in
 [../../modlist/decisions/README.md](../../modlist/decisions/README.md)). The rest of the list above needs a person.

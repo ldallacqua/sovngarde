@@ -1,0 +1,14 @@
+name = "HD Terrain Noise Texture"
+why = "Finer detail on the far ground, which the game's own texture makes too dark."
+
+[source]
+# 1.1.1 (2026-03-06).
+nexus = { mod = 47057, file = 721484 }
+
+[install]
+kind = "plain"
+
+# Requires: nothing.
+# Conflicts (checked 2026-12-22, list 0.7.0): the game's own noise texture, on purpose.
+# Load order: no plugin.
+# Save safety: safe for an existing save.

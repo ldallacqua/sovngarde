@@ -1,14 +1,14 @@
 {
-  "schema": 4,
+  "schema": 5,
   "name": "Sovngarde Starter",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "channel": "beta",
   "game": {
     "id": "skyrimse",
     "version": "1.5.97",
     "edition": "anniversary"
   },
-  "minAppVersion": "0.1.7",
+  "minAppVersion": "0.1.8",
   "savesFrom": "0.5.0",
   "mods": [
     {
@@ -4367,6 +4367,189 @@
       "blake3": "ecaec631372ea9316ba3bc228031f41f048a2b2db4ce91a5a2069129f0a48f8b"
     },
     {
+      "id": "dyndolod-resources",
+      "name": "DynDOLOD Resources SE 3",
+      "why": "The far models of the game's buildings, mountains and objects, which the distant world is made from.",
+      "source": {
+        "nexus": {
+          "modId": 52897,
+          "fileId": 840833
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "Options",
+            "group": "Visual Options",
+            "select": [
+              "Solitude Occlusion Planes",
+              "High Hrothgar Window Glow",
+              "DLC2 Vvardenfell 3D Plume"
+            ]
+          },
+          {
+            "step": "Options",
+            "group": "Performance Options",
+            "select": []
+          },
+          {
+            "step": "Options",
+            "group": "Misc Options",
+            "select": [
+              "Desync Birds of Prey"
+            ]
+          }
+        ]
+      },
+      "version": "Alpha-60",
+      "size": 68587753,
+      "blake3": "6e5669a64f570086bb176ddb36dc66cbd6c471c923fa74ade002259df426de1a"
+    },
+    {
+      "id": "dyndolod-dll",
+      "name": "DynDOLOD DLL NG",
+      "why": "Lets far objects light up, move and change to the near ones at the right distance.",
+      "source": {
+        "nexus": {
+          "modId": 97720,
+          "fileId": 802882
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "Alpha-43",
+      "size": 5630798,
+      "blake3": "b5a55442825341fb42cc824d498186602b6bbca1c1ec16eef1360fed89c9359a"
+    },
+    {
+      "id": "lod-model-library",
+      "name": "LOD Model Library for DynDOLOD",
+      "why": "Far models that match SMIM, the ice and other mods' objects.",
+      "source": {
+        "nexus": {
+          "modId": 87521,
+          "fileId": 763408
+        }
+      },
+      "install": {
+        "kind": "fomod",
+        "choices": [
+          {
+            "step": "Options",
+            "group": "Mods",
+            "select": []
+          }
+        ]
+      },
+      "version": "1.8.3",
+      "size": 6860083,
+      "blake3": "7a98d74d068aabf9978865efbecf629572118cca0cfeeca49fcd910cccb45c60"
+    },
+    {
+      "id": "far-object-lod",
+      "name": "Far Object LOD Improvement Project SSE",
+      "why": "Adds large objects that the game doesn't draw from very far.",
+      "source": {
+        "nexus": {
+          "modId": 79197,
+          "fileId": 347734
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.1",
+      "size": 768741,
+      "blake3": "d7f8c536509c043bd744699f5accf836e74ec6910c799419e4ea1e1f0cba95b8"
+    },
+    {
+      "id": "erm-dyndolod",
+      "name": "ERM - Enhanced Rocks and Mountains - DynDOLOD Add-On",
+      "why": "Far mountains and rocks with the shape of the list's near ones.",
+      "source": {
+        "nexus": {
+          "modId": 88754,
+          "fileId": 417049
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.0.1",
+      "size": 1201918,
+      "blake3": "e6bb63887b90480d1360bb7186c09b21d0069cbc3dc99b51aa4c265af2b12b6b"
+    },
+    {
+      "id": "notwl-hybrid-lod",
+      "name": "Nature of the Wild Lands 3.14 - 3D hybrid LODs and regions addon",
+      "why": "Far 3D trees that match the list's near ones.",
+      "source": {
+        "nexus": {
+          "modId": 133619,
+          "fileId": 677319
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.2.2",
+      "size": 16463477,
+      "blake3": "c2254f9853abf77846b07ae728383c735a185cf4bfcd053875a506f5cf7eb99e"
+    },
+    {
+      "id": "northern-roads-bridge-lod",
+      "name": "Northern Roads Bug Fixes - Adjusted the position of a bridge's dyndolod model",
+      "why": "Puts the far model of the bridge near Honningbrew Meadery where the near one stands.",
+      "source": {
+        "nexus": {
+          "modId": 160185,
+          "fileId": 670122
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.0",
+      "size": 499042,
+      "blake3": "a1537f75a90c9a294ea1a59e8199e72fc7ec7edf2f79077e33e02f9763818576"
+    },
+    {
+      "id": "hd-terrain-noise",
+      "name": "HD Terrain Noise Texture",
+      "why": "Finer detail on the far ground, which the game's own texture makes too dark.",
+      "source": {
+        "nexus": {
+          "modId": 47057,
+          "fileId": 721484
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "1.1.1",
+      "size": 842159,
+      "blake3": "5f0f9316ca56e90a1a827689d7419f156d9b0d9e0e90a0974d802ddd9dbc542a"
+    },
+    {
+      "id": "terrain-tamriel-extend",
+      "name": "xLODGen Resource - SSE Terrain Tamriel",
+      "why": "The ground past Skyrim's borders. It is on only while the distant world is made.",
+      "source": {
+        "nexus": {
+          "modId": 54680,
+          "fileId": 401159
+        }
+      },
+      "install": {
+        "kind": "plain"
+      },
+      "version": "2.0",
+      "size": 17372999,
+      "blake3": "e8ef32adefda13fb48ac958b8b2a1f66ecf9834db888e9438a6cca21aee291c9"
+    },
+    {
       "id": "skyui",
       "name": "SkyUI",
       "why": "PC-friendly inventory, magic and map menus, and the Mod Configuration Menu most mods use.",
@@ -4563,6 +4746,21 @@
       ]
     },
     {
+      "name": "LOD",
+      "blurb": "Models and textures for what you see from far away.",
+      "mods": [
+        "dyndolod-resources",
+        "dyndolod-dll",
+        "lod-model-library",
+        "far-object-lod",
+        "erm-dyndolod",
+        "notwl-hybrid-lod",
+        "northern-roads-bridge-lod",
+        "hd-terrain-noise",
+        "terrain-tamriel-extend"
+      ]
+    },
+    {
       "name": "Interface",
       "blurb": "Menus, and the Mod Configuration Menu other mods use.",
       "mods": [
@@ -4657,6 +4855,7 @@
     "nchardak waterfall fix.esp",
     "Natural Waterfalls - Sounds.esp",
     "water mod.esp",
+    "FOLIP.esp",
     "Alternate Start - Live Another Life.esp",
     "Lux Orbis - Alternate Start patch.esp",
     "Nature of the Wild Lands - Alternate Start Patch.esp",
@@ -4697,7 +4896,7 @@
     {
       "id": "grass-distance",
       "name": "Grass distance",
-      "why": "How far away grass is drawn: the game's distance for now. Far grass needs a grass cache first.",
+      "why": "How far away grass is drawn: the game's distance for now.",
       "default": "game",
       "choices": [
         {
@@ -5128,5 +5327,46 @@
       "fix-sss",
       "hair-flow-map"
     ]
+  },
+  "lod": {
+    "tools": [
+      {
+        "program": "faster-ngio",
+        "version": "1.6",
+        "source": {
+          "nexus": {
+            "modId": 194151,
+            "fileId": 821533
+          }
+        },
+        "size": 19416366,
+        "blake3": "a619edaabcb3c715a77ee8ad843a3c0f7197401337f7ca638508ced61f67ffb0"
+      },
+      {
+        "program": "xlodgen",
+        "version": "132",
+        "source": {
+          "url": {
+            "link": "https://github.com/sheson/xLODGen/releases/download/v132/xLODGen.132.7z",
+            "version": "132"
+          }
+        },
+        "size": 16749015,
+        "blake3": "66d1de85ea034b257020909bd4c3df1a6b9ac9630e4edd74b4df7f6bf6a38aef"
+      },
+      {
+        "program": "dyndolod",
+        "version": "222.1",
+        "source": {
+          "nexus": {
+            "modId": 68518,
+            "fileId": 845098
+          }
+        },
+        "size": 36648815,
+        "blake3": "6d4c3b1bdd99f449f7c136f75c1737ec8d64c5c4c640cfccf5ff9f0285bed2a1"
+      }
+    ],
+    "groundOnly": "terrain-tamriel-extend"
   }
 }

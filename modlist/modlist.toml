@@ -5,13 +5,14 @@
 # Format: docs/MODLIST.md ("Manifest format").
 
 name = "Sovngarde Starter"
-version = "0.6.0"
+version = "0.7.0"
 channel = "beta"
-# 0.1.7 sets values in JSON files and picks the shader preset (sky-preset, interior-exposure and night-exposure below).
-# 0.1.6 runs PGPatcher ([pgpatcher] below, manifest schema 4). 0.1.5 cleans Bethesda's plugins ([clean] below, manifest schema 3). 0.1.4 reads hidden files (Lux Orbis's
+# 0.1.8 makes the distant world ([lod] below, manifest schema 5). 0.1.7 sets values in JSON files and picks the shader
+# preset (sky-preset, interior-exposure and night-exposure below). 0.1.6 runs PGPatcher ([pgpatcher] below, manifest
+# schema 4). 0.1.5 cleans Bethesda's plugins ([clean] below, manifest schema 3). 0.1.4 reads hidden files (Lux Orbis's
 # `hide`). 0.1.3 reads the list's options ([[option]] below) and writes them at every Play. 0.1.2 checks the Visual
 # C++ runtime that Community Shaders and Crash Logger need, and knows `saves_from`.
-min_app_version = "0.1.7"
+min_app_version = "0.1.8"
 # Saves made with this version of the list or a newer one keep working. An older save needs a new game, and the
 # app says so before it updates (0.2.0 added USSEP and Live Another Life; 0.4.0 added the lighting mods, which
 # change cells a running save may have stored; 0.5.0 added the PBR set, whose roads, trees and snow do too).
@@ -100,6 +101,7 @@ plugins = [
   "nchardak waterfall fix.esp",
   "Natural Waterfalls - Sounds.esp",
   "water mod.esp",
+  "FOLIP.esp",
   "Alternate Start - Live Another Life.esp",
   "Lux Orbis - Alternate Start patch.esp",
   "Nature of the Wild Lands - Alternate Start Patch.esp",
@@ -304,6 +306,23 @@ mods = [
   "natural-waterfalls",
 ]
 
+# What the distant world is made from ([lod] below), over everything it shows from far. Lowest first: DynDOLOD's own
+# models, then the ones that match the list's mods. Research: research/lod.md.
+[[section]]
+name = "LOD"
+blurb = "Models and textures for what you see from far away."
+mods = [
+  "dyndolod-resources",
+  "dyndolod-dll",
+  "lod-model-library",
+  "far-object-lod",
+  "erm-dyndolod",
+  "notwl-hybrid-lod",
+  "northern-roads-bridge-lod",
+  "hd-terrain-noise",
+  "terrain-tamriel-extend",
+]
+
 [[section]]
 name = "Interface"
 blurb = "Menus, and the Mod Configuration Menu other mods use."
@@ -323,12 +342,12 @@ mods = ["alternate-start-lal"]
 # with its one choice). Research: research/community-shaders.md, "2026-12-05".
 # - Grass on cliffs off: NGIO 2.3.1 turns it on by default, and it deadlocks the game at Riverwood bridge.
 # - The game's grass distance: extended grass without a cache crashed and stalled the in-world test (2026-12-05).
-#   The "far" choice (100000) comes back once the list ships a grass cache.
+#   The distant world has a grass cache since 0.7.0. The "far" choice (100000) comes back once it passes the test.
 # The id stays: a player's old "far" isn't a choice any more, so Auto picks "game".
 [[option]]
 id = "grass-distance"
 name = "Grass distance"
-why = "How far away grass is drawn: the game's distance for now. Far grass needs a grass cache first."
+why = "How far away grass is drawn: the game's distance for now."
 default = "game"
 
 # NGIO's own defaults (include/GrassControl/Config.h), with grass on cliffs off. NGIO asks once, in a message box
@@ -448,6 +467,32 @@ patchers = ["truepbr", "parallax", "complex-material", "parallax-to-cm", "fix-ss
 # Bethesda's dirty plugins, cleaned on the player's PC with SSEEdit's Quick Auto Clean into the mod "Sovngarde Clean
 # Masters" (decision 0002). Written by `sovngarde curate clean --write`: each plugin's BLAKE3 in the Stock Game, and
 # after SSEEdit 4.1.5f cleans it. cceejsse005-cave.esm is left out: SSEEdit doesn't change it.
+# The distant world (decisions/0004-generate-lod-on-the-players-pc.md): grass, ground, textures and objects, made on the
+# player's PC. The programs are pinned here: a new version needs the lab's distant world made again (`curate lod`).
+[lod]
+ground_only = "terrain-tamriel-extend"
+
+[[lod.tool]]
+program = "faster-ngio"
+version = "1.6"
+source = { nexus = { mod = 194151, file = 821533 } }
+size = 19416366
+blake3 = "a619edaabcb3c715a77ee8ad843a3c0f7197401337f7ca638508ced61f67ffb0"
+
+[[lod.tool]]
+program = "xlodgen"
+version = "132"
+source = { url = { link = "https://github.com/sheson/xLODGen/releases/download/v132/xLODGen.132.7z", version = "132" } }
+size = 16749015
+blake3 = "66d1de85ea034b257020909bd4c3df1a6b9ac9630e4edd74b4df7f6bf6a38aef"
+
+[[lod.tool]]
+program = "dyndolod"
+version = "222.1"
+source = { nexus = { mod = 68518, file = 845098 } }
+size = 36648815
+blake3 = "6d4c3b1bdd99f449f7c136f75c1737ec8d64c5c4c640cfccf5ff9f0285bed2a1"
+
 [clean]
 sseedit = "4.1.5f"
 plugins = [

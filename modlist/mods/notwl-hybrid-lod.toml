@@ -1,0 +1,14 @@
+name = "Nature of the Wild Lands 3.14 - 3D hybrid LODs and regions addon"
+why = "Far 3D trees that match the list's near ones."
+
+[source]
+# 1.2.2 (2025-10-18), the 3D trees. The page's regions addon isn't used.
+nexus = { mod = 133619, file = 677319 }
+
+[install]
+kind = "plain"
+
+# Requires: notwl and dyndolod-resources (both in the list).
+# Conflicts (checked 2026-12-22, list 0.7.0): the few files it shares with other mods are far trees, and it wins them.
+# Load order: no plugin.
+# Save safety: safe for an existing save.

@@ -210,6 +210,32 @@ fn the_lab_part_reads_overwrite_the_selected_profile_and_the_order() {
     assert!(infos.contains("2 plugins in the list's load order: 0 full, 0 light, 2 not on this PC"), "{infos}");
 }
 
+#[test]
+fn a_list_that_makes_the_distant_world_was_tested_with_the_labs() {
+    let (dir, list) = repo();
+    let tool = |program: &str, id: u32| {
+        format!(
+            "[[lod.tool]]\nprogram = \"{program}\"\nversion = \"1\"\nsource = {{ nexus = {{ mod = {id}, file = 1 }} \
+             }}\nsize = 1\nblake3 = \"{}\"\n",
+            "a".repeat(64)
+        )
+    };
+    let spec = format!("[lod]\n{}{}{}\n[game]", tool("faster-ngio", 1), tool("xlodgen", 2), tool("dyndolod", 3));
+    write(&list.join("modlist.toml"), &LIST.replace("0.1.0", "0.1.8").replace("[game]", &spec));
+    build(&list);
+
+    // No lab on this PC: nothing to compare.
+    let layout = Layout::new(dir.path().join("ws"));
+    let got = lint(&list, Some(&layout), None);
+    assert!(!got.checks.contains(&"lod"), "{:?}", messages(&got, Severity::Error));
+
+    write(&lab::profile(&layout).join("modlist.txt"), "# h\r\n+SkyUI\r\n");
+    let got = lint(&list, Some(&layout), None);
+    assert!(got.checks.contains(&"lod"));
+    let warnings = messages(&got, Severity::Warn).join("\n");
+    assert!(warnings.contains("distant world isn't from the lab as it is now (grass, ground, "), "{warnings}");
+}
+
 /// Mod 266 lists its pinned file as archived; mod 12604 no longer lists file 4.
 struct Pins;
 

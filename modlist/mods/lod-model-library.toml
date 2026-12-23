@@ -1,0 +1,20 @@
+name = "LOD Model Library for DynDOLOD"
+why = "Far models that match SMIM, the ice and other mods' objects."
+
+[source]
+# 1.8.3 (2026-06-14).
+nexus = { mod = 87521, file = 763408 }
+
+[install]
+kind = "fomod"
+
+# None: the mods it asks about aren't in the list. The models that need no choice still go in.
+[[install.choices]]
+step = "Options"
+group = "Mods"
+select = []
+
+# Requires: dyndolod-resources (in the list).
+# Conflicts (checked 2026-12-22, list 0.7.0): a few far models over DynDOLOD Resources, on purpose.
+# Load order: no plugin.
+# Save safety: safe for an existing save.

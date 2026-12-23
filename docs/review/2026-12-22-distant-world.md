@@ -37,3 +37,10 @@ an hour on others. The mock has the measured sizes and times too. All nine scena
 the two with new texts in every size and language, and the other seven at 1280×800 in one language.
 **Result: zero blockers, zero major findings.** One capture of "out of date" had half a checklist. Two new captures of
 the same state were whole, so it was the capture and not the screen.
+
+## Round 3: list 0.7.0
+
+The list now has the distant world, so its screens show 117 mods. Captured the Mod list stage (waiting, done, update),
+the Ready stage (list update, app update first, distant world missing and done, candidate), the Game tab's list
+settings and the Mods tab, in every size and language. No layout changed. Looked at: the list update in both stages,
+the finished list, the missing distant world and the list settings. **Result: zero blockers, zero major findings.**

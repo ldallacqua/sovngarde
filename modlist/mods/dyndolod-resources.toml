@@ -1,0 +1,31 @@
+name = "DynDOLOD Resources SE 3"
+why = "The far models of the game's buildings, mountains and objects, which the distant world is made from."
+
+[source]
+# Alpha 60 (2026-11-18). It goes with DynDOLOD 222.1, which modlist.toml pins ([lod]): update both together.
+nexus = { mod = 52897, file = 840833 }
+
+[install]
+kind = "fomod"
+
+[[install.choices]]
+step = "Options"
+group = "Visual Options"
+select = ["Solitude Occlusion Planes", "High Hrothgar Window Glow", "DLC2 Vvardenfell 3D Plume"]
+
+[[install.choices]]
+step = "Options"
+group = "Performance Options"
+select = []
+
+[[install.choices]]
+step = "Options"
+group = "Misc Options"
+select = ["Desync Birds of Prey"]
+
+# Requires: dyndolod-dll, for the scripts (in the list).
+# Conflicts (checked 2026-12-22, list 0.7.0): lowest of its section. It wins over the game's own far models (487 meshes and 8
+#   textures), 25 of USSEP's and 22 of Icy Mesh Remaster's, all far models. The mods above it win, on purpose. PGPatcher
+#   patches 31 of its meshes.
+# Load order: no plugin.
+# Save safety: safe for an existing save. Its scripts do nothing until DynDOLOD's plugins are made.

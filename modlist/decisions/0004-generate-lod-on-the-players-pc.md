@@ -1,6 +1,6 @@
 # 0004. Generate LOD on the player's PC, with no clicks
 
-- **Status:** accepted (the owner said yes on 2026-12-22). No published list uses it yet.
+- **Status:** accepted (the owner said yes on 2026-12-22). In the list since 0.7.0.
 - **Date:** 2026-12-22
 - **Summary:** Sovngarde makes the grass cache and the distant world on the player's PC, driving FasterNGIO, xLODGen,
   TexGen and DynDOLOD itself, each into its own output mod.
@@ -41,7 +41,8 @@ Before them, the records Creation Club content needs from a newer `Update.esm` a
 ([MODLIST.md](../../docs/MODLIST.md), "The distant world"): DynDOLOD stops at a plugin that names a missing record.
 
 A step runs only when what it reads changed. Each keeps its own fingerprint, record and progress, as PGPatcher does,
-and no fingerprint counts another generator's output mod or plugins as one of the player's mods.
+and no fingerprint counts another generator's output mod or plugins as one of the player's mods. A Nexus file
+counts by its file id, so the lab's copy and the list's copy of a mod are the same.
 
 ### One step
 
@@ -98,7 +99,9 @@ and no fingerprint counts another generator's output mod or plugins as one of th
 
 The lab met all four on 2026-12-22. The in-world test passed 16 of 16 and its save loaded, with no new file in Overwrite.
 Pictures from 14 places, same spot, hour and weather, show forests on the far mountains and rock instead of a white blur.
-Not measured: the frame rate, and a save made before the distant world.
+On the installed list (`Default`), the same day, the step made it in 35 minutes, 11.5 GB, and the in-world test passed
+16 of 16. Copies of two saves made before it, from lists 0.4.0 and 0.5.0, loaded and ran for 30 seconds each. Not
+measured: the frame rate, and a long game on such a save.
 
 ## Revisit when
 

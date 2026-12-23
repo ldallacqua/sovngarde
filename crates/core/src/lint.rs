@@ -76,6 +76,7 @@ pub fn lint(list: &Path, layout: Option<&Layout>, nexus: Option<&dyn Transport>)
                 check_lab(&mut lint, layout, list);
                 if let Some(manifest) = &manifest {
                     check_lab_pgpatcher(&mut lint, layout, manifest);
+                    check_lab_lod(&mut lint, layout, manifest);
                 }
             }
             if let (Some(t), Some(manifest)) = (nexus, &manifest) {
@@ -180,6 +181,29 @@ fn check_lab_pgpatcher(lint: &mut Lint, layout: &Layout, manifest: &Manifest) {
             Severity::Warn,
             "pgpatcher",
             "The lab's PGPatcher output isn't from the lab as it is now, with the list's patchers: the owner's test              didn't see what players' PCs make. Run `sovngarde curate pgpatcher` and test again.",
+        );
+    }
+}
+
+/// The distant world the owner tested was made from the lab as it is now.
+fn check_lab_lod(lint: &mut Lint, layout: &Layout, manifest: &Manifest) {
+    if manifest.lod.is_none() || !lab::profile(layout).join("modlist.txt").is_file() {
+        return;
+    }
+    lint.checks.push("lod");
+    let stale: Vec<&str> = match crate::lod::curate::check(layout, &[]) {
+        Ok(steps) => steps.iter().filter(|(_, s)| *s != crate::lod::State::Current).map(|(s, _)| s.id()).collect(),
+        Err(e) => return lint.add(Severity::Warn, "lod", format!("`curate lod --check` couldn't run: {e}")),
+    };
+    if !stale.is_empty() {
+        lint.add(
+            Severity::Warn,
+            "lod",
+            format!(
+                "The lab's distant world isn't from the lab as it is now ({}): the owner's test didn't see what \
+                 players' PCs make. Run `sovngarde curate lod` and test again.",
+                stale.join(", ")
+            ),
         );
     }
 }

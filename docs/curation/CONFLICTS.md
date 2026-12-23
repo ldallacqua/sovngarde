@@ -196,8 +196,8 @@ In the lab, Root Builder copies mods' `Root/` files there only while the game ru
 
 Some mods need a tool to build files from the whole list: BodySlide (bodies), Pandora or Nemesis (animations),
 Synthesis or a merged leveled list patch, xLODGen and DynDOLOD (distant objects), PGPatcher, TexGen. The list's
-first is PGPatcher ([0003](../../modlist/decisions/0003-pgpatcher-on-the-players-pc.md)). The LOD tools are
-next ([0004](../../modlist/decisions/0004-generate-lod-on-the-players-pc.md)).
+first is PGPatcher ([0003](../../modlist/decisions/0003-pgpatcher-on-the-players-pc.md)). The LOD tools
+came second ([0004](../../modlist/decisions/0004-generate-lod-on-the-players-pc.md)).
 
 - These files depend on the exact list, and they're built from other authors' assets, so the list can't simply
   ship them. **The first mod that needs a generator needs a decision record:** run the tool on the player's

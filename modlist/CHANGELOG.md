@@ -4,6 +4,35 @@ Each version says whether it's safe for an existing save. Changes are marked **A
 **Removed**, **Fixed** or **Changed** (settings), with the review's results under each one. How to write an entry:
 "Write the changelog" in [../docs/curation/MANIFEST.md](../docs/curation/MANIFEST.md).
 
+## 0.7.0 (2026-12-22): safe for saves from 0.5.0 on
+
+The distant world: what you see from far away now matches the list's trees, mountains, roads and ground. It is made on
+the player's PC, after the mods, with one button on the Ready stage
+([decision 0004](decisions/0004-generate-lod-on-the-players-pc.md)). Nine new files, 0.1 GB, and three programs, 69 MB;
+the list is now 117 mods and 23.6 GB. Needs Sovngarde 0.1.8. Research: [lod.md](research/lod.md).
+
+- **Added, new LOD section** (after Weather & Water, lowest first):
+  - DynDOLOD Resources SE 3 Alpha 60 ([Nexus 52897](https://www.nexusmods.com/skyrimspecialedition/mods/52897), file 840833)
+  - DynDOLOD DLL NG Alpha 43 ([Nexus 97720](https://www.nexusmods.com/skyrimspecialedition/mods/97720), file 802882)
+  - LOD Model Library for DynDOLOD 1.8.3 ([Nexus 87521](https://www.nexusmods.com/skyrimspecialedition/mods/87521), file 763408)
+  - Far Object LOD Improvement Project SSE 1.1 ([Nexus 79197](https://www.nexusmods.com/skyrimspecialedition/mods/79197), file 347734)
+  - ERM - Enhanced Rocks and Mountains - DynDOLOD Add-On 1.0.1 ([Nexus 88754](https://www.nexusmods.com/skyrimspecialedition/mods/88754), file 417049)
+  - Nature of the Wild Lands 3.14 - 3D hybrid LODs and regions addon 1.2.2 ([Nexus 133619](https://www.nexusmods.com/skyrimspecialedition/mods/133619), file 677319)
+  - Northern Roads Bug Fixes - Adjusted the position of a bridge's dyndolod model 1.0 ([Nexus 160185](https://www.nexusmods.com/skyrimspecialedition/mods/160185), file 670122)
+  - HD Terrain Noise Texture 1.1.1 ([Nexus 47057](https://www.nexusmods.com/skyrimspecialedition/mods/47057), file 721484)
+  - xLODGen Resource - SSE Terrain Tamriel 2.0, the Extend file ([Nexus 54680](https://www.nexusmods.com/skyrimspecialedition/mods/54680), file 401159). It is on only while the
+    ground is made: the game never loads its plugin.
+- **Added, the distant world's programs** (`[lod]`): FasterNGIO 1.6 ([Nexus 194151](https://www.nexusmods.com/skyrimspecialedition/mods/194151), file 821533),
+  xLODGen 132 ([GitHub](https://github.com/sheson/xLODGen/releases/tag/v132)) and DynDOLOD 222.1 ([Nexus 68518](https://www.nexusmods.com/skyrimspecialedition/mods/68518), file 845098).
+- **Conflicts:** only far models, their textures and DynDOLOD's own scripts, each won on purpose by the mod higher in the
+  section. No record is changed by another plugin too.
+- **Load order:** one new plugin, `FOLIP.esp`. `DynDOLOD.esm`, `DynDOLOD.esp` and `Occlusion.esp` are made on each PC and
+  aren't in the list's order.
+- **Saves:** no plugin was removed. Copies of two real saves, one from 0.5.0 in Riverwood and one from 0.4.0 in the
+  starting cell, loaded on 0.7.0 with the distant world on and ran for 30 seconds each. Making the distant world again
+  later, after the mods change, replaces plugins the saves use: the app asks first.
+- **Not measured:** the frame rate with the distant world on.
+
 ## 0.6.0 (2026-12-22): safe for saves from 0.5.0 on
 
 New weathers and water: NAT III under the Golden Hour preset, Natural Waterfalls and

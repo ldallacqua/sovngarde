@@ -227,6 +227,32 @@ fn run_plugin_answers_survival_modes_prompt() {
 }
 
 #[test]
+fn an_old_save_is_loaded_from_a_copy_with_every_mod_on() {
+    let (dir, layout) = workspace();
+    let save = dir.path().join("mine").join("Save7.ess");
+    write(&save, "save");
+    write(&save.with_extension("skse"), "skse");
+    let options = Options { load: Some(save.clone()), ..Options::default() };
+    assert_eq!(stops(&options, true).unwrap(), []);
+
+    // A save made with Live Another Life needs it.
+    let shots = layout.internal().join("shots");
+    assert_eq!(prepare_profile(&layout, Build::Candidate, &shots, &options).unwrap(), Disabled::default());
+    assert_ne!(prepare_profile(&layout, Build::Candidate, &shots, &Options::default()).unwrap(), Disabled::default());
+
+    let saves = test_profile(&layout).join("saves");
+    copy_save(&save, &saves).unwrap();
+    assert_eq!((read(&saves.join("Save7.ess")), read(&saves.join("Save7.skse"))), ("save".into(), "skse".into()));
+    assert!(save.is_file());
+
+    let refused = |options: Options| assert!(stops(&options, true).is_err(), "{options:?}");
+    refused(Options { load: Some(save.with_extension("skse")), ..Options::default() });
+    refused(Options { load: Some(dir.path().join("gone.ess")), ..Options::default() });
+    refused(Options { visit: vec!["Riverwood".into()], ..options.clone() });
+    refused(Options { hour: Some(12.0), ..options });
+}
+
+#[test]
 fn a_visit_goes_only_where_asked_at_the_hour_asked() {
     let (_dir, layout) = workspace();
     prepare_profile(&layout, Build::Candidate, &layout.internal().join("shots"), &Options::default()).unwrap();
@@ -694,8 +720,12 @@ fn a_still_visit_runs_batch_files_and_names_its_pictures_by_the_view() {
         assert!(stops(&Options { visit: vec![bad.into()], ..options.clone() }, true).is_err(), "{bad}");
     }
     assert!(stops(&Options { visit: Vec::new(), ..options.clone() }, true).is_err());
-    let storm =
-        |still| Options { visit: vec!["Riverwood@90".into()], still, weather: Some("storm".into()), hour: None };
+    let storm = |still| Options {
+        visit: vec!["Riverwood@90".into()],
+        still,
+        weather: Some("storm".into()),
+        ..Options::default()
+    };
     assert_eq!(stops(&storm(true), true).unwrap()[1].name, "fw 000c8220");
     assert!(stops(&storm(false), true).is_err());
 

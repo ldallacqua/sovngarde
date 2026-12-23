@@ -1397,6 +1397,7 @@ mod tests {
         manifest.schema = 2;
         manifest.clean = None;
         manifest.pgpatcher = None;
+        manifest.lod = None;
         manifest.sections.clear();
         manifest.plugins = vec!["Tool.esp".into(), "Patch.esp".into()];
         manifest.options.clear();

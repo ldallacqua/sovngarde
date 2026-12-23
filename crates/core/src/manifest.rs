@@ -1397,7 +1397,9 @@ mod tests {
         let manifest = bundled().unwrap();
         let sources = load_sources(&repo_modlist()).unwrap();
         matches_sources(&manifest, &sources).unwrap();
-        let schema = if manifest.needs_schema_4() {
+        let schema = if manifest.needs_schema_5() {
+            5
+        } else if manifest.needs_schema_4() {
             4
         } else if manifest.needs_schema_3() {
             3
@@ -1618,6 +1620,8 @@ ini = [{{ file = "SKSE/Plugins/GrassControl.ini", section = "GrassConfig", key =
         assert!(validate_ini_value("a", &value(settings, "Upscaling", "qualityMode", "1")).is_err());
 
         let mut old_app = bundled().unwrap();
+        old_app.lod = None;
+        old_app.schema = 4;
         old_app.min_app_version = "0.1.6".into();
         assert!(validate(&old_app).unwrap_err().to_string().contains("0.1.7"));
     }

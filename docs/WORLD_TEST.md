@@ -173,6 +173,14 @@ photographs each one, in about 2 minutes. Use it after a change to a place, or t
 
 The first visits, on 2026-12-22, showed Riverwood's river without its seam from every side, the wheel included.
 
+## An older save
+
+`sovngarde test --world --load <save.ess>` loads a copy of that save with the list as it is now, waits 30 seconds and
+takes three pictures: no tour, no new save. Use it before a list version that keeps `saves_from`. The save and its
+`.skse` file are copied to the test profile, so the original isn't touched. The mods with a new-game start stay on, because the
+save was made with them. The game's warning about missing plugins is off in the test: compare the list's plugins with
+the older version's yourself. MCP: `test_game` with `world: true` and `load`.
+
 ## Still views: the same picture before and after a change
 
 In a visit the camera turns, so two runs never show the same picture. With `--still` the player stands at one exact
@@ -246,7 +254,7 @@ warnings; new files in Overwrite; the mods turned off for the test.
 
 Reports are kept in `.sovngarde/game-tests/`, apart from the startup tests.
 
-CLI: `sovngarde test --world [--candidate] [--visit <place>] [--still] [--weather <w>] [--hour <h>] [--json]`. MCP: `test_game` with `world: true`. The app: an
+CLI: `sovngarde test --world [--candidate] [--visit <place>] [--still] [--weather <w>] [--hour <h>] [--load <save>] [--json]`. MCP: `test_game` with `world: true`. The app: an
 "In-world test" panel on the Ready screen, under the startup test (`test_world`, `last_world_test`,
 `open_world_shots`, `cancel_game_test`; progress on `sovngarde://world-test`). One game test runs at a time.
 

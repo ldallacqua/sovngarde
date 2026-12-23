@@ -23,7 +23,8 @@ pub fn is_output_plugin(name: &str) -> bool {
 }
 
 /// What every generator reads, as text: the profile's enabled mods in priority order with the file each was
-/// installed from, and its active plugins in load order.
+/// installed from, and its active plugins in load order. A Nexus file is known by its id: the lab, the list and MO2
+/// each name its archive and version in their own way, and the same files must not look changed.
 pub(crate) fn sources(layout: &Layout, profile_dir: &Path) -> String {
     let mut text = String::from("mods\n");
     for m in mo2::read_modlist_in(profile_dir) {
@@ -34,13 +35,13 @@ pub(crate) fn sources(layout: &Layout, profile_dir: &Path) -> String {
         let field = |section: &str, key: &str| {
             meta.as_ref().and_then(|ini| ini.get(section, key)).unwrap_or_default().to_string()
         };
-        text.push_str(&format!(
-            "{}\t{}\t{}\t{}\n",
-            m.name,
-            field("General", "installationFile"),
-            field("General", "version"),
-            field("installedFiles", "1\\fileid")
-        ));
+        let id = field("installedFiles", "1\\fileid");
+        let file = if id.parse::<u64>().is_ok_and(|id| id > 0) {
+            format!("nexus {id}")
+        } else {
+            format!("{}\t{}", field("General", "installationFile"), field("General", "version"))
+        };
+        text.push_str(&format!("{}\t{file}\n", m.name));
     }
     text.push_str("plugins\n");
     for p in mo2::read_plugins_in(profile_dir) {
@@ -147,6 +148,29 @@ fn write_lines(path: &Path, lines: &[String]) -> Result<()> {
 mod tests {
     use super::*;
     use crate::plugin::tests::plugin_bytes;
+
+    #[test]
+    fn the_same_nexus_file_is_the_same_source_whoever_installed_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let layout = Layout::new(dir.path());
+        let profile = layout.mo2().join("profiles").join("Default");
+        let folder = layout.mo2_mods().join("Trees");
+        std::fs::create_dir_all(&profile).unwrap();
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(profile.join("modlist.txt"), "# head\r\n+Trees\r\n").unwrap();
+        let with = |archive: &str, version: &str, id: &str| {
+            let meta = format!(
+                "[General]\r\ninstallationFile={archive}\r\nversion={version}\r\n\r\n[installedFiles]\r\n1\\fileid={id}\r\n"
+            );
+            std::fs::write(folder.join("meta.ini"), meta).unwrap();
+            sources(&layout, &profile)
+        };
+        let lab = with("Trees-1-2-0.7z", "1.2", "10");
+        assert_eq!(lab, with("trees-10.archive", "1.2.0", "10"));
+        assert_ne!(lab, with("Trees-1-2-0.7z", "1.2", "11"));
+        // A file from elsewhere has no id.
+        assert_ne!(with("Trees.zip", "1", "0"), with("Trees.zip", "2", "0"));
+    }
 
     #[test]
     fn a_plugin_flagged_as_a_master_goes_with_the_masters() {

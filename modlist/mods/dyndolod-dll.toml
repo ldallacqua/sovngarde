@@ -1,0 +1,15 @@
+name = "DynDOLOD DLL NG"
+why = "Lets far objects light up, move and change to the near ones at the right distance."
+
+[source]
+# Alpha 43 (2026-09-09). One DLL for 1.5.97 and 1.6.
+nexus = { mod = 97720, file = 802882 }
+
+[install]
+kind = "plain"
+
+# Requires: address-library (in the list).
+# Conflicts (checked 2026-12-22, list 0.7.0): wins 6 scripts and their sources over DynDOLOD Resources, on purpose: these are the
+#   ones made for this DLL.
+# Load order: no plugin.
+# Save safety: safe for an existing save.

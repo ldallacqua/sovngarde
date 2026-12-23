@@ -1,0 +1,15 @@
+name = "Far Object LOD Improvement Project SSE"
+why = "Adds large objects that the game doesn't draw from very far."
+
+[source]
+# 1.1 (2023-01-08).
+nexus = { mod = 79197, file = 347734 }
+
+[install]
+kind = "plain"
+
+# Requires: dyndolod-resources (in the list).
+# Conflicts (checked 2026-12-22, list 0.7.0): 30 far road models over DynDOLOD Resources, on purpose. Records: none is changed by
+#   another plugin too.
+# Load order: FOLIP.esp, where LOOT puts it.
+# Save safety: safe to add to a save. Not tested on one.

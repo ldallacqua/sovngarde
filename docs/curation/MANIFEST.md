@@ -87,6 +87,7 @@ select = ['SSE v1.5.97 ("Special Edition")']
 - **`saves_from`** in `modlist.toml`: the oldest list version whose saves still load on this one. Leave it as it
   is when the change is safe for existing saves; set it to the new version when a new game is needed. The app
   warns before an update that would break the player's saves. It must be a version no newer than `version`.
+  `sovngarde test --world --load <save.ess>` loads a copy of an older save ([../WORLD_TEST.md](../WORLD_TEST.md)).
 
 ## 4. Build
 
@@ -109,7 +110,7 @@ cargo test --workspace
   before the commit; read its warnings.
 - A list with a link, our own files, hidden files or an optional mod is schema 2 and needs Sovngarde 0.1.4; a list
   with `[clean]` is schema 3 and needs 0.1.5; a list with `[pgpatcher]` is schema 4 and needs 0.1.6; an option
-  that sets a JSON file or the shader preset needs 0.1.7. Set
+  that sets a JSON file or the shader preset needs 0.1.7; a list with `[lod]` is schema 5 and needs 0.1.8. Set
   `min_app_version` to at least that.
 - The test suite checks the bundled manifest against its sources.
 - The manifest is compiled into the app (`manifest::bundled()`), so the app must be rebuilt (or `pnpm tauri dev`
@@ -137,7 +138,9 @@ This is the step that proves the manifest reproduces the lab.
 
    Sovngarde's own mods (the settings mods and the in-world test's) don't count. Fix every difference, then compare
    again until it says the lab and the installed list match.
-4. **Start the game once from Sovngarde's Play button** (on `Default`) and reach the main menu. The owner does
+4. **Make the distant world** of a list with `[lod]`: `sovngarde setup distant-world`, the step behind the Ready
+   stage's button. The lab's own doesn't count: each profile has its own.
+5. **Start the game once from Sovngarde's Play button** (on `Default`) and reach the main menu. The owner does
    this, unless they ask the curator to.
 
 `curate diff` also helps before a release: with nothing new, the lab must match the installed list.

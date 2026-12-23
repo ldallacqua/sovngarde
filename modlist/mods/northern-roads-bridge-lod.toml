@@ -1,0 +1,14 @@
+name = "Northern Roads Bug Fixes - Adjusted the position of a bridge's dyndolod model"
+why = "Puts the far model of the bridge near Honningbrew Meadery where the near one stands."
+
+[source]
+# 1.0 (2025-09-28).
+nexus = { mod = 160185, file = 670122 }
+
+[install]
+kind = "plain"
+
+# Requires: northern-roads (in the list).
+# Conflicts (checked 2026-12-22, list 0.7.0): one far bridge model, on purpose.
+# Load order: no plugin.
+# Save safety: safe for an existing save.

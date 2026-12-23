@@ -378,7 +378,7 @@ patchers = ["truepbr", "parallax", "complex-material", "parallax-to-cm", "fix-ss
   date" with "Run PGPatcher again" after a change in MO2; ember "Stopped" with the phase and "Open PGPatcher's log"
   when a run stopped. The Ready screen shows an amber card for both.
 
-### The distant world (built 2026-12-22; no published list uses it yet)
+### The distant world (built 2026-12-22; first in list 0.7.0)
 
 `[lod]` in `modlist.toml` makes the grass cache and the distant world on the player's PC
 ([decision 0004](../modlist/decisions/0004-generate-lod-on-the-players-pc.md)). The list pins the programs, not the

@@ -254,7 +254,8 @@ fn tool_definitions() -> Vec<Value> {
                 "visit": { "type": "array", "items": { "type": "string" }, "description": "With world: go only to these. A stop of the tour (Riverwood), an outdoor cell (Tamriel/4/-12), a cell's editor ID, or an NPC (Skyrim.esm/0x13BA1)" },
                 "hour": { "type": "number", "description": "With world: the hour the new game starts at, 0 to 24" },
                 "still": { "type": "boolean", "description": "With visit: the four sides of each place from one fixed spot, at noon (or hour) in clear weather (or weather). Or choose the view: Place@heading (0 north, 90 east), or stand at an object: Place@0xID, Place@0xID,heading" },
-                "weather": { "type": "string", "description": "With still: the weather outdoors: clear (default), cloudy, fog, rain, storm, snow, snowstorm, or a weather's form ID (0x10A241)" }
+                "weather": { "type": "string", "description": "With still: the weather outdoors: clear (default), cloudy, fog, rain, storm, snow, snowstorm, or a weather's form ID (0x10A241)" },
+                "load": { "type": "string", "description": "With world: only load a copy of this save (the path of an .ess file) and photograph it, to see whether an older save still works. Not with visit or hour" }
             }),
             &[],
         ),
@@ -736,6 +737,7 @@ fn run_tool(workspace: &Option<PathBuf>, name: &str, args: &Value) -> Result<Val
                     hour: args.get("hour").and_then(Value::as_f64).map(|h| h as f32),
                     still: args.get("still").and_then(Value::as_bool).unwrap_or(false),
                     weather: args.get("weather").and_then(Value::as_str).map(Into::into),
+                    load: args.get("load").and_then(Value::as_str).map(Into::into),
                 };
                 let report = gametest::world::run(&layout, build, &options, &|_| {}, &AtomicBool::new(false))?;
                 let mut value = serde_json::to_value(&report)?;

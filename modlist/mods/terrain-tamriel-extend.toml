@@ -1,0 +1,15 @@
+name = "xLODGen Resource - SSE Terrain Tamriel"
+why = "The ground past Skyrim's borders. It is on only while the distant world is made."
+
+[source]
+# 2.0 (2023-06-26), the Extend file.
+nexus = { mod = 54680, file = 401159 }
+
+[install]
+kind = "plain"
+
+# Requires: nothing.
+# Conflicts (checked 2026-12-22, list 0.7.0): none. The installer leaves it off (ground_only in modlist.toml's [lod]): its plugin
+#   must not be in the game.
+# Load order: SSE-Terrain-Tamriel-Extend.esm is active only while xLODGen runs, so it isn't in `plugins`.
+# Save safety: safe: the game never loads it.

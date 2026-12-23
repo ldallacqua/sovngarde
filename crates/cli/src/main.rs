@@ -122,6 +122,9 @@ enum Command {
         /// weather's form ID (0x10A241).
         #[arg(long, requires = "still")]
         weather: Option<String>,
+        /// With --world: only load a copy of this save (.ess) and photograph it, to see whether an older save still works.
+        #[arg(long, requires = "world", conflicts_with_all = ["visit", "hour"], value_name = "SAVE")]
+        load: Option<std::path::PathBuf>,
         #[arg(long)]
         json: bool,
     },
@@ -737,7 +740,9 @@ fn print_world_report(layout: &Layout, report: &gametest::world::WorldReport) {
         );
     }
     let passed = report.tests.iter().filter(|t| t.outcome == TestOutcome::Passed).count();
-    println!("\nTests        {passed} of {} passed", report.tests.len());
+    if !report.tests.is_empty() {
+        println!("\nTests        {passed} of {} passed", report.tests.len());
+    }
     for test in report.tests.iter().filter(|t| t.outcome != TestOutcome::Passed) {
         let what = match test.outcome {
             TestOutcome::Crashed => "crashed",
@@ -775,6 +780,9 @@ fn print_world_report(layout: &Layout, report: &gametest::world::WorldReport) {
         SaveLoad::NotRun => "not tested: the tour stopped early",
     };
     println!("Save         {save}");
+    if report.tests.is_empty() && !report.screenshots.is_empty() {
+        println!("  {}", report.screenshots.join(", "));
+    }
     let starts: Vec<String> = report
         .launches
         .iter()
@@ -2219,7 +2227,7 @@ fn main() -> Result<()> {
                 println!("Launching Skyrim through Mod Organizer 2…");
             }
         }
-        Command::Test { candidate, world, visit, hour, still, weather, json } => {
+        Command::Test { candidate, world, visit, hour, still, weather, load, json } => {
             let build = if candidate { gametest::Build::Candidate } else { gametest::Build::List };
             if world {
                 eprintln!(
@@ -2230,7 +2238,7 @@ fn main() -> Result<()> {
                 let report = gametest::world::run(
                     &layout,
                     build,
-                    &gametest::world::Options { visit, hour, still, weather },
+                    &gametest::world::Options { visit, hour, still, weather, load },
                     &print_world_progress,
                     &AtomicBool::new(false),
                 )?;

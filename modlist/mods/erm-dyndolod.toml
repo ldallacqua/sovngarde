@@ -1,0 +1,14 @@
+name = "ERM - Enhanced Rocks and Mountains - DynDOLOD Add-On"
+why = "Far mountains and rocks with the shape of the list's near ones."
+
+[source]
+# 1.0.1 (2023-08-14).
+nexus = { mod = 88754, file = 417049 }
+
+[install]
+kind = "plain"
+
+# Requires: erm-meshes and dyndolod-resources (both in the list).
+# Conflicts (checked 2026-12-22, list 0.7.0): 85 mountain models over DynDOLOD Resources, on purpose.
+# Load order: no plugin.
+# Save safety: safe for an existing save.
