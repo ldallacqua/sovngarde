@@ -36,9 +36,8 @@ use crate::constants::{
 };
 use crate::error::IoContext;
 use crate::events::{ProgressPhase, StepContext};
-use crate::ini::IniDocument;
 use crate::workspace::Layout;
-use crate::{Error, Result, archive, download, launch, mo2, modlist, plugin};
+use crate::{Error, Result, archive, download, generated, launch, lod, mo2, modlist, plugin};
 
 /// The installed list's output mod (`Default`).
 pub const OUTPUT_DEFAULT: &str = "Sovngarde PGPatcher";
@@ -372,7 +371,8 @@ pub fn run(ctx: &StepContext, layout: &Layout, profile: &str, patchers: &[Patche
     let output = output_mod(profile)?;
     // From here the Mod list stage follows the run, and sees why it stopped.
     let mut tracker = Tracker::start(live_path(layout, profile))?;
-    let result = (|| {
+    let mut aside = Vec::new();
+    let mut result = (|| {
         let profile_dir = layout.mo2().join("profiles").join(profile);
         if !profile_dir.join("modlist.txt").is_file() {
             return Err(Error::Precondition(format!("MO2 has no profile named '{profile}'.")));
@@ -384,14 +384,7 @@ pub fn run(ctx: &StepContext, layout: &Layout, profile: &str, patchers: &[Patche
         if !launch::processes_of(&exe).is_empty() {
             return Err(Error::Precondition("PGPatcher is already running. Close it, then try again.".into()));
         }
-        if launch::mo2_running(layout) {
-            launch::close_mo2(layout, MO2_CLOSE_TIMEOUT);
-            if launch::mo2_running(layout) {
-                return Err(Error::Precondition(
-                    "Mod Organizer 2 is open and didn't close. Close it, then run PGPatcher again.".into(),
-                ));
-            }
-        }
+        launch::close_mo2_first(layout, "PGPatcher")?;
 
         mo2::select_profile(layout, profile)?;
         mo2::register_executables(layout)?;
@@ -402,6 +395,8 @@ pub fn run(ctx: &StepContext, layout: &Layout, profile: &str, patchers: &[Patche
         let path = cfg.join("settings.json");
         std::fs::write(&path, serde_json::to_string_pretty(&settings)?).at(&path)?;
         prepare_output(layout, &profile_dir, output, &output_dir)?;
+        // The far world is made from this output: PGPatcher must not read the last one as the player's mods.
+        aside = lod::set_aside(profile, &profile_dir, &[lod::Step::Textures, lod::Step::Objects])?;
         let state = state_path(layout, profile);
         if state.exists() {
             std::fs::remove_file(&state).at(&state)?;
@@ -423,6 +418,9 @@ pub fn run(ctx: &StepContext, layout: &Layout, profile: &str, patchers: &[Patche
         wait_for_mo2(layout);
         finish_run(ctx, layout, profile, patchers, output, &profile_dir, &output_dir, &settings, &state, &log, watched?)
     })();
+    if let Err(e) = lod::put_back(layout, profile, &aside) {
+        result = result.and(Err(e));
+    }
     match &result {
         Ok(_) | Err(Error::Cancelled) => tracker.finish(),
         Err(e) => tracker.fail(&e.to_string()),
@@ -478,10 +476,10 @@ fn finish_run(
         }
     };
 
-    write_output_meta(&output_dir)?;
+    generated::write_output_meta(&output_dir, OUTPUT_NOTE)?;
     let plugins = output_plugins(&output_dir);
     mo2::enable_at_top(&profile_dir, output)?;
-    put_plugins_last(&profile_dir, &plugins)?;
+    generated::put_plugins(layout, &profile_dir, &plugins)?;
     let run = Run {
         profile: profile.to_string(),
         output: output.to_string(),
@@ -624,7 +622,8 @@ pub fn keep_on_top(layout: &Layout, profile: &str) -> Result<()> {
         return Ok(());
     }
     mo2::enable_at_top(&profile_dir, output)?;
-    put_plugins_last(&profile_dir, &run.plugins)
+    generated::put_plugins(layout, &profile_dir, &run.plugins)?;
+    lod::put_back(layout, profile, &[])
 }
 
 /// The list no longer runs PGPatcher: the profile's output goes off and its plugins out of the load order. The
@@ -635,7 +634,7 @@ pub fn retire(layout: &Layout, profile: &str) -> Result<bool> {
     let on = mo2::read_modlist_in(&profile_dir).iter().any(|m| m.enabled && m.name.eq_ignore_ascii_case(output));
     if on {
         mo2::set_mods_enabled_in(&profile_dir, &[(output.to_string(), false)])?;
-        remove_plugins(&profile_dir, is_output_plugin)?;
+        generated::remove_plugins(&profile_dir, is_output_plugin)?;
     }
     Ok(on)
 }
@@ -687,30 +686,7 @@ pub(crate) fn settings(layout: &Layout, output_dir: &Path, patchers: &[Patcher])
 /// order with the file each was installed from, and its active plugins in load order. The output mods and plugins
 /// are left out: MO2 may list the other profile's output, and move PGPatcher's ESM-flagged plugin up.
 pub(crate) fn fingerprint(layout: &Layout, profile_dir: &Path, settings: &Value) -> String {
-    let mut text = format!("pgpatcher {PGPATCHER_VERSION}\n{settings}\nmods\n");
-    for m in mo2::read_modlist_in(profile_dir) {
-        if !m.enabled || !m.managed || m.separator || is_output_mod(&m.name) {
-            continue;
-        }
-        let meta = IniDocument::load(&layout.mo2_mods().join(&m.name).join("meta.ini")).ok();
-        let field = |section: &str, key: &str| {
-            meta.as_ref().and_then(|ini| ini.get(section, key)).unwrap_or_default().to_string()
-        };
-        text.push_str(&format!(
-            "{}\t{}\t{}\t{}\n",
-            m.name,
-            field("General", "installationFile"),
-            field("General", "version"),
-            field("installedFiles", "1\\fileid")
-        ));
-    }
-    text.push_str("plugins\n");
-    for p in mo2::read_plugins_in(profile_dir) {
-        if p.enabled && !is_output_plugin(&p.name) {
-            text.push_str(&p.name);
-            text.push('\n');
-        }
-    }
+    let text = format!("pgpatcher {PGPATCHER_VERSION}\n{settings}\n{}", generated::sources(layout, profile_dir));
     blake3::hash(text.as_bytes()).to_hex().to_string()
 }
 
@@ -720,7 +696,7 @@ fn prepare_output(layout: &Layout, profile_dir: &Path, output: &str, output_dir:
     if mo2::read_modlist_in(profile_dir).iter().any(|m| m.name.eq_ignore_ascii_case(output)) {
         mo2::set_mods_enabled_in(profile_dir, &[(output.to_string(), false)])?;
     }
-    remove_plugins(profile_dir, is_output_plugin)?;
+    generated::remove_plugins(profile_dir, is_output_plugin)?;
     let Ok(entries) = std::fs::read_dir(output_dir) else { return Ok(()) };
     let mut strangers = Vec::new();
     for entry in entries.flatten() {
@@ -953,17 +929,6 @@ fn failure(message: &str, log: &Path) -> Error {
     Error::Other(format!("{message}. PGPatcher's log: {}", log.display()))
 }
 
-/// MO2's `meta.ini` for the output mod. PGPatcher keeps it.
-fn write_output_meta(output_dir: &Path) -> Result<()> {
-    std::fs::create_dir_all(output_dir).at(output_dir)?;
-    let path = output_dir.join("meta.ini");
-    let text = format!(
-        "[General]\r\ngameName=SkyrimSE\r\nmodid=0\r\nversion=\r\nnewestVersion=\r\ncategory=\r\ninstallationFile=\r\n\
-         notes={OUTPUT_NOTE}\r\n"
-    );
-    std::fs::write(&path, text).at(&path)
-}
-
 /// The output's plugins in load order: `PGPatcher.esp` (the others' master), then `PG_1.esp`, `PG_2.esp`, ….
 fn output_plugins(output_dir: &Path) -> Vec<String> {
     let mut plugins: Vec<String> = std::fs::read_dir(output_dir)
@@ -995,40 +960,6 @@ fn count_files(output_dir: &Path) -> usize {
         .filter(|e| e.file_type().is_file())
         .filter(|e| e.depth() > 1 || plugin::is_plugin(e.path()))
         .count()
-}
-
-/// `plugins` active, at the end of `plugins.txt` and `loadorder.txt`, in this order.
-fn put_plugins_last(profile_dir: &Path, plugins: &[String]) -> Result<()> {
-    let is_ours = |name: &str| plugins.iter().any(|p| p.eq_ignore_ascii_case(name));
-    remove_plugins(profile_dir, is_ours)?;
-    for (file, prefix) in [("plugins.txt", "*"), ("loadorder.txt", "")] {
-        let path = profile_dir.join(file);
-        let mut lines = read_lines(&path);
-        lines.extend(plugins.iter().map(|p| format!("{prefix}{p}")));
-        std::fs::write(&path, lines.join("\r\n") + "\r\n").at(&path)?;
-    }
-    Ok(())
-}
-
-/// Take the plugins `matches` picks out of `plugins.txt` and `loadorder.txt`.
-fn remove_plugins(profile_dir: &Path, matches: impl Fn(&str) -> bool) -> Result<()> {
-    for file in ["plugins.txt", "loadorder.txt"] {
-        let path = profile_dir.join(file);
-        if !path.is_file() {
-            continue;
-        }
-        let lines: Vec<String> = read_lines(&path)
-            .into_iter()
-            .filter(|l| l.starts_with('#') || !matches(l.trim_start_matches('*')))
-            .collect();
-        std::fs::write(&path, lines.join("\r\n") + "\r\n").at(&path)?;
-    }
-    Ok(())
-}
-
-fn read_lines(path: &Path) -> Vec<String> {
-    let raw = std::fs::read_to_string(path).unwrap_or_else(|_| mo2::PROFILE_HEADER.to_string());
-    raw.lines().map(str::trim_end).filter(|l| !l.is_empty()).map(String::from).collect()
 }
 
 #[cfg(test)]

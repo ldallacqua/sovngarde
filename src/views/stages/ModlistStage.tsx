@@ -462,7 +462,7 @@ const PATCHER_NAMES: Record<string, string> = {
 };
 
 /** Seconds since `started`, every second while there is one. */
-function useElapsed(started: string | undefined): number | null {
+export function useElapsed(started: string | undefined): number | null {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!started) return;

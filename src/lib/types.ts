@@ -11,7 +11,8 @@ export type StepId =
   | "ini"
   | "skse"
   | "modlist"
-  | "finalize";
+  | "finalize"
+  | "distant-world";
 
 export const STEP_IDS: StepId[] = [
   "detect",
@@ -23,6 +24,7 @@ export const STEP_IDS: StepId[] = [
   "skse",
   "modlist",
   "finalize",
+  "distant-world",
 ];
 
 export type StepStatus = "pending" | "running" | "done" | "skipped" | "failed";
@@ -36,7 +38,8 @@ export type ProgressPhase =
   | "steam-qr-sign-in"
   | "depot-downloader-console"
   | "clean-plugins"
-  | "pgpatcher";
+  | "pgpatcher"
+  | "lod";
 
 export type PipelineEvent =
   | { kind: "log"; step: StepId | null; level: LogLevel; message: string; timestamp: string }
@@ -255,6 +258,8 @@ export interface StatusReport {
   modlistNeedsApp: { version: string; minAppVersion: string } | null;
   /** The installed list's PGPatcher output. null: no list installed, an older one (its update runs PGPatcher), or none to run. */
   pgpatcher: PgPatcherState | null;
+  /** The distant world of the installed list. null: the list doesn't make one, or needs an update first. */
+  distantWorld: DistantWorldView | null;
   /** The Visual C++ runtime the list's SKSE plugins need (vcruntime::VcRuntime). */
   vcRuntime: VcRuntime;
   /** The list's settings, as Game options show them. */
@@ -353,6 +358,35 @@ export interface ModlistStatus {
   clean: CleanView | null;
   /** PGPatcher's run after the mods (pgpatcher::view). null: the list doesn't run it. */
   pgpatcher: PgPatcherView | null;
+}
+
+/** lod::Step: the distant world's steps, in order. */
+export type DistantStep = "grass" | "ground" | "textures" | "objects";
+
+/** lod::world::StepView */
+export interface DistantStepView {
+  step: DistantStep;
+  /** The program that makes it. */
+  program: string;
+  version: string;
+  /** "off": made from the mods as they are, but its mod was turned off. */
+  state: "current" | "off" | "stale" | "missing";
+  /** lod::Run: the last run that finished. */
+  last: { finished: string; seconds: number; files: number; bytes: number; plugins: string[]; worlds: string[] } | null;
+}
+
+/** lod::world::View: the distant world (decision 0004). */
+export interface DistantWorldView {
+  steps: DistantStepView[];
+  /** The step under way, or the last one that stopped (`failed` says why). */
+  live: { step: DistantStep; started: string; world?: string; count?: [number, number]; failed?: string } | null;
+  current: boolean;
+  /** No step finished yet: the game shows its own distant world. */
+  missing: boolean;
+  /** Making it again replaces plugins the player's saves use. */
+  changesSaves: boolean;
+  downloadSize: number;
+  dotnet: { version: string | null; minimum: string; ok: boolean; downloadUrl: string };
 }
 
 /** pgpatcher::Phase: where a run is, from PGPatcher's log. */

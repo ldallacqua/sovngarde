@@ -380,6 +380,10 @@ fn order_mods(layout: &Layout, manifest: &Manifest) -> Result<()> {
     }
     let keep: Vec<String> = manifest.sections.iter().map(|s| s.name.clone()).collect();
     mo2::remove_stale_separators(layout, &keep)?;
+    // On only while the far ground is made (`crate::lod`): its plugin must not be in the game.
+    if let Some(m) = manifest.ground_only() {
+        mo2::set_mods_enabled_in(&layout.profile(), &[(m.name.clone(), false)])?;
+    }
     Ok(())
 }
 

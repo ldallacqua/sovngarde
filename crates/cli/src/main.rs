@@ -18,7 +18,7 @@ use sovngarde_core::settings::{self, Settings};
 use sovngarde_core::workspace::Layout;
 use sovngarde_core::{
     clean, conflicts, context, coverage, curate, gametest, graphics, hardware, lab, launch, lint, listfeed,
-    listoptions, mo2, modlist, nexus, pgpatcher, promote, reverts, snapshot, sseedit, status, tweaks, usage,
+    listoptions, lod, mo2, modlist, nexus, pgpatcher, promote, reverts, snapshot, sseedit, status, tweaks, usage,
 };
 
 #[derive(Parser)]
@@ -41,11 +41,15 @@ enum Command {
     },
     /// Run the setup pipeline (all steps, or the ones given).
     Setup {
-        /// Steps to run: detect, stock-copy, downgrade, seal, mod-organizer, skse, modlist, ini, finalize.
+        /// Steps to run: detect, stock-copy, downgrade, seal, mod-organizer, skse, modlist, ini, finalize,
+        /// distant-world.
         steps: Vec<String>,
         /// Start from this step and run every step after it.
         #[arg(long)]
         from: Option<String>,
+        /// distant-world: yes, make its plugins again even though the saves already use the ones there are.
+        #[arg(long)]
+        change_saves: bool,
     },
     /// Verify the Stock Game against its sealed BLAKE3 manifest.
     Verify {
@@ -426,6 +430,19 @@ enum CurateAction {
         yes: bool,
         /// Don't run: say whether the output is up to date with the lab's mods and load order.
         #[arg(long, conflicts_with = "yes")]
+        check: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Make the distant world for the release candidate (decision 0004): the grass cache, the ground, the textures
+    /// and the objects, each through MO2 with nothing to click, each into its own "(RC)" mod on top of Curation.
+    /// Without --step, does every step whose mods, load order or settings changed. MO2 is closed first.
+    Lod {
+        /// Do only this step: grass, ground, textures or objects. Repeat for several.
+        #[arg(long = "step", value_name = "STEP", value_parser = lod_step)]
+        steps: Vec<lod::Step>,
+        /// Don't run: say which steps are up to date.
+        #[arg(long)]
         check: bool,
         #[arg(long)]
         json: bool,
@@ -1117,6 +1134,13 @@ fn print_diff(got: &promote::LabDiff) {
     );
 }
 
+/// A step of the distant world, by its id.
+fn lod_step(name: &str) -> std::result::Result<lod::Step, String> {
+    let all = lod::Step::ALL;
+    let ids = all.map(lod::Step::id).join(", ");
+    all.into_iter().find(|s| s.id() == name).ok_or_else(|| format!("not a step. Steps: {ids}"))
+}
+
 fn print_pgpatcher(got: &pgpatcher::Run) {
     println!(
         "PGPatcher {} patched {} files for {} in {} s, into \"{}\".",
@@ -1630,6 +1654,33 @@ fn run_curate(action: CurateAction, layout: &Layout) -> Result<()> {
             }
             print_pgpatcher(&got);
         }
+        CurateAction::Lod { steps, check, json } => {
+            if check {
+                let states = lod::curate::check(layout, &steps)?;
+                if json {
+                    return print_json(&states);
+                }
+                for (step, state) in states {
+                    println!("{:<10} {:<10} {state:?}", step.id(), step.program());
+                }
+                return Ok(());
+            }
+            let ctx = StepContext::new(StepId::Modlist, Arc::new(TerminalReporter), Arc::new(AtomicBool::new(false)));
+            let runs = lod::curate::make(&ctx, layout, &steps)?;
+            if json {
+                return print_json(&runs);
+            }
+            for run in &runs {
+                println!(
+                    "{}: {} files, {} in {} s, {} worlds",
+                    run.step.program(),
+                    run.files,
+                    human_bytes(run.bytes),
+                    run.seconds,
+                    run.worlds.len()
+                );
+            }
+        }
         CurateAction::Place { name, after, before, section, after_section, before_section, list, json } => {
             let to = match (after, before, section) {
                 (Some(m), _, _) => mo2::Place::After(m),
@@ -1810,12 +1861,12 @@ fn main() -> Result<()> {
                 println!("\nReady to play: {}", if report.ready { "yes" } else { "no" });
             }
         }
-        Command::Setup { steps, from } => {
+        Command::Setup { steps, from, change_saves } => {
             let steps = parse_steps(&steps, &from)?;
             pipeline::run_steps(
                 &steps,
                 &settings,
-                &RunOptions::default(),
+                &RunOptions { change_saves, ..RunOptions::default() },
                 Arc::new(TerminalReporter),
                 Arc::new(AtomicBool::new(false)),
             )?;

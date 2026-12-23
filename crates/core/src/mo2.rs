@@ -151,8 +151,10 @@ fn executables(layout: &Layout, game_dir: &Path) -> [Executable<'static>; 4] {
 /// for PGPatcher, which doesn't need Steam: "Continue without starting Steam" when Steam is closed, and
 /// "Continue" when Steam runs as administrator. MO2 asks both before any program, because the game folder has
 /// `steam_api64.dll`.
-fn write_executables(ini: &mut IniDocument, layout: &Layout, game_dir: &Path) {
-    let executables = executables(layout, game_dir);
+fn write_executables(ini: &mut IniDocument, layout: &Layout, game_dir: &Path, extra: Option<Executable>) {
+    let mut executables: Vec<Executable> = executables(layout, game_dir).into_iter().collect();
+    let extra_exe = extra.as_ref().map(|e| e.binary.file_name().unwrap_or_default().to_string_lossy().into_owned());
+    executables.extend(extra);
     ini.remove_section("customExecutables");
     ini.set("customExecutables", "size", &executables.len().to_string());
     for (i, exe) in executables.iter().enumerate() {
@@ -166,18 +168,38 @@ fn write_executables(ini: &mut IniDocument, layout: &Layout, game_dir: &Path) {
         ini.set("customExecutables", &format!("{n}\\toolbar"), if exe.toolbar { "true" } else { "false" });
         ini.set("customExecutables", &format!("{n}\\workingDirectory"), &forward_slashes(&exe.working_dir));
     }
-    for question in ["steamQuery", "steamAdminQuery"] {
-        ini.set("DialogChoices", &format!("{question}\\{PGPATCHER_EXE}"), DIALOG_NO);
+    for exe in [Some(PGPATCHER_EXE.to_string()), extra_exe].into_iter().flatten() {
+        for question in ["steamQuery", "steamAdminQuery"] {
+            ini.set("DialogChoices", &format!("{question}\\{exe}"), DIALOG_NO);
+        }
     }
+}
+
+/// A value as `ModOrganizer.ini` keeps it when it has quotes, backslashes or commas (Qt's own escapes).
+fn quoted_value(value: &str) -> String {
+    format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
 /// Write MO2's programs and its remembered answers again, the rest of `ModOrganizer.ini` kept. For workspaces
 /// set up before a program was added: [`crate::pgpatcher`] calls it before each run. MO2 must be closed: it
 /// writes its own copy back when it exits.
 pub fn register_executables(layout: &Layout) -> Result<()> {
+    register(layout, None)
+}
+
+/// [`register_executables`], with one more program for this run: `title` starts `binary` with `arguments`, in its own
+/// folder. The next call without it takes it out again.
+pub(crate) fn register_program(layout: &Layout, title: &str, binary: &Path, arguments: &str) -> Result<()> {
+    let working_dir = binary.parent().unwrap_or(binary).to_path_buf();
+    let arguments = quoted_value(arguments);
+    let extra = Executable { title, binary: binary.to_path_buf(), arguments: &arguments, working_dir, toolbar: false };
+    register(layout, Some(extra))
+}
+
+fn register(layout: &Layout, extra: Option<Executable>) -> Result<()> {
     let path = layout.mo2_ini();
     let mut ini = IniDocument::load(&path)?;
-    write_executables(&mut ini, layout, &layout.stock_game());
+    write_executables(&mut ini, layout, &layout.stock_game(), extra);
     ini.save(&path)
 }
 
@@ -202,7 +224,7 @@ pub fn configure(ctx: &StepContext, layout: &Layout, game_dir: &Path, version: &
         ini.set("General", "version", version);
     }
 
-    write_executables(&mut ini, layout, game_dir);
+    write_executables(&mut ini, layout, game_dir, None);
     rootbuilder::configure(&mut ini);
     ini.save(&ini_path)?;
     ctx.info("Wrote ModOrganizer.ini (portable instance, Stock Game as game path)");
@@ -505,6 +527,27 @@ pub fn ensure_enabled_at_bottom(profile: &Path, mod_name: &str) -> Result<bool> 
     Ok(true)
 }
 
+/// Enable `mod_name` in `profile` just above `other`, so its files win over that mod's and no more. At the lowest
+/// priority when the profile has no `other`. A line it already has moves there.
+pub fn enable_just_above(profile: &Path, mod_name: &str, other: &str) -> Result<()> {
+    let path = profile.join("modlist.txt");
+    let raw = std::fs::read_to_string(&path).unwrap_or_else(|_| format!("{PROFILE_HEADER}\r\n"));
+    let is = |line: &str, name: &str| {
+        let t = line.trim();
+        (t.starts_with('+') || t.starts_with('-')) && t[1..].eq_ignore_ascii_case(name)
+    };
+    let mut lines: Vec<String> = raw.lines().filter(|l| !is(l, mod_name)).map(str::to_string).collect();
+    let Some(at) = lines.iter().position(|l| is(l, other)) else {
+        return ensure_enabled_at_bottom(profile, mod_name).map(|_| ());
+    };
+    lines.insert(at, format!("+{mod_name}"));
+    let text = lines.join("\r\n") + "\r\n";
+    if text != raw {
+        std::fs::write(&path, text).at(&path)?;
+    }
+    Ok(())
+}
+
 /// Enable `mod_name` in `profile` at the highest priority, so its files win over every other mod's. A line
 /// it already has moves there.
 pub fn enable_at_top(profile: &Path, mod_name: &str) -> Result<()> {
@@ -671,6 +714,17 @@ mod tests {
         assert_eq!(ini.get("DialogChoices", "steamQuery\\PGPatcher.exe"), Some("65536"));
         assert_eq!(ini.get("General", "gameName"), Some("Skyrim Special Edition"));
         assert_eq!(ini.get("Plugins", "RootBuilder\\autobuild"), Some("true"));
+
+        // One more program for one run, its quotes and backslashes as Qt writes them. It leaves with the next call.
+        let tool = layout.tools().join("Tool").join("Tool.exe");
+        register_program(&layout, "Tool", &tool, r#"-d:"C:\Stock Game\Data\""#).unwrap();
+        let ini = IniDocument::load(&layout.mo2_ini()).unwrap();
+        assert_eq!(ini.get("customExecutables", "size"), Some("5"));
+        assert_eq!(ini.get("customExecutables", "5\\arguments"), Some(r#""-d:\"C:\\Stock Game\\Data\\\"""#));
+        assert_eq!(ini.get("DialogChoices", "steamQuery\\Tool.exe"), Some("65536"));
+        register_executables(&layout).unwrap();
+        let ini = IniDocument::load(&layout.mo2_ini()).unwrap();
+        assert_eq!(ini.get("customExecutables", "size"), Some("4"));
         assert!(layout.mo2().join("portable.txt").is_file());
 
         enable_mod(&layout, "SKSE64").unwrap();
@@ -678,6 +732,19 @@ mod tests {
         let mods = read_modlist(&layout);
         assert_eq!(mods.len(), 1);
         assert!(mods[0].enabled && mods[0].name == "SKSE64");
+    }
+
+    #[test]
+    fn a_mod_goes_just_above_another() {
+        let dir = tempfile::tempdir().unwrap();
+        let list = dir.path().join("modlist.txt");
+        std::fs::write(&list, "# header\r\n+A\r\n+Other\r\n+Mine\r\n").unwrap();
+        enable_just_above(dir.path(), "Mine", "other").unwrap();
+        assert_eq!(std::fs::read_to_string(&list).unwrap(), "# header\r\n+A\r\n+Mine\r\n+Other\r\n");
+        // Without the other mod it goes to the bottom, and stays where it is after that.
+        std::fs::write(&list, "+A\r\n").unwrap();
+        enable_just_above(dir.path(), "Mine", "Other").unwrap();
+        assert_eq!(std::fs::read_to_string(&list).unwrap(), "+A\r\n+Mine\r\n");
     }
 
     #[test]

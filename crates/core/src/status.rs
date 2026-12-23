@@ -6,11 +6,12 @@ use std::path::PathBuf;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 
-use crate::constants::{SKSE_VERSION, TARGET_GAME_VERSION};
+use crate::constants::{MO2_PROFILE, SKSE_VERSION, TARGET_GAME_VERSION};
 use crate::events::{StepId, StepStatus};
 use crate::game::{self, GameInstall, GameStore};
 use crate::listfeed;
 use crate::listoptions;
+use crate::lod;
 use crate::mo2;
 use crate::modlist;
 use crate::pipeline;
@@ -69,6 +70,8 @@ pub struct StatusReport {
     /// The installed list's PGPatcher output, for the journey and the Ready screen. None: no list is installed, an
     /// older one is (its update runs PGPatcher), or the list doesn't run it.
     pub pgpatcher: Option<crate::pgpatcher::OutputState>,
+    /// The distant world of the installed list (`lod`). None: the list doesn't make one, or needs an update first.
+    pub distant_world: Option<lod::world::View>,
     /// The Visual C++ runtime the list's SKSE plugins need.
     pub vc_runtime: vcruntime::VcRuntime,
     /// The list's settings, as Game options show them (`listoptions`).
@@ -121,6 +124,15 @@ pub fn collect(settings: &Settings) -> StatusReport {
         .filter(|m| modlist_installed && m.installed_version.as_deref() == Some(m.version.as_str()))
         .and_then(|m| m.pgpatcher.as_ref())
         .map(crate::pgpatcher::View::state);
+    // Only of the list that is installed whole: an update comes first.
+    let distant_world = offered
+        .as_ref()
+        .filter(|_| modlist.as_ref().is_some_and(|m| m.mods_current))
+        .and_then(|m| m.lod.as_ref())
+        .and_then(|spec| {
+            let quality = lod::Quality::for_preset(settings.graphics_preset.concrete());
+            lod::world::view(&layout, MO2_PROFILE, spec, quality).ok()
+        });
     let vc_runtime = vcruntime::check();
     // A newer list doesn't stop Play: the player updates when they choose.
     let ready = stock_game.as_ref().is_some_and(|s| s.is_target_version)
@@ -140,7 +152,8 @@ pub fn collect(settings: &Settings) -> StatusReport {
                     || (ready
                         && !record.message.as_deref().is_some_and(|message| message.contains("Not ready yet:"))
                         && !state.steps.iter().any(|(&step, earlier)| {
-                            step != StepId::Finalize && earlier.finished_at > record.finished_at
+                            !matches!(step, StepId::Finalize | StepId::DistantWorld)
+                                && earlier.finished_at > record.finished_at
                         }))
             });
             StepView {
@@ -178,6 +191,7 @@ pub fn collect(settings: &Settings) -> StatusReport {
         modlist_update: offered.as_ref().and_then(|m| listfeed::pending_update(&layout, m)),
         modlist_needs_app: listfeed::needs_app(),
         pgpatcher,
+        distant_world,
         vc_runtime,
         list_options: listoptions::states(&layout, settings, offered.as_ref()),
         stock_manifest_files: snapshot::load(&layout).map(|m| m.files.len()),

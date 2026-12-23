@@ -1,7 +1,8 @@
 # LOD: the distant world
 
 Checked 2026-12-22. Question: which LOD mods and tools the list should use, what other lists use, how they fit this
-list and its grass, and whether Sovngarde can run the whole generation with no clicks. Nothing was downloaded yet.
+list and its grass, and whether Sovngarde can run the whole generation with no clicks. Nothing was downloaded
+before the choice; the files were installed in the lab the same day.
 The way to run it is decision [0004](../decisions/0004-generate-lod-on-the-players-pc.md).
 
 Sources:
@@ -127,7 +128,6 @@ Far grass stays off unless it passes the full in-world test, Riverwood bridge in
 
 ## Open questions
 
-- xLODGen's window and where it keeps its settings: read them from the tool.
 - Whether a pinned alpha stops working after some months.
-- The time and size on the owner's PC, and on a weaker one.
+- The time on a weaker PC. The owner's takes about 30 minutes and 11.5 GB (decision 0004).
 - Which list updates need new DynDOLOD plugins. New ones on an old save need DynDOLOD's clean save steps [R].

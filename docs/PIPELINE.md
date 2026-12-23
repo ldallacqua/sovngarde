@@ -1,6 +1,6 @@
 # Setup pipeline
 
-Nine ordered, idempotent steps (`crates/core/src/pipeline.rs`). The UI groups them into 11 journey stages
+Ten ordered, idempotent steps (`crates/core/src/pipeline.rs`). The UI groups them into 11 journey stages
 (`src/lib/journey.ts`); stages without a step (Welcome, DLCs, Nexus) are informational or interactive.
 
 | Step | Journey stage | Needs | Result |
@@ -14,6 +14,7 @@ Nine ordered, idempotent steps (`crates/core/src/pipeline.rs`). The UI groups th
 | `skse` | Mod list | Stock Game on 1.5.97, MO2 + Root Builder, Nexus Premium key | SKSE 2.0.20 from Nexus Mods as the MO2 mod `SKSE64`. |
 | `modlist` | Mod list | SKSE, Nexus Premium | The curated list's mods in MO2 + pinned load order. |
 | `finalize` | Ready | — | Readiness checks + `AI_CONTEXT.md`. |
+| `distant-world` | Ready | the list's mods, .NET Desktop Runtime 10 | Grass cache and LOD made on this PC. Only for a list with `[lod]`. |
 
 A step returns `done`, `skipped` (work already present) or fails with a message the user can act on.
 Results are recorded in `sovngarde.json`.
@@ -171,7 +172,7 @@ Needs SKSE and a connected Nexus Mods **Premium** account: Nexus only gives apps
    profile INIs, and INIs under Data in the mod "Sovngarde List Settings", which goes above every list mod.
 7. PGPatcher, when the list has `[pgpatcher]` and `Default`'s output isn't current (`pgpatcher::is_current`):
    it downloads the pinned PGPatcher into `Tools\PGPatcher` if needed and runs it through MO2 into the mod "Sovngarde
-   PGPatcher", which goes on top with its plugins last ("PGPatcher" in [MODLIST.md](MODLIST.md), decision 0003). It
+   PGPatcher", which goes on top, its master plugin after the other masters and the rest last ("PGPatcher" in [MODLIST.md](MODLIST.md), decision 0003). It
    writes `.sovngarde/pgpatcher/Default.live.json` as the phase changes, with the `pgpatcher` progress phase, so the
    Mod list stage shows the phase, PGPatcher's count and the time so far. A current output is only put back on top;
    a list without `[pgpatcher]` turns it off.
@@ -185,6 +186,29 @@ problem listed ("Manifest format" in [MODLIST.md](MODLIST.md)).
 Checks: Stock Game on 1.5.97, MO2 installed, Root Builder installed, SKSE installed, mod list installed,
 profile ready. Writes
 `AI_CONTEXT.md`.
+
+## distant-world
+
+Makes the grass cache and the distant world from the player's own mods (`lod/`,
+[decision 0004](../modlist/decisions/0004-generate-lod-on-the-players-pc.md)). It comes after `finalize` on purpose:
+it can take long, and neither its time nor a failure holds Play back. A list without `[lod]` skips it.
+
+It runs only the parts that are missing or out of date, in this order: the programs the list pins, into `Tools\`;
+the records Creation Club content needs from the player's Steam copy (`update_records.rs`); the grass cache (FasterNGIO); the ground (xLODGen); PGPatcher, when its output is out of date; the far textures
+(TexGen); then trees, mountains and buildings (DynDOLOD). For each one:
+
+1. The profile's `modlist.txt`, `plugins.txt` and `loadorder.txt` are kept aside, and the old outputs from this part
+   on are turned off. `aside.json` names them, so a run cut short is undone before the next run or the next Play
+   (`lod::recover`).
+2. The program's settings are written first, then it starts through MO2, with every folder on its command line:
+   without them it would read the player's Steam install. Sovngarde presses only the buttons it knows
+   (`winui.rs`, `lod/drive.rs`); a window it doesn't know stops the part, with the window's words in the error.
+3. The program writes to `Tools\Output\<profile>\<part>`. Only output that passed the part's check takes the old
+   one's place as an MO2 mod. A failure leaves the old output on.
+
+A new DynDOLOD output replaces plugins that saves remember. When the profile has saves made with them, the step stops
+until the player says yes (`RunOptions.change_saves`, `setup --change-saves`). The state is under
+`.sovngarde\lod\<profile>\`: a record per part, and `live.json` while one runs.
 
 ## Play (not a step)
 

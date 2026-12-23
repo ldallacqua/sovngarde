@@ -133,3 +133,5 @@ pub const LOOT_EXE: &str = "sovngarde-loot.exe";
 pub const MO2_SKSE_EXECUTABLE: &str = "SKSE";
 /// Title of the MO2 executable entry that runs PGPatcher (`crate::pgpatcher`).
 pub const MO2_PGPATCHER_EXECUTABLE: &str = "Sovngarde PGPatcher";
+/// Title of the MO2 executable entry that runs one of the LOD tools (`crate::lod`), written for each run.
+pub const MO2_TOOL_EXECUTABLE: &str = "Sovngarde tool";

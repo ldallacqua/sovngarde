@@ -28,7 +28,9 @@ use sovngarde_core::steam_console::{self, ConsoleStatus};
 use sovngarde_core::tweaks::{self, TweakState};
 use sovngarde_core::update::{self, UpdateStatus};
 use sovngarde_core::workspace::Layout;
-use sovngarde_core::{builds, constants, context, gametest, graphics, launch, listfeed, manifest, steam, vcruntime};
+use sovngarde_core::{
+    builds, constants, context, gametest, graphics, launch, listfeed, lod, manifest, steam, vcruntime,
+};
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 use tauri_plugin_opener::OpenerExt;
 
@@ -171,7 +173,12 @@ fn is_running(state: State<'_, AppState>) -> bool {
 }
 
 #[tauri::command]
-fn start_setup(app: AppHandle, state: State<'_, AppState>, steps: Vec<StepId>) -> CommandResult<()> {
+fn start_setup(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    steps: Vec<StepId>,
+    change_saves: Option<bool>,
+) -> CommandResult<()> {
     let cancel = {
         let mut run = state.run.lock().map_err(|e| e.to_string())?;
         if run.is_some() {
@@ -181,7 +188,11 @@ fn start_setup(app: AppHandle, state: State<'_, AppState>, steps: Vec<StepId>) -
         *run = Some(cancel.clone());
         cancel
     };
-    let options = RunOptions { screen_resolution: primary_resolution(&app), login_surface: LoginSurface::App };
+    let options = RunOptions {
+        screen_resolution: primary_resolution(&app),
+        login_surface: LoginSurface::App,
+        change_saves: change_saves.unwrap_or(false),
+    };
     std::thread::spawn(move || {
         let settings = settings::load();
         let reporter = Arc::new(WebviewReporter { app: app.clone() });
@@ -631,13 +642,15 @@ async fn modlist_status() -> CommandResult<ModlistStatus> {
 /// Open a documentation / account page in the browser (allow-listed hosts only).
 #[tauri::command]
 fn open_link(app: AppHandle, url: String) -> CommandResult<()> {
-    const ALLOWED: [&str; 6] = [
+    const ALLOWED: [&str; 8] = [
         "https://www.nexusmods.com/",
         "https://next.nexusmods.com/",
         "https://github.com/",
         "https://store.steampowered.com/",
         "https://help.steampowered.com/",
         vcruntime::DOWNLOAD_URL,
+        lod::world::DOTNET_URL,
+        "https://dyndolod.info/",
     ];
     if !ALLOWED.iter().any(|prefix| url.starts_with(prefix)) {
         return Err("This link is not on Sovngarde's allow-list.".into());

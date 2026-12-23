@@ -39,6 +39,8 @@
 //! | [`sseedit`]   | Curation lab: SSEEdit installed and run without a click, record by record |
 //! | [`clean`]     | Bethesda's dirty plugins cleaned with SSEEdit, on the player's PC and in the lab |
 //! | [`pgpatcher`] | PGPatcher run through MO2 without a click, one output mod per profile |
+//! | [`lod`]       | The grass cache and the distant world, made by the tools without a click |
+//! | [`generated`] | What the generators share: their output mods, plugins and fingerprint |
 //! | [`promote`]   | Curation lab to list: the load order into modlist.toml, the lab against the install |
 //! | [`coverage`]  | Curation lab: the game's textures and meshes the mods replace, by folder |
 //! | [`usage`]     | Curator research: the Wabbajack lists that use a mod, and their files |
@@ -67,6 +69,7 @@ pub mod events;
 pub mod fomod;
 pub mod game;
 pub mod gametest;
+pub mod generated;
 pub mod graphics;
 pub mod hardware;
 pub mod ini;
@@ -75,6 +78,7 @@ pub mod launch;
 pub mod lint;
 pub mod listfeed;
 pub mod listoptions;
+pub mod lod;
 pub mod manifest;
 pub mod mcp;
 pub mod mo2;
@@ -95,8 +99,10 @@ pub mod steam;
 pub mod steam_console;
 pub mod tweaks;
 pub mod update;
+mod update_records;
 pub mod usage;
 pub mod vcruntime;
+mod winui;
 pub mod workspace;
 
 pub use error::{Error, Result};

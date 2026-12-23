@@ -14,6 +14,8 @@ import { STAGES, type StageId } from "./journey";
 import reviewScenarios from "./review-scenarios.json";
 import type {
   ConsoleDepot,
+  DistantStep,
+  DistantWorldView,
   GameTestPhase,
   GameTestReport,
   ProgressPhase,
@@ -56,6 +58,7 @@ const STEP_TITLES: Record<StepId, string> = {
   modlist: "Install the mod list",
   ini: "Configure INIs",
   finalize: "Final checks",
+  "distant-world": "Make the distant world",
 };
 
 const GB = 1024 ** 3;
@@ -219,6 +222,47 @@ function pgRun(finished: string): PgPatcherRun {
 }
 
 /** A time `secs` seconds ago, for a run under way. */
+const DOTNET_URL = "https://aka.ms/dotnet/10.0/windowsdesktop-runtime-win-x64.exe";
+
+/** What each step of the distant world made on the lab's PC: program, version, seconds, bytes and files. */
+const DISTANT_STEPS: [DistantStep, string, string, number, number, number][] = [
+  ["grass", "FasterNGIO", "1.6", 12, 383_000_000, 6657],
+  ["ground", "xLODGen", "132", 683, 2_580_000_000, 20835],
+  ["textures", "TexGen", "3.00-222", 166, 1_930_000_000, 7316],
+  ["objects", "DynDOLOD", "3.00-222", 858, 7_410_000_000, 1996],
+];
+
+const DISTANT_WORLDS = ["Tamriel", "MarkarthWorld", "Blackreach", "SkuldafnWorld", "DeepwoodRedoubtWorld", "Sovngarde", "DLC01FalmerValley", "DLC2SolstheimWorld"];
+
+/** A review scenario's distant world, as lod::world::view reports it. Only those: the bundled list makes none yet. */
+function distantWorld(id: string | undefined): DistantWorldView | null {
+  if (!id?.startsWith("ready-distant-")) return null;
+  const kind = id.slice("ready-distant-".length);
+  // Steps finished, and how the others stand.
+  const finished = kind === "running" || kind === "failed" ? 1 : kind === "patching-running" ? 2 : kind === "preparing-running" || kind === "missing" || kind === "runtime" ? 0 : 4;
+  const old = kind.startsWith("stale");
+  return {
+    steps: DISTANT_STEPS.map(([step, program, version, seconds, bytes, files], i) => ({
+      step, program, version,
+      state: i >= finished ? "missing" : old && i > 0 ? "stale" : "current",
+      last: i >= finished ? null : {
+        finished: "2026-12-22T22:59:00Z", seconds, files, bytes,
+        plugins: step === "objects" ? ["DynDOLOD.esm", "DynDOLOD.esp", "Occlusion.esp"] : [], worlds: DISTANT_WORLDS,
+      },
+    })),
+    live: kind === "running" ? { step: "ground", started: secondsAgo(312), world: "DeepwoodRedoubtWorld", count: [5, 15] }
+      : kind === "failed" ? {
+        step: "ground", started: secondsAgo(700), world: "Blackreach", count: [3, 15],
+        failed: "xLODGen closed before it finished. Its log: C:\\Games\\Sovngarde\\Tools\\xLODGen\\Logs\\SSELODGen_log.txt",
+      } : null,
+    current: finished === 4 && !old,
+    missing: finished === 0,
+    changesSaves: kind === "stale-saves",
+    downloadSize: finished === 0 ? 72_814_196 : 0,
+    dotnet: { version: kind === "runtime" ? "8.0.22" : "10.0.1", minimum: "10.0", ok: kind !== "runtime", downloadUrl: DOTNET_URL },
+  };
+}
+
 const secondsAgo = (secs: number) => new Date(Date.now() - secs * 1000).toISOString();
 
 /** A cleaned plugin as clean::PluginView reports it. */
@@ -648,6 +692,7 @@ export function createMockBackend(): Backend {
     /** The game's plugins the list cleans, as clean::view reports them, and whether the cleaning is the list's. */
     clean: CLEAN_PLUGINS.map((plugin): CleanPluginView => ({ plugin, state: "pending" })),
     cleanDone: CLEAN_PLUGINS.length === 0,
+    distant: distantWorld(scenarioId),
     /** Default's PGPatcher output, as pgpatcher::view reports it. */
     pg: { current: false, live: null as PgPatcherView["live"], last: null as PgPatcherRun | null },
     /** The Visual C++ runtime's version, null when it isn't installed. */
@@ -701,6 +746,7 @@ export function createMockBackend(): Backend {
     vcRuntime: { version: state.vcVersion, minimum: VC_MINIMUM, ok: vcOk(), downloadUrl: VC_URL },
     listOptions: listOptions(),
     pgpatcher: state.listVersion !== modlistManifest.version ? null : state.pg.current ? "current" : state.pg.last ? "stale" : "missing",
+    distantWorld: state.distant && { ...state.distant },
     stockManifestFiles: state.sealed ? 182 : null,
     quarantined: state.quarantined,
     appliedTweaks: state.tweaks.filter((t) => t.enabled).map((t) => t.id),
@@ -1096,6 +1142,31 @@ export function createMockBackend(): Backend {
         if (failing.length) throw new Error(`Not ready yet: ${failing.join(", ")}`);
         return { status: "done", message: "Skyrim is ready to play" };
       }
+      // Like lod::world::make: the steps that aren't current, each world in turn.
+      case "distant-world": {
+        const world = state.distant;
+        if (!world) return { status: "skipped", message: "The list doesn't make a distant world" };
+        for (const [i, [id, program, , seconds, bytes, files]] of DISTANT_STEPS.entries()) {
+          if (world.steps[i]!.state === "current") continue;
+          log(step, "info", `${program} makes the ${id}`);
+          try {
+            for (const [n, name] of DISTANT_WORLDS.entries()) {
+              guard();
+              world.live = { step: id, started: world.live?.step === id ? world.live.started : new Date().toISOString(), world: name, count: [n, DISTANT_WORLDS.length] };
+              progress(step, n / DISTANT_WORLDS.length, `${program}: ${name}`, "lod");
+              await sleep(600);
+            }
+          } finally {
+            world.live = null;
+          }
+          world.missing = false;
+          world.steps[i] = { ...world.steps[i]!, state: "current", last: { finished: new Date().toISOString(), seconds, files, bytes, plugins: [], worlds: DISTANT_WORLDS } };
+          log(step, "success", `${program} made ${files} files`);
+        }
+        world.current = true;
+        world.changesSaves = false;
+        return { status: "done", message: "The distant world is ready" };
+      }
     }
   }
 
@@ -1134,12 +1205,13 @@ export function createMockBackend(): Backend {
     const viewScenario = /^(game|settings|studio)(?=-|$)/.exec(id)?.[1] as "game" | "settings" | "studio" | undefined;
     const listUpdateScenario = id.startsWith("ready-list-update") || id.startsWith("modlist-update");
     const pgScenario = /^(modlist|ready)-pgpatcher-/.test(id);
-    const done = id.endsWith("-done") || listUpdateScenario || (pgScenario && !id.endsWith("-running") && !id.endsWith("-failed")) || id === "ready-list-needs-app" || id === "ready-list-options-new" || playingScenario || id === "ready-candidate" || testScenario || id.startsWith("mods-") || id === "rail-hidden" ||
+    const distantScenario = id.startsWith("ready-distant-");
+    const done = id.endsWith("-done") || distantScenario || listUpdateScenario || (pgScenario && !id.endsWith("-running") && !id.endsWith("-failed")) || id === "ready-list-needs-app" || id === "ready-list-options-new" || playingScenario || id === "ready-candidate" || testScenario || id.startsWith("mods-") || id === "rail-hidden" ||
       (viewScenario !== undefined && !id.endsWith("-before-setup")) || id === "ready-preset-pending" || id.startsWith("update-");
-    const failed = id.endsWith("-failed") && id !== "ready-stale-failure";
+    const failed = id.endsWith("-failed") && !distantScenario && id !== "ready-stale-failure";
     const working = id.endsWith("-running") || id.startsWith("console-");
     const consoleFlow = id.startsWith("console-");
-    const current = consoleFlow ? "downgrade" : ownSteps.at(-1) ?? null;
+    const current = consoleFlow ? "downgrade" : distantScenario ? "distant-world" : ownSteps.at(-1) ?? null;
     const completed = new Set(earlier.flatMap((entry) => entry.steps));
     if (done) ownSteps.forEach((step) => completed.add(step));
     if (consoleFlow || id === "ready-stale-failure" || id === "ready-waiting") completed.delete("downgrade");
@@ -1276,6 +1348,7 @@ export function createMockBackend(): Backend {
       state.steps[current] = { status: "failed", message, finishedAt: null };
     }
     if (id === "ready-stale-failure") state.steps.finalize = { status: "failed", message: "An earlier final check failed.", finishedAt: null };
+    if (id === "ready-distant-failed") state.steps["distant-world"] = { status: "failed", message: state.distant?.live?.failed ?? null, finishedAt: null };
     const runningStep = working && !failed ? current : null;
     running = runningStep !== null;
     const ack = new Set<StageId>(earlier.filter((entry) => entry.id === "welcome" || entry.id === "dlc").map((entry) => entry.id));
@@ -1286,11 +1359,12 @@ export function createMockBackend(): Backend {
     return {
       id, stage, ack, runningStep,
       progress: runningStep ? {
-        fraction: consoleFlow || pgScenario || id === "depots-qr-running" || id === "depots-user-running" ? null : id.startsWith("modlist-clean-") ? 11 / CLEAN_PLUGINS.length : 0.46,
+        fraction: consoleFlow || pgScenario || distantScenario || id === "depots-qr-running" || id === "depots-user-running" ? null : id.startsWith("modlist-clean-") ? 11 / CLEAN_PLUGINS.length : 0.46,
         message: "",
         progressPhase: id === "depots-qr-running" ? "steam-qr-sign-in"
           : id.startsWith("modlist-clean-") ? "clean-plugins"
-          : pgScenario ? "pgpatcher"
+          : pgScenario || id === "ready-distant-patching-running" ? "pgpatcher"
+          : distantScenario ? "lod"
           : id === "depots-user-running" ? "depot-downloader-console"
           : id === "console-applying" ? "console-applying"
           : id === "console-downloading" ? "console-downloading"

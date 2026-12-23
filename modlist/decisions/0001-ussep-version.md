@@ -39,6 +39,9 @@ greater". The owner said yes on 2026-12-02.
 - **Creation Club content:** USSEP 4.2.5b doesn't fix the Anniversary Edition's Creation Club content. The
   Unofficial Skyrim Creation Club Content Patches (Nexus 18975) is the usual answer, but its current file needs USSEP
   4.3.9. Left out for now, and an open question in the research note.
+- **Records the creations miss (found 2026-12-22):** six creations use 28 records of the 1.6 `Update.esm`. Without
+  them The Cause has no Ayleid doors, buttons, chests or traps, and DynDOLOD doesn't start. Sovngarde copies them from
+  the player's Steam copy into a mod of its own ([0004](0004-generate-lod-on-the-players-pc.md)).
 
 ## Confirmation
 

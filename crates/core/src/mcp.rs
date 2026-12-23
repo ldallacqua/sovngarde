@@ -22,7 +22,7 @@ use crate::settings;
 use crate::workspace::Layout;
 use crate::{Error, Result};
 use crate::{
-    clean, conflicts, context, coverage, curate, gametest, graphics, lab, launch, lint, manifest, mo2, pgpatcher,
+    clean, conflicts, context, coverage, curate, gametest, graphics, lab, launch, lint, lod, manifest, mo2, pgpatcher,
     promote, reverts, snapshot, sseedit, status, tweaks, usage,
 };
 
@@ -48,7 +48,8 @@ the owner's in-game test; ask them to close MO2 first. curate_conflicts and cura
 conflicts, curate_reverts shows the fixes and river water the load order undoes (after every curate_sort), and \
 test_game with world and visit goes to a place in the game and photographs it; curate_sseedit installs SSEEdit after the owner's yes on its size; curate_clean cleans Bethesda's dirty \
 plugins with it. curate_pgpatcher runs PGPatcher for the Curation profile after curate_sort (its output is made \
-on each PC, never shipped in the list). curate_order puts the lab's load \
+on each PC, never shipped in the list). curate_lod makes the release candidate's distant world, also on each PC. \
+curate_order puts the lab's load \
 order into modlist.toml and curate_diff checks the one-click install against the lab; curate_place makes a section \
 the lab lacks. modlist_lint runs the list health checks before a release. The owner launches the game, \
 with the app's \"Play release candidate\" button.";
@@ -208,8 +209,12 @@ fn tool_definitions() -> Vec<Value> {
             "run_setup_steps",
             "Run pipeline steps in order and return their log. 'downgrade' waits for the user: they paste commands \
              into the Steam console (or sign in to Steam for DepotDownloader) — prefer asking them to use the desktop \
-             app for it.",
-            json!({ "steps": { "type": "array", "items": { "type": "string", "enum": steps } } }),
+             app for it. 'distant-world' takes about an hour and opens its programs' windows. If it says the saves use \
+             the plugins it would replace, ask the user, and pass changeSaves only after their yes.",
+            json!({
+                "steps": { "type": "array", "items": { "type": "string", "enum": steps } },
+                "changeSaves": { "type": "boolean", "description": "Default: false" }
+            }),
             &["steps"],
         ),
         tool(
@@ -472,6 +477,27 @@ fn tool_definitions() -> Vec<Value> {
             &[],
         ),
         tool(
+            "curate_lod",
+            "Make the release candidate's distant world, as decision 0004 says: the grass cache (FasterNGIO), the \
+             ground (xLODGen), the far textures (TexGen), then the trees, mountains and buildings (DynDOLOD), each \
+             through MO2 with nothing to click, each into its own (RC) mod at the top of Curation. PGPatcher runs \
+             before the textures when its output is out of date. Run it after curate_sort. The whole takes a long \
+             time, so name one step at a time; a step that is up to date is not made again. It closes MO2 first, \
+             and opens windows on the owner's screen. The programs must be in the workspace's Tools folder.",
+            json!({
+                "steps": {
+                    "type": "array",
+                    "items": { "type": "string", "enum": ["grass", "ground", "textures", "objects"] },
+                    "description": "Only these; default: all"
+                },
+                "check": {
+                    "type": "boolean",
+                    "description": "Don't run: which steps are up to date with the lab's mods and load order"
+                }
+            }),
+            &[],
+        ),
+        tool(
             "curate_place",
             "Move a mod in the Curation profile's priority order, where the list will put it: after (a higher \
              priority, it wins the other mod's file conflicts) or before another mod, or at the end of a section \
@@ -668,7 +694,11 @@ fn run_tool(workspace: &Option<PathBuf>, name: &str, args: &Value) -> Result<Val
                 .map(|s| StepId::parse(s).ok_or_else(|| Error::Other(format!("unknown step '{s}'"))))
                 .collect::<Result<Vec<_>>>()?;
             let reporter = Arc::new(BufferReporter::default());
-            let options = RunOptions { login_surface: LoginSurface::Console, ..RunOptions::default() };
+            let options = RunOptions {
+                login_surface: LoginSurface::Console,
+                change_saves: args.get("changeSaves").and_then(Value::as_bool).unwrap_or(false),
+                ..RunOptions::default()
+            };
             let result =
                 pipeline::run_steps(&steps, &settings, &options, reporter.clone(), Arc::new(AtomicBool::new(false)));
             let log: Vec<String> = reporter
@@ -916,6 +946,17 @@ fn run_tool(workspace: &Option<PathBuf>, name: &str, args: &Value) -> Result<Val
                         &pgpatcher::DEFAULT_PATCHERS,
                     )?)?
                 }
+            }
+        }
+        "curate_lod" => {
+            let steps: Vec<lod::Step> = match args.get("steps") {
+                Some(steps) => serde_json::from_value(steps.clone())?,
+                None => Vec::new(),
+            };
+            if args.get("check").and_then(Value::as_bool).unwrap_or(false) {
+                serde_json::to_value(lod::curate::check(&layout, &steps)?)?
+            } else {
+                serde_json::to_value(lod::curate::make(&StepContext::detached(StepId::Modlist), &layout, &steps)?)?
             }
         }
         "curate_place" => {

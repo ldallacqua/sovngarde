@@ -34,7 +34,8 @@ export interface Backend {
   getStatus(): Promise<StatusReport>;
   saveSettings(settings: Settings): Promise<StatusReport>;
   isRunning(): Promise<boolean>;
-  startSetup(steps: StepId[]): Promise<void>;
+  /** `changeSaves`: the player said yes to new distant world plugins on their saves. */
+  startSetup(steps: StepId[], changeSaves?: boolean): Promise<void>;
   cancelSetup(): Promise<void>;
   listTweaks(): Promise<TweakState[]>;
   setTweaks(enable: string[], disable: string[]): Promise<TweakState[]>;
@@ -115,7 +116,7 @@ async function createTauriBackend(): Promise<Backend> {
     getStatus: () => invoke("get_status"),
     saveSettings: (settings) => invoke("save_settings", { settings }),
     isRunning: () => invoke("is_running"),
-    startSetup: (steps) => invoke("start_setup", { steps }),
+    startSetup: (steps, changeSaves) => invoke("start_setup", { steps, changeSaves: changeSaves ?? null }),
     cancelSetup: () => invoke("cancel_setup"),
     listTweaks: () => invoke("list_tweaks"),
     setTweaks: (enable, disable) => invoke("set_tweaks", { enable, disable }),

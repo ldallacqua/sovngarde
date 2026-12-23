@@ -7,11 +7,11 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 
 use crate::compat;
-use crate::constants::{LAB_PROFILE, MO2_PROFILE, MO2_SKSE_EXECUTABLE};
+use crate::constants::{LAB_PROFILE, MO2_PROFILE, MO2_SKSE_EXECUTABLE, MO2_TOOL_EXECUTABLE};
 use crate::game::GAME_EXE;
 use crate::workspace::Layout;
 use crate::{Error, Result};
-use crate::{graphics, hardware, lab, listoptions, mo2, settings, skse, steam};
+use crate::{graphics, hardware, lab, listoptions, lod, mo2, settings, skse, steam};
 
 /// What runs from this workspace.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -91,6 +91,19 @@ pub(crate) fn close_program(exe: &Path, timeout: Duration) -> bool {
     !pids.is_empty() && win::close(&pids, Duration::ZERO)
 }
 
+/// A program that runs through MO2 needs it closed: close it, or fail when it stays open. `program` is for the message.
+pub(crate) fn close_mo2_first(layout: &Layout, program: &str) -> Result<()> {
+    if mo2_running(layout) {
+        close_mo2(layout, Duration::from_secs(15));
+        if mo2_running(layout) {
+            return Err(Error::Precondition(format!(
+                "Mod Organizer 2 is open and didn't close. Close it, then run {program} again."
+            )));
+        }
+    }
+    Ok(())
+}
+
 /// True while an MO2 of this workspace runs. It rewrites the profile files when it exits.
 pub fn mo2_running(layout: &Layout) -> bool {
     !mo2_processes(layout).is_empty()
@@ -123,6 +136,34 @@ pub(crate) fn processes_of(exe: &Path) -> Vec<u32> {
         .filter(|(_, path)| same_path(path, exe))
         .map(|(pid, _)| pid)
         .collect()
+}
+
+/// Start `exe` through Mod Organizer 2 in `profile`, so it sees the profile's mods. MO2 must be closed. `arguments` is
+/// the command line as it is, quotes included.
+pub(crate) fn run_in_mo2(layout: &Layout, profile: &str, exe: &Path, arguments: &str) -> Result<()> {
+    mo2::select_profile(layout, profile)?;
+    mo2::register_program(layout, MO2_TOOL_EXECUTABLE, exe, arguments)?;
+    spawn_detached(&layout.mo2_exe(), &[&format!("moshortcut://:{MO2_TOOL_EXECUTABLE}")], &layout.mo2())
+}
+
+/// Running programs with one of these names, started from inside `dir`: the ones a tool starts for its work.
+pub(crate) fn programs_in(dir: &Path, names: &[&str]) -> Vec<u32> {
+    let normal = |p: &Path| p.to_string_lossy().replace('/', "\\").to_lowercase();
+    let inside = normal(dir) + "\\";
+    win::processes(names).into_iter().filter(|(_, p)| normal(p).starts_with(&inside)).map(|(pid, _)| pid).collect()
+}
+
+/// End the programs of [`programs_in`].
+pub(crate) fn end_programs(dir: &Path, names: &[&str]) {
+    let pids = programs_in(dir, names);
+    if !pids.is_empty() {
+        win::close(&pids, Duration::ZERO);
+    }
+}
+
+/// The processor time these processes used so far, in seconds.
+pub(crate) fn busy_seconds(pids: &[u32]) -> f64 {
+    pids.iter().filter_map(|&pid| win::processor_seconds(pid)).sum()
 }
 
 fn file_name(path: &Path) -> String {
@@ -198,6 +239,8 @@ pub(crate) fn play_profile(layout: &Layout, profile: &str) -> Result<()> {
         }
         mo2::select_profile(layout, profile)?;
     }
+    // The app was closed while it made the distant world: the profile may still be set for that.
+    lod::recover(layout, profile)?;
     // Resolution, frame rate, upscaler and frame generation, from the player's choices and this PC.
     let settings = settings::load();
     let applied = graphics::apply(layout, profile, &settings, &hardware::detect())?;
@@ -353,7 +396,9 @@ mod win {
     use std::path::PathBuf;
     use std::time::{Duration, Instant};
 
-    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, HWND, INVALID_HANDLE_VALUE, LPARAM, WAIT_TIMEOUT};
+    use windows_sys::Win32::Foundation::{
+        CloseHandle, FILETIME, HANDLE, HWND, INVALID_HANDLE_VALUE, LPARAM, WAIT_TIMEOUT,
+    };
     use windows_sys::Win32::Graphics::Gdi::{
         BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC,
         DeleteObject, GdiFlush, SelectObject,
@@ -363,8 +408,8 @@ mod win {
         CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
     };
     use windows_sys::Win32::System::Threading::{
-        OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
-        QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
+        GetProcessTimes, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
+        PROCESS_TERMINATE, QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
     };
     use windows_sys::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -413,6 +458,23 @@ mod win {
             let ok = QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, buffer.as_mut_ptr(), &mut len) != 0;
             CloseHandle(process);
             ok.then(|| PathBuf::from(String::from_utf16_lossy(&buffer[..len as usize])))
+        }
+    }
+
+    /// The processor time a process used so far. None when it ended.
+    pub fn processor_seconds(pid: u32) -> Option<f64> {
+        // SAFETY: the process handle is checked and closed; the times are valid out pointers.
+        unsafe {
+            let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if process.is_null() {
+                return None;
+            }
+            let mut times: [FILETIME; 4] = std::mem::zeroed();
+            let [created, exited, kernel, user] = &mut times;
+            let ok = GetProcessTimes(process, created, exited, kernel, user) != 0;
+            CloseHandle(process);
+            let ticks = |t: &FILETIME| (u64::from(t.dwHighDateTime) << 32) | u64::from(t.dwLowDateTime);
+            ok.then(|| (ticks(&times[2]) + ticks(&times[3])) as f64 / 1e7)
         }
     }
 
@@ -559,6 +621,10 @@ mod win {
         Vec::new()
     }
 
+    pub fn processor_seconds(_pid: u32) -> Option<f64> {
+        None
+    }
+
     pub fn focus(_pids: &[u32]) -> bool {
         false
     }
@@ -586,6 +652,16 @@ mod tests {
         ));
         assert!(same_path(Path::new(r"\\?\C:\Games\SkyrimSE.exe"), Path::new(r"C:\Games\SkyrimSE.exe")));
         assert!(!same_path(Path::new(r"C:\Games\SkyrimSE.exe"), Path::new(r"D:\Games\SkyrimSE.exe")));
+    }
+
+    #[test]
+    fn this_test_is_seen_running() {
+        let me = std::env::current_exe().unwrap();
+        let name = file_name(&me);
+        let found = programs_in(me.parent().unwrap(), &[&name]);
+        assert_eq!(found.contains(&std::process::id()), cfg!(windows));
+        assert!(programs_in(&me.join("elsewhere"), &[&name]).is_empty());
+        assert!(!cfg!(windows) || busy_seconds(&[std::process::id()]) >= 0.0);
     }
 
     #[test]

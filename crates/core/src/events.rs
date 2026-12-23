@@ -26,10 +26,12 @@ pub enum StepId {
     Skse,
     Modlist,
     Finalize,
+    // Last: the game is ready without it, and it takes about an hour.
+    DistantWorld,
 }
 
 impl StepId {
-    pub const ALL: [StepId; 9] = [
+    pub const ALL: [StepId; 10] = [
         StepId::Detect,
         StepId::StockCopy,
         StepId::Downgrade,
@@ -39,6 +41,7 @@ impl StepId {
         StepId::Skse,
         StepId::Modlist,
         StepId::Finalize,
+        StepId::DistantWorld,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -52,6 +55,7 @@ impl StepId {
             StepId::Modlist => "modlist",
             StepId::Ini => "ini",
             StepId::Finalize => "finalize",
+            StepId::DistantWorld => "distant-world",
         }
     }
 
@@ -66,6 +70,7 @@ impl StepId {
             StepId::Modlist => "Install the mod list",
             StepId::Ini => "Configure INIs",
             StepId::Finalize => "Final checks",
+            StepId::DistantWorld => "Make the distant world",
         }
     }
 
@@ -114,6 +119,8 @@ pub enum ProgressPhase {
     CleanPlugins,
     /// The `modlist` step runs PGPatcher (`crate::pgpatcher`). No fraction: its phases have their own counts.
     Pgpatcher,
+    /// A step of the distant world (`crate::lod`); the fraction is the worlds done, when the program says it.
+    Lod,
 }
 
 #[derive(Debug, Clone, Serialize)]

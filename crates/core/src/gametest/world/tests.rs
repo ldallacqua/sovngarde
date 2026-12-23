@@ -696,7 +696,7 @@ fn a_still_visit_runs_batch_files_and_names_its_pictures_by_the_view() {
     assert!(stops(&Options { visit: Vec::new(), ..options.clone() }, true).is_err());
     let storm =
         |still| Options { visit: vec!["Riverwood@90".into()], still, weather: Some("storm".into()), hour: None };
-    assert_eq!(stops(&storm(true), true).unwrap()[1].name, "fw c8220");
+    assert_eq!(stops(&storm(true), true).unwrap()[1].name, "fw 000c8220");
     assert!(stops(&storm(false), true).is_err());
 
     // Without AutoTest's own script there is nothing to change.

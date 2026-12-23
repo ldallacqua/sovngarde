@@ -149,7 +149,8 @@ entries and one warning (a voice file with a non-ASCII name in the game's own ar
 ## Confirmation
 
 - After the `modlist` step, `.sovngarde\pgpatcher\Default.json` matches the profile, `Sovngarde PGPatcher` is
-  enabled last, and its plugins close `plugins.txt`.
+  enabled last, and its plugins close `plugins.txt` (but `PGPatcher.esp`, which goes right
+  after the other masters: it is flagged as one, and MO2 moves it there).
 - The startup test on the candidate passes with `Sovngarde PGPatcher (RC)` enabled, and Overwrite stays empty.
 - No PGPatcher window is left open after a run, and nobody clicked one.
 

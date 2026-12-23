@@ -225,13 +225,13 @@ fn after_a_run_the_output_loads_last_and_counts_its_files() {
     let plugins = output_plugins(&output);
     assert_eq!(plugins, ["PGPatcher.esp", "PG_1.esp", "PG_2.esp", "PG_10.esp"]);
     // Four plugins, a mesh and a texture; meta.ini and PGPatcher's own records aside.
-    write_output_meta(&output).unwrap();
+    generated::write_output_meta(&output, OUTPUT_NOTE).unwrap();
     assert_eq!(count_files(&output), 6);
     assert!(std::fs::read_to_string(output.join("meta.ini")).unwrap().contains(OUTPUT_NOTE));
 
     prepare_output(&layout, &profile, OUTPUT_CANDIDATE, &output).unwrap();
     mo2::enable_at_top(&profile, OUTPUT_CANDIDATE).unwrap();
-    put_plugins_last(&profile, &plugins).unwrap();
+    generated::put_plugins_last(&profile, &plugins).unwrap();
     assert_eq!(
         lines(&profile.join("plugins.txt")),
         ["# header", "*Rocks.esp", "*Trees.esp", "*PGPatcher.esp", "*PG_1.esp", "*PG_2.esp", "*PG_10.esp"]

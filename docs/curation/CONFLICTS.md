@@ -196,7 +196,7 @@ In the lab, Root Builder copies mods' `Root/` files there only while the game ru
 
 Some mods need a tool to build files from the whole list: BodySlide (bodies), Pandora or Nemesis (animations),
 Synthesis or a merged leveled list patch, xLODGen and DynDOLOD (distant objects), PGPatcher, TexGen. The list's
-first is PGPatcher ([0003](../../modlist/decisions/0003-pgpatcher-on-the-players-pc.md)). The LOD tools are proposed
+first is PGPatcher ([0003](../../modlist/decisions/0003-pgpatcher-on-the-players-pc.md)). The LOD tools are
 next ([0004](../../modlist/decisions/0004-generate-lod-on-the-players-pc.md)).
 
 - These files depend on the exact list, and they're built from other authors' assets, so the list can't simply
@@ -204,13 +204,17 @@ next ([0004](../../modlist/decisions/0004-generate-lod-on-the-players-pc.md)).
   machine during install, ship outputs with permission, or do without.
 - **PGPatcher in the lab:** after `curate sort`, `curate pgpatcher` runs it for `Curation`. It closes MO2, writes
   `Tools\PGPatcher\cfg\settings.json`, and starts PGPatcher through MO2 with nothing to click. While it runs, the
-  mod "Sovngarde PGPatcher (RC)" is off; after, it is on at the top, with its plugins (`PGPatcher.esp`, `PG_1.esp`,
-  …) last in the load order. It reports the files, the TruePBR entries PGPatcher found, and its warnings and errors.
+  mod "Sovngarde PGPatcher (RC)" is off; after, it is on at the top. `PGPatcher.esp` is flagged as a master, so it goes right after the
+  other masters (MO2 moves it there by itself, and shifts other plugins on the way); `PG_1.esp`, … go last. It reports the files, the TruePBR entries PGPatcher found, and its warnings and errors.
   It takes minutes; the log is `Tools\PGPatcher\log\PGPatcher.log`. The first time, `--yes` downloads PGPatcher
   (99 MB; the owner said yes on 2026-12-07).
   - Run it again after any change to the lab's mods or load order: its output is made from them. `curate pgpatcher
     --check` says whether it's still up to date.
   - The output never goes in the list. `curate order` and `curate diff` leave both profiles' outputs out.
+- **The distant world in the lab:** after `curate sort`, `curate lod` makes the grass cache, the ground, the far
+  textures and the distant objects for `Curation`, and runs PGPatcher between the ground and the textures when its
+  output is out of date. `--step` makes one part, `--check` only says which are up to date. Each goes into its own
+  "(RC)" mod: the output rules above hold for them too.
 - **Rules from the first list,** for when generators arrive:
   - one output mod per generator, set in the tool itself, placed in an outputs block at the end;
   - disable a generator's output before running it again;

@@ -20,15 +20,17 @@ use crate::{Error, Result};
 
 /// The newest version of the published JSON format this app reads. An app refuses manifests with a newer one.
 /// [`build`] writes the oldest schema that can say what the list needs: 1, 2 for the list's own files, sources
-/// outside Nexus, hidden files and optional mods, 3 for cleaning Bethesda's plugins (`clean`), or 4 for running
-/// PGPatcher on the player's PC (`pgpatcher`).
-pub const SCHEMA_VERSION: u32 = 4;
+/// outside Nexus, hidden files and optional mods, 3 for cleaning Bethesda's plugins (`clean`), 4 for running
+/// PGPatcher on the player's PC (`pgpatcher`), or 5 for making the distant world there (`lod`).
+pub const SCHEMA_VERSION: u32 = 5;
 /// The first Sovngarde that reads schema 2. A list that needs it must ask for it in `min_app_version`.
 pub const SCHEMA_2_MIN_APP: &str = "0.1.4";
 /// The first Sovngarde that reads schema 3 (`clean`).
 pub const SCHEMA_3_MIN_APP: &str = "0.1.5";
 /// The first Sovngarde that reads schema 4 (`pgpatcher`).
 pub const SCHEMA_4_MIN_APP: &str = "0.1.6";
+/// The first Sovngarde that reads schema 5 (`lod`).
+pub const SCHEMA_5_MIN_APP: &str = "0.1.8";
 /// The first Sovngarde whose options set JSON files and pick a preset pack ([`crate::listoptions`]).
 pub const JSON_OPTIONS_MIN_APP: &str = "0.1.7";
 /// The sources' folder of the list's own files.
@@ -313,6 +315,9 @@ pub struct ListSource {
     /// `[pgpatcher]`: PGPatcher runs on the player's PC after the mods.
     #[serde(default)]
     pub pgpatcher: Option<PgPatcherSpec>,
+    /// `[lod]`: the distant world and the grass cache, made on the player's PC.
+    #[serde(default)]
+    pub lod: Option<LodSpec>,
     pub game: GameTarget,
 }
 
@@ -337,6 +342,33 @@ pub struct PgPatcherSpec {
     pub version: String,
     /// The patchers it runs, as `curate pgpatcher` ran them in the lab.
     pub patchers: Vec<crate::pgpatcher::Patcher>,
+}
+
+/// The distant world and the grass cache, made on the player's PC by [`crate::lod`] (decision 0004). The list names
+/// the programs, not the app: one of them is an alpha that changes often, and a new version needs only a list update.
+/// The same shape in `modlist.toml` (`[lod]`, `[[lod.tool]]`) and in `manifest.json`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LodSpec {
+    /// One of each program the steps run.
+    #[serde(alias = "tool")]
+    pub tools: Vec<LodTool>,
+    /// The id of the mod with the ground past Skyrim's borders. The list installs it, and it is on only while the
+    /// ground is made.
+    #[serde(default, alias = "ground_only", skip_serializing_if = "Option::is_none")]
+    pub ground_only: Option<String>,
+}
+
+/// A program of the distant world, pinned like a mod: the exact file, its size and its BLAKE3.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LodTool {
+    pub program: crate::lod::Program,
+    /// As its author names it.
+    pub version: String,
+    pub source: Source,
+    pub size: u64,
+    pub blake3: String,
 }
 
 /// One plugin to clean, with the BLAKE3 of the original and of the cleaned copy.
@@ -503,6 +535,9 @@ pub struct Manifest {
     /// PGPatcher's run after the mods (schema 4).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pgpatcher: Option<PgPatcherSpec>,
+    /// The distant world, made after the mods (schema 5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lod: Option<LodSpec>,
 }
 
 /// One of the list's own files, in the manifest.
@@ -614,6 +649,17 @@ impl Manifest {
     /// The list runs PGPatcher, which only schema 4 can say.
     pub fn needs_schema_4(&self) -> bool {
         self.pgpatcher.is_some()
+    }
+
+    /// The list makes the distant world, which only schema 5 can say.
+    pub fn needs_schema_5(&self) -> bool {
+        self.lod.is_some()
+    }
+
+    /// The mod that is on only while the far ground is made.
+    pub fn ground_only(&self) -> Option<&ManifestMod> {
+        let id = self.lod.as_ref()?.ground_only.as_ref()?;
+        self.mods.iter().find(|m| &m.id == id)
     }
 
     /// The option that turns the mod `id` on and off, when it is optional.
@@ -737,8 +783,11 @@ pub fn build(
         files,
         clean: list.clean.clone(),
         pgpatcher: list.pgpatcher.clone(),
+        lod: list.lod.clone(),
     };
-    if manifest.needs_schema_4() {
+    if manifest.needs_schema_5() {
+        manifest.schema = 5;
+    } else if manifest.needs_schema_4() {
         manifest.schema = 4;
     } else if manifest.needs_schema_3() {
         manifest.schema = 3;
@@ -784,6 +833,9 @@ pub fn matches_sources(manifest: &Manifest, sources: &Sources) -> Result<()> {
     }
     if manifest.pgpatcher != list.pgpatcher {
         return stale("pgpatcher");
+    }
+    if manifest.lod != list.lod {
+        return stale("lod");
     }
     if manifest.mods.len() != sources.mods.len() {
         return stale("mods");
@@ -850,6 +902,16 @@ fn validate(manifest: &Manifest) -> Result<()> {
             )));
         }
     }
+    if manifest.needs_schema_5() {
+        if manifest.schema < 5 {
+            return Err(invalid("making the distant world (`lod`) needs schema 5".into()));
+        }
+        if crate::update::compare_versions(&manifest.min_app_version, SCHEMA_5_MIN_APP).is_lt() {
+            return Err(invalid(format!(
+                "min_app_version must be {SCHEMA_5_MIN_APP} or newer: older apps can't make the distant world"
+            )));
+        }
+    }
     let sets_json = manifest.options.iter().flat_map(|o| &o.choices).flat_map(|c| &c.ini).any(|v| is_json(&v.file));
     if sets_json && crate::update::compare_versions(&manifest.min_app_version, JSON_OPTIONS_MIN_APP).is_lt() {
         return Err(invalid(format!(
@@ -861,6 +923,9 @@ fn validate(manifest: &Manifest) -> Result<()> {
     }
     if let Some(pgpatcher) = &manifest.pgpatcher {
         validate_pgpatcher(pgpatcher)?;
+    }
+    if let Some(lod) = &manifest.lod {
+        validate_lod(lod, manifest)?;
     }
     validate_files(manifest)?;
     let mut ids = HashSet::new();
@@ -1070,6 +1135,41 @@ fn validate_pgpatcher(spec: &PgPatcherSpec) -> Result<()> {
     let mut seen = HashSet::new();
     if let Some(twice) = spec.patchers.iter().find(|p| !seen.insert(**p)) {
         return Err(invalid(format!("pgpatcher: {twice:?} appears twice")));
+    }
+    Ok(())
+}
+
+/// Each program once, from outside the list, with a size and a BLAKE3. The ground-only mod is one of the list's, and
+/// no option turns it on.
+fn validate_lod(spec: &LodSpec, manifest: &Manifest) -> Result<()> {
+    for program in crate::lod::Program::ALL {
+        let count = spec.tools.iter().filter(|t| t.program == program).count();
+        if count != 1 {
+            return Err(invalid(format!("lod: name {} once, not {count} times", program.name())));
+        }
+    }
+    for tool in &spec.tools {
+        let name = tool.program.name();
+        if tool.version.trim().is_empty() {
+            return Err(invalid(format!("lod: name {name}'s version")));
+        }
+        match &tool.source {
+            Source::Nexus(_) => {}
+            Source::Url(url) if url.link.starts_with("https://") => {}
+            Source::Url(_) => return Err(invalid(format!("lod: {name}'s link must start with https://"))),
+            Source::Bundled(_) => return Err(invalid(format!("lod: {name} can't ship inside the list"))),
+        }
+        if tool.size == 0 || tool.blake3.len() != 64 || !tool.blake3.chars().all(|c| c.is_ascii_hexdigit()) {
+            return Err(invalid(format!("lod: {name} needs its exact size and BLAKE3")));
+        }
+    }
+    if let Some(id) = &spec.ground_only {
+        if !manifest.mods.iter().any(|m| &m.id == id) {
+            return Err(invalid(format!("lod: the list has no mod '{id}' (ground_only)")));
+        }
+        if manifest.option_of(id).is_some() {
+            return Err(invalid(format!("lod: '{id}' (ground_only) can't belong to an option too")));
+        }
     }
     Ok(())
 }
@@ -1756,6 +1856,51 @@ patchers = [\"truepbr\", \"parallax\", \"hair-flow-map\"]
         let mut stale = sources.clone();
         stale.list.pgpatcher = None;
         assert!(matches_sources(&built, &stale).unwrap_err().to_string().contains("pgpatcher"));
+    }
+
+    #[test]
+    fn the_distant_world_needs_schema_5_and_each_program_once() {
+        let dir = tempfile::tempdir().unwrap();
+        schema_2_list(dir.path());
+        let path = dir.path().join("modlist.toml");
+        let text = std::fs::read_to_string(&path)
+            .unwrap()
+            .replace("min_app_version = \"0.1.4\"", "min_app_version = \"0.1.8\"");
+        let hash = "a".repeat(64);
+        let tool = |program: &str, source: &str| {
+            format!(
+                "[[lod.tool]]\nprogram = \"{program}\"\nversion = \"1\"\nsource = {{ {source} }}\nsize = 5\n\
+                 blake3 = \"{hash}\"\n\n"
+            )
+        };
+        let spec = [
+            "[lod]\n\n".to_string(),
+            tool("faster-ngio", "nexus = { mod = 1, file = 2 }"),
+            tool("xlodgen", "url = { link = \"https://example.com/x.7z\", version = \"1\" }"),
+            tool("dyndolod", "nexus = { mod = 3, file = 4 }"),
+            "[game]".to_string(),
+        ]
+        .concat();
+        std::fs::write(&path, text.replace("[game]", &spec)).unwrap();
+        let sources = load_sources(dir.path()).unwrap();
+        let (built, _) = build(&sources, None, &mut resolve_test).unwrap();
+        assert_eq!(built.schema, 5);
+        matches_sources(&built, &sources).unwrap();
+        assert_eq!(parse(&to_json(&built).unwrap()).unwrap(), built);
+
+        let refused = |change: &dyn Fn(&mut Manifest)| {
+            let mut other = built.clone();
+            change(&mut other);
+            parse(&to_json(&other).unwrap()).unwrap_err().to_string()
+        };
+        assert!(refused(&|m| m.min_app_version = "0.1.7".into()).contains("0.1.8"));
+        assert!(refused(&|m| m.schema = 4).contains("schema 5"));
+        assert!(refused(&|m| drop(m.lod.as_mut().unwrap().tools.pop())).contains("DynDOLOD once"));
+        assert!(refused(&|m| m.lod.as_mut().unwrap().tools[0].blake3 = "ab".into()).contains("BLAKE3"));
+        assert!(refused(&|m| m.lod.as_mut().unwrap().ground_only = Some("nowhere".into())).contains("nowhere"));
+        let mut stale = sources.clone();
+        stale.list.lod = None;
+        assert!(matches_sources(&built, &stale).unwrap_err().to_string().contains("lod"));
     }
 
     #[test]

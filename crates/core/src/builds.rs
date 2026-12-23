@@ -13,7 +13,7 @@ use serde::Serialize;
 use crate::ini::IniDocument;
 use crate::mo2::ModEntry;
 use crate::workspace::Layout;
-use crate::{clean, gametest, graphics, lab, listoptions, manifest, mo2, modlist, pgpatcher};
+use crate::{clean, gametest, generated, graphics, lab, listoptions, manifest, mo2, modlist};
 
 /// Both builds, merged.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -195,10 +195,10 @@ pub fn overview(layout: &Layout) -> Builds {
 }
 
 /// The mods Sovngarde makes on the player's PC, from the game and the list: the list's settings, the cleaned
-/// masters (decision 0002) and PGPatcher's output (decision 0003). They sit where they must load, outside the list's
+/// masters (decision 0002), and what PGPatcher (decision 0003) and the distant world's programs (decision 0004) make. They sit where they must load, outside the list's
 /// sections. The player's own settings mod and the in-world test's mods aren't shown at all.
 pub fn is_own(name: &str) -> bool {
-    [listoptions::LIST_MOD, clean::MOD_NAME, pgpatcher::OUTPUT_DEFAULT, pgpatcher::OUTPUT_CANDIDATE].contains(&name)
+    [listoptions::LIST_MOD, clean::MOD_NAME].contains(&name) || generated::is_output_mod(name)
 }
 
 /// A profile's separators, highest priority first, and the section of each mod (by lowercase name).

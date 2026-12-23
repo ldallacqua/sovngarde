@@ -6,7 +6,8 @@
 # It only touches programs started after it, and never gives a window the focus. With one monitor it does nothing.
 param(
     [double]$Minutes = 15,
-    [string[]]$Names = @('ModOrganizer', 'SSEEdit', 'SSEEdit64', 'PGPatcher')
+    [string[]]$Names = @('ModOrganizer', 'SSEEdit', 'SSEEdit64', 'PGPatcher', 'FasterNGIO', 'xLODGenx64', 'LODGenx64', 'Texconvx64',
+        'TexGenx64', 'DynDOLODx64')
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @'

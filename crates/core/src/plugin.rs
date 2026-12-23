@@ -15,6 +15,7 @@ use crate::{Error, Result};
 const MASTER_FLAG: u32 = 0x1;
 const LIGHT_FLAG: u32 = 0x200;
 const COMPRESSED_FLAG: u32 = 0x0004_0000;
+const DELETED_FLAG: u32 = 0x20;
 /// A real header is a few KB. This only stops a broken file from making us read a lot.
 const MAX_HEADER: u32 = 1 << 20;
 /// Records and groups start with 24 bytes in Skyrim SE.
@@ -314,19 +315,8 @@ pub fn write_globals(path: &Path, globals: &[GlobalValue]) -> Result<()> {
         push_field(&mut fields, b"FLTV", &g.value.to_le_bytes());
         push_record(&mut records, b"GLOB", 0, (index << 24) | (g.form_id & 0x00FF_FFFF), &fields);
     }
-    let mut header = Vec::new();
-    let mut hedr = 1.7f32.to_le_bytes().to_vec();
-    // Records and groups, then the next free object ID.
-    hedr.extend_from_slice(&(globals.len() as u32 + 1).to_le_bytes());
-    hedr.extend_from_slice(&0x800u32.to_le_bytes());
-    push_field(&mut header, b"HEDR", &hedr);
-    push_field(&mut header, b"CNAM", b"Sovngarde\0");
-    for m in &masters {
-        push_field(&mut header, b"MAST", format!("{m}\0").as_bytes());
-        push_field(&mut header, b"DATA", &[0; 8]);
-    }
     let mut out = Vec::new();
-    push_record(&mut out, b"TES4", LIGHT_FLAG, 0, &header);
+    push_header(&mut out, LIGHT_FLAG, globals.len() as u32 + 1, &masters);
     push_group(&mut out, b"GLOB", &records);
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).at(parent)?;
@@ -334,13 +324,114 @@ pub fn write_globals(path: &Path, globals: &[GlobalValue]) -> Result<()> {
     std::fs::write(path, out).at(path)
 }
 
-fn push_field(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
+/// Where a record sits in a plugin's bytes.
+struct Place {
+    at: usize,
+    end: usize,
+    /// The groups around it, the outermost first: where each starts and ends.
+    groups: Vec<(usize, usize)>,
+    flags: u32,
+}
+
+fn find_record(bytes: &[u8], form_id: u32) -> Option<Place> {
+    let number = |at: usize| Some(u32::from_le_bytes(bytes.get(at..at + 4)?.try_into().unwrap()));
+    let mut groups: Vec<(usize, usize)> = Vec::new();
+    let mut at = HEADER_LEN + number(4)? as usize;
+    loop {
+        groups.retain(|(_, end)| at < *end);
+        let size = number(at + 4)? as usize;
+        if bytes.get(at..at + 4)? == b"GRUP" {
+            groups.push((at, at + size));
+            at += HEADER_LEN;
+            continue;
+        }
+        let end = at + HEADER_LEN + size;
+        if number(at + 12)? == form_id {
+            return (end <= bytes.len()).then(|| Place { at, end, groups, flags: number(at + 8).unwrap_or(0) });
+        }
+        at = end;
+    }
+}
+
+/// The plugin with `new` in the place of the record, and its groups' sizes right again.
+fn put_record(bytes: &[u8], place: &Place, new: &[u8]) -> Vec<u8> {
+    let (mut at, mut end) = (place.at, place.end);
+    let mut groups = place.groups.clone();
+    if new.is_empty() {
+        // A group left with nothing in it goes too.
+        while let Some(&(start, stop)) = groups.last().filter(|(start, stop)| start + HEADER_LEN == at && *stop == end)
+        {
+            (at, end) = (start, stop);
+            groups.pop();
+        }
+    }
+    let mut out = [&bytes[..at], new, &bytes[end..]].concat();
+    for (start, stop) in groups {
+        let size = (stop - start + new.len() - (end - at)) as u32;
+        out[start + 4..start + 8].copy_from_slice(&size.to_le_bytes());
+    }
+    out
+}
+
+/// The plugin in `bytes` without the `kind` field of one record, when `wrong` says so of its data. None when there's
+/// nothing to change. Everything else stays as it is, byte for byte.
+pub(crate) fn without_field(
+    bytes: &[u8],
+    form_id: u32,
+    kind: &[u8; 4],
+    wrong: impl Fn(&[u8]) -> bool,
+) -> Option<Vec<u8>> {
+    let place = find_record(bytes, form_id)?;
+    let mut data = bytes[place.at + HEADER_LEN..place.end].to_vec();
+    if place.flags & COMPRESSED_FLAG != 0 {
+        let mut unpacked = Vec::new();
+        flate2::read::ZlibDecoder::new(data.get(4..)?).read_to_end(&mut unpacked).ok()?;
+        data = unpacked;
+    }
+    let mut record = bytes[place.at..place.at + HEADER_LEN].to_vec();
+    let mut dropped = false;
+    each_field(&data, |k, field| {
+        if k == kind && wrong(field) {
+            dropped = true;
+        } else {
+            push_field(&mut record, k.try_into().unwrap(), field);
+        }
+    });
+    let size = (record.len() - HEADER_LEN) as u32;
+    record[4..8].copy_from_slice(&size.to_le_bytes());
+    record[8..12].copy_from_slice(&(place.flags & !COMPRESSED_FLAG).to_le_bytes());
+    dropped.then(|| put_record(bytes, &place, &record))
+}
+
+/// The plugin in `bytes` without a record it has flagged as deleted. None when it has no such record.
+pub(crate) fn without_deleted(bytes: &[u8], form_id: u32) -> Option<Vec<u8>> {
+    let place = find_record(bytes, form_id).filter(|p| p.flags & DELETED_FLAG != 0)?;
+    Some(put_record(bytes, &place, &[]))
+}
+
+/// A plugin's first record. `count`: its records and groups.
+pub(crate) fn push_header(out: &mut Vec<u8>, flags: u32, count: u32, masters: &[&str]) {
+    let mut header = Vec::new();
+    let mut hedr = 1.7f32.to_le_bytes().to_vec();
+    hedr.extend_from_slice(&count.to_le_bytes());
+    // The next free object ID.
+    hedr.extend_from_slice(&0x800u32.to_le_bytes());
+    push_field(&mut header, b"HEDR", &hedr);
+    push_field(&mut header, b"CNAM", b"Sovngarde\0");
+    for m in masters {
+        push_field(&mut header, b"MAST", format!("{m}\0").as_bytes());
+        push_field(&mut header, b"DATA", &[0; 8]);
+    }
+    push_record(out, b"TES4", flags, 0, &header);
+}
+
+pub(crate) fn push_field(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
     out.extend_from_slice(kind);
     out.extend_from_slice(&(data.len() as u16).to_le_bytes());
     out.extend_from_slice(data);
 }
 
-fn push_record(out: &mut Vec<u8>, kind: &[u8; 4], flags: u32, form_id: u32, fields: &[u8]) {
+pub(crate) fn push_record(out: &mut Vec<u8>, kind: &[u8; 4], flags: u32, form_id: u32, fields: &[u8]) {
     out.extend_from_slice(kind);
     out.extend_from_slice(&(fields.len() as u32).to_le_bytes());
     out.extend_from_slice(&flags.to_le_bytes());
@@ -352,7 +443,7 @@ fn push_record(out: &mut Vec<u8>, kind: &[u8; 4], flags: u32, form_id: u32, fiel
 }
 
 /// A top-level group of `kind` records.
-fn push_group(out: &mut Vec<u8>, kind: &[u8; 4], records: &[u8]) {
+pub(crate) fn push_group(out: &mut Vec<u8>, kind: &[u8; 4], records: &[u8]) {
     out.extend_from_slice(b"GRUP");
     out.extend_from_slice(&((HEADER_LEN + records.len()) as u32).to_le_bytes());
     out.extend_from_slice(kind);

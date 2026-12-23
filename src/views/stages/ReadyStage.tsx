@@ -27,6 +27,7 @@ import { EASE_OUT_EXPO, bouncy } from "@/lib/motion";
 import { useStore } from "@/lib/store";
 import { CANDIDATE_PROFILE, type Candidate, type ListUpdate } from "@/lib/types";
 import { GameSummaryLine } from "../game/GameSummary";
+import { DistantWorldCard } from "./DistantWorld";
 import { StageShell, useStage } from "./StageShell";
 import { StartupTestLink, StartupTestPanel } from "./StartupTest";
 import { WorldTestPanel } from "./WorldTest";
@@ -62,6 +63,8 @@ export function ReadyStage() {
   const ready = state === "done";
   // While a test runs, the game is the test's: the Play buttons wait, and nothing reads as "playing".
   const testing = useStore((s) => s.gameTest.running || s.worldTest.running);
+  // The distant world's programs need the game and MO2 closed.
+  const making = useStore((s) => s.running && s.runningStep === "distant-world");
   const playing = session?.gameRunning === true && !testing;
   const candidate = status.candidate;
   const candidateRunning = playing && session?.profile === CANDIDATE_PROFILE;
@@ -89,7 +92,7 @@ export function ReadyStage() {
   ];
 
   const play = async (build: Build) => {
-    if (!backend || playing || launching || testing) return;
+    if (!backend || playing || launching || testing || making) return;
     setLaunching(build);
     try {
       await (build === "candidate" ? backend.playCandidate() : backend.playGame());
@@ -119,7 +122,7 @@ export function ReadyStage() {
             <Embers />
             <PlayButton
               state={playState}
-              blocked={launching === "candidate" || testing}
+              blocked={launching === "candidate" || testing || making}
               onClick={() => void play("release")}
               label={t(playState === "playing" ? "ready.playing" : playState === "launching" ? "ready.launching" : "ready.play")}
             />
@@ -130,7 +133,7 @@ export function ReadyStage() {
             )}
             <AnimatePresence mode="wait" initial={false}>
               <motion.p
-                key={testing ? "testing" : candidateRunning ? "candidate" : playing ? "playing" : "steam"}
+                key={testing ? "testing" : making ? "making" : candidateRunning ? "candidate" : playing ? "playing" : "steam"}
                 aria-live="polite"
                 initial={{ opacity: 0, y: 4 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -138,7 +141,7 @@ export function ReadyStage() {
                 transition={{ duration: 0.25 }}
                 className="relative max-w-[440px] text-center text-[12.5px] text-snow-300"
               >
-                {t(testing ? "ready.testingHint" : candidateRunning ? "ready.candidate.runningHint" : playing ? "ready.playingHint" : "ready.steam")}
+                {t(testing ? "ready.testingHint" : making ? "ready.distant.playHint" : candidateRunning ? "ready.candidate.runningHint" : playing ? "ready.playingHint" : "ready.steam")}
               </motion.p>
             </AnimatePresence>
             <GameSummaryLine settings={status.settings} />
@@ -146,12 +149,12 @@ export function ReadyStage() {
               <CandidatePlay
                 candidate={candidate}
                 state={candidateState}
-                blocked={(playing && !candidateRunning) || launching === "release" || testing}
+                blocked={(playing && !candidateRunning) || launching === "release" || testing || making}
                 onClick={() => void play("candidate")}
               />
             )}
             <div className={clsx("relative flex gap-3", candidate && "mt-2")}>
-              <Button variant="secondary" icon={session?.mo2Running ? AppWindow : Rocket} onClick={() => void backend?.openMo2()}>
+              <Button variant="secondary" icon={session?.mo2Running ? AppWindow : Rocket} disabled={making} onClick={() => void backend?.openMo2()}>
                 {t(session?.mo2Running ? "ready.showMo2" : "ready.openMo2")}
               </Button>
               <Button variant="secondary" icon={BrainCircuit} onClick={() => setView("bridge")}>
@@ -189,6 +192,15 @@ export function ReadyStage() {
                 void run(["modlist"]);
               }}
             />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence initial={false}>
+        {/* An update or PGPatcher comes first: both change what the distant world is made from. */}
+        {ready && !status.modlistUpdate && status.distantWorld && (making || status.pgpatcher === null || status.pgpatcher === "current") && (
+          <motion.div key="distant-world" variants={lateCard} initial="enter" animate="center" exit="exit" className="overflow-hidden">
+            <DistantWorldCard view={status.distantWorld} disabled={running || playing || testing || launching !== null} />
           </motion.div>
         )}
       </AnimatePresence>

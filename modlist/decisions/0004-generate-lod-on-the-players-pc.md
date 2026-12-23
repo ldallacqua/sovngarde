@@ -1,6 +1,6 @@
 # 0004. Generate LOD on the player's PC, with no clicks
 
-- **Status:** proposed
+- **Status:** accepted (the owner said yes on 2026-12-22). No published list uses it yet.
 - **Date:** 2026-12-22
 - **Summary:** Sovngarde makes the grass cache and the distant world on the player's PC, driving FasterNGIO, xLODGen,
   TexGen and DynDOLOD itself, each into its own output mod.
@@ -37,6 +37,9 @@ Run them on the player's PC.
 4. TexGen.
 5. DynDOLOD, with its occlusion plugin.
 
+Before them, the records Creation Club content needs from a newer `Update.esm` are added
+([MODLIST.md](../../docs/MODLIST.md), "The distant world"): DynDOLOD stops at a plugin that names a missing record.
+
 A step runs only when what it reads changed. Each keeps its own fingerprint, record and progress, as PGPatcher does,
 and no fingerprint counts another generator's output mod or plugins as one of the player's mods.
 
@@ -61,8 +64,10 @@ and no fingerprint counts another generator's output mod or plugins as one of th
 
 ### What the player sees
 
-- One "Distant world" row in the Mod list stage: the step it's on, its progress, and the time so far.
-- The game can be played before it runs, and a failure never blocks Play.
+- A "distant world" card on the Ready screen, with the step it's on, its progress and the time so far. It's a
+  pipeline step of its own, after the list is installed.
+- The game can be played before it runs, and a failure never blocks Play. Play waits only while it's being made: the
+  game and the tools can't share the mod folders.
 - Quality follows the graphics preset: DynDOLOD's Low, Medium or High.
 
 ## Consequences
@@ -71,7 +76,17 @@ and no fingerprint counts another generator's output mod or plugins as one of th
   silently on a profile that has saves: it asks first.
 - **The manifest and the installer:** a new schema for the tools and their settings, a new progress phase, and the
   UI review for the Mod list and Ready stages.
-- **Time and disk:** possibly more than an hour and many gigabytes. Measured in the lab before release.
+- **Time and disk:** measured in the lab on 2026-12-22, at the High preset on a Ryzen 7 9800X3D. A slower PC may take
+  more than an hour. DynDOLOD's work files took 15 GB at most, so Sovngarde asks for 25 GB free before that step.
+
+  | Step | Time | Output |
+  |---|---|---|
+  | Grass cache | 12 s | 365 MB, 40 worlds |
+  | Ground (xLODGen) | 11 min 23 s | 2.4 GB, 14 worlds |
+  | PGPatcher | 42 s | (it already runs today) |
+  | TexGen | 2 min 46 s | 1.8 GB |
+  | DynDOLOD and Occlusion | 14 min 18 s | 6.9 GB, 15 worlds |
+  | Together | about 30 min | 11.5 GB |
 - **Other mods:** mods that only make sense with DynDOLOD are allowed. The "far" grass choice can come back.
 
 ## Confirmation
@@ -81,10 +96,33 @@ and no fingerprint counts another generator's output mod or plugins as one of th
 - The in-world test passes 16 of 16 on the candidate, and Overwrite gains no files.
 - Pictures from the same places, before and after, show the ground, trees and mountains matching near and far.
 
+The lab met all four on 2026-12-22. The in-world test passed 16 of 16 and its save loaded, with no new file in Overwrite.
+Pictures from 14 places, same spot, hour and weather, show forests on the far mountains and rock instead of a white blur.
+Not measured: the frame rate, and a save made before the distant world.
+
 ## Revisit when
 
 - DynDOLOD gets an autorun switch, or its windows change.
 - AnvilLOD, or another command-line generator, is used by established lists.
+
+## What the tools do that nobody wrote down
+
+Seen in the lab on 2026-12-22, with xLODGen v132 and DynDOLOD 222.1:
+
+- xLODGen's log window answers with ANSI bytes. TexGen's and DynDOLOD's answer with normal text. The log files of
+  TexGen and DynDOLOD are written only when they close, so the window is read while they run.
+- All three read the Steam folder unless the command line names the game, the INIs, the plugin list and the output.
+- TexGen refuses an output folder named "textures".
+- DynDOLOD ticks no world the first time, and nothing outside it can read the ticks. Sovngarde turns every world on,
+  then checks the settings file DynDOLOD saves, before the long part starts.
+- DynDOLOD puts itself back to normal priority, so Sovngarde lowers it again while it runs.
+- DynDOLOD writes its plugins after "Save and Exit", for some seconds with no window. Asked to close then, it leaves
+  them empty. Sovngarde waits for it to leave by itself, then reads each plugin to its end.
+- DynDOLOD writes `DynDOLOD.esm` into the game's data first, which is MO2's Overwrite. Stopped before the end, it leaves
+  the plugin there and refuses the next run. Sovngarde moves it to its own state folder, before and after each run.
+- DynDOLOD's error box leaves out the first sentence of the error. The log window has it whole.
+- At the end DynDOLOD opens its summary page in the browser. No setting stops that.
+- PGPatcher's plugin has the master flag, so its place is after the last master, not after the last plugin.
 
 ## Evidence
 

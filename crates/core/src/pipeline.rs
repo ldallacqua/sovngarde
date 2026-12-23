@@ -20,6 +20,7 @@ use crate::game::{self, Edition, GameInstall, GameStore};
 use crate::graphics;
 use crate::listfeed;
 use crate::listoptions;
+use crate::lod;
 use crate::manifest::Manifest;
 use crate::mo2;
 use crate::modlist;
@@ -43,11 +44,13 @@ pub struct RunOptions {
     pub screen_resolution: Option<(u32, u32)>,
     /// Where the Steam sign-in for the downgrade happens.
     pub login_surface: LoginSurface,
+    /// The player said yes to new distant world plugins on the saves they have (`lod::world`).
+    pub change_saves: bool,
 }
 
 impl Default for RunOptions {
     fn default() -> Self {
-        Self { screen_resolution: None, login_surface: LoginSurface::App }
+        Self { screen_resolution: None, login_surface: LoginSurface::App, change_saves: false }
     }
 }
 
@@ -111,7 +114,9 @@ pub fn run_steps(
     let _lock = RunLock::acquire(&layout)?;
     for &step in steps {
         let mut state = WorkspaceState::load(&layout);
-        if step != StepId::Finalize && state.step_status(StepId::Finalize) == StepStatus::Failed {
+        if !matches!(step, StepId::Finalize | StepId::DistantWorld)
+            && state.step_status(StepId::Finalize) == StepStatus::Failed
+        {
             state.steps.remove(&StepId::Finalize);
             state.save(&layout)?;
         }
@@ -161,6 +166,7 @@ fn run_step(
         StepId::Modlist => step_modlist(settings, layout, ctx),
         StepId::Ini => step_ini(settings, layout, options, ctx, state),
         StepId::Finalize => step_finalize(settings, layout, ctx),
+        StepId::DistantWorld => step_distant_world(settings, layout, options, ctx),
     }
 }
 
@@ -502,6 +508,9 @@ fn step_modlist(settings: &Settings, layout: &Layout, ctx: &StepContext) -> Resu
 /// otherwise puts it back on top, where placing the list's mods may have moved it from. A list without
 /// `[pgpatcher]` turns an output an older list made off. Some(run) when it ran.
 fn run_pgpatcher(ctx: &StepContext, layout: &Layout, manifest: &Manifest) -> Result<Option<pgpatcher::Run>> {
+    if manifest.lod.is_none() && lod::world::retire(layout)? {
+        ctx.info("Turned the distant world's mods off: the list no longer makes one");
+    }
     let Some(spec) = &manifest.pgpatcher else {
         if pgpatcher::retire(layout, MO2_PROFILE)? {
             ctx.info(format!("Turned {} off: the list no longer runs PGPatcher", pgpatcher::OUTPUT_DEFAULT));
@@ -524,6 +533,42 @@ fn run_pgpatcher(ctx: &StepContext, layout: &Layout, manifest: &Manifest) -> Res
         "PGPatcher {PGPATCHER_VERSION} patches the list's meshes for its PBR textures. This takes minutes."
     ));
     pgpatcher::run(ctx, layout, MO2_PROFILE, &spec.patchers).map(Some)
+}
+
+/// The distant world of the installed list (decision 0004): what is missing or out of date, in order. A step of its
+/// own, after the final checks: the game plays without it, so neither its hour nor its failure holds Play back.
+fn step_distant_world(
+    settings: &Settings,
+    layout: &Layout,
+    options: &RunOptions,
+    ctx: &StepContext,
+) -> Result<Outcome> {
+    let manifest = listfeed::current()?;
+    let Some(spec) = &manifest.lod else {
+        return skipped(format!("{} {} doesn't make a distant world", manifest.name, manifest.version));
+    };
+    if !modlist::status(layout, &manifest).mods_current {
+        return Err(Error::Precondition(
+            "Install or update the mod list first: the distant world is made from its mods.".into(),
+        ));
+    }
+    let quality = lod::Quality::for_preset(settings.graphics_preset.concrete());
+    let before = lod::world::view(layout, MO2_PROFILE, spec, quality)?;
+    if before.current {
+        return skipped("The distant world matches your mods");
+    }
+    // Asked for only when a program has to come from there.
+    let key = if before.download_size > 0 { Some(nexus_download_key(settings)?) } else { None };
+    let how = lod::world::Options {
+        quality,
+        patchers: manifest.pgpatcher.as_ref().map(|p| p.patchers.as_slice()),
+        key: key.as_deref(),
+        change_saves: options.change_saves,
+    };
+    let ran = lod::world::make(ctx, layout, MO2_PROFILE, spec, &how)?;
+    let minutes = ran.iter().map(|r| r.seconds).sum::<u64>().div_ceil(60);
+    let bytes = ran.iter().map(|r| r.bytes).sum();
+    done(format!("The distant world is ready: {} in {minutes} min", human_bytes(bytes)))
 }
 
 fn step_ini(

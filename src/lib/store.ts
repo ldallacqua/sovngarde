@@ -107,7 +107,7 @@ interface StoreState {
   setView(view: View): void;
   goToStage(stage: StageId, fromUser?: boolean): void;
   acknowledge(stage: StageId, advance?: boolean): void;
-  run(steps: StepId[]): Promise<void>;
+  run(steps: StepId[], options?: { changeSaves?: boolean }): Promise<void>;
   cancel(): Promise<void>;
   saveSettings(patch: Partial<Settings>): Promise<void>;
   setLanguage(language: Language | null): Promise<void>;
@@ -311,7 +311,7 @@ export const useStore = create<StoreState>((set, get) => ({
     }
   },
 
-  async run(steps) {
+  async run(steps, options) {
     if (savingSettings) await settingsWrites;
     const { backend, running, status } = get();
     if (!backend || !status || running || steps.length === 0) return;
@@ -326,7 +326,7 @@ export const useStore = create<StoreState>((set, get) => ({
       liveStatus[s] = "pending";
       delete progress[s];
     }
-    if (steps.some((step) => step !== "finalize") && (liveStatus.finalize ?? status.steps.find((step) => step.id === "finalize")?.status) === "failed") {
+    if (steps.some((step) => step !== "finalize" && step !== "distant-world") && (liveStatus.finalize ?? status.steps.find((step) => step.id === "finalize")?.status) === "failed") {
       liveStatus.finalize = "pending";
       delete progress.finalize;
     }
@@ -334,7 +334,7 @@ export const useStore = create<StoreState>((set, get) => ({
     const log = get().log.filter((e) => e.step === null || !steps.includes(e.step));
     set({ running: true, liveStatus, progress, log, follow: true, qr: null, qrSignedIn: false });
     try {
-      await backend.startSetup(steps);
+      await backend.startSetup(steps, options?.changeSaves);
     } catch (e) {
       set({ running: false });
       get().toast("error", e instanceof Error ? e.message : String(e));

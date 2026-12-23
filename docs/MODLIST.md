@@ -80,6 +80,8 @@ changes. It needs five guard rails:
 - **Master files:** checked on a real install on 2026-12-02. The depot downgrade writes the 1.5.97 masters
   (`Skyrim.esm`, `Update.esm`, the DLC masters), not the 1.6 ones some community guides ("Best of Both Worlds")
   keep. The list's mods target those masters ([decision 0001](../modlist/decisions/0001-ussep-version.md)).
+  Six creations use 28 records that only the 1.6 `Update.esm` has. A list with `[lod]` gets them from the player's
+  Steam copy ("The distant world", below).
 
 ## Constraints to design around
 
@@ -211,6 +213,10 @@ Sovngarde 0.1.4 (`minAppVersion`). `modlist build` writes schema 1 for a list th
 apps keep reading it.
 
 **Schema 3.** A list with `clean` is `schema` 3 and needs Sovngarde 0.1.5.
+
+**Schema 4.** A list with `pgpatcher` is `schema` 4 and needs Sovngarde 0.1.6.
+
+**Schema 5.** A list with `lod` is `schema` 5 and needs Sovngarde 0.1.8.
 
 A `plain` install copies the archive's data folder into `MO2/mods/<name>/`. Two optional fields:
 
@@ -361,7 +367,7 @@ patchers = ["truepbr", "parallax", "complex-material", "parallax-to-cm", "fix-ss
 - **The `modlist` step,** last, after the mods, the load order and the list settings: when `Default`'s output
   isn't current (`pgpatcher::is_current`), it downloads the pinned PGPatcher into `Tools\PGPatcher` (GitHub release,
   size and BLAKE3 checked) if needed and runs it through MO2 into the mod "Sovngarde PGPatcher", nothing to click.
-  The output goes on top and its plugins last. When the mods are all in and only the output is out of date, the step
+  The output goes on top, `PGPatcher.esp` after the other masters and its other plugins last. When the mods are all in and only the output is out of date, the step
   runs PGPatcher alone. When it is current, the step only puts it back on top. A list without `[pgpatcher]` turns the
   output off (`pgpatcher::retire`).
 - The list counts as up to date only when the output is current (`ModlistStatus.upToDate`). The Mod list stage
@@ -371,6 +377,36 @@ patchers = ["truepbr", "parallax", "complex-material", "parallax-to-cm", "fix-ss
   (`pgpatcher::view` gives `ModlistStatus.pgpatcher`); then the files it patched and its warnings. Amber "Out of
   date" with "Run PGPatcher again" after a change in MO2; ember "Stopped" with the phase and "Open PGPatcher's log"
   when a run stopped. The Ready screen shows an amber card for both.
+
+### The distant world (built 2026-12-22; no published list uses it yet)
+
+`[lod]` in `modlist.toml` makes the grass cache and the distant world on the player's PC
+([decision 0004](../modlist/decisions/0004-generate-lod-on-the-players-pc.md)). The list pins the programs, not the
+app: DynDOLOD is an alpha that changes often, and a new version needs only a list update.
+
+```toml
+[lod]
+ground_only = "terrain-tamriel-extend"   # a mod of the list, on only while the ground is made
+
+[[lod.tool]]                             # one each: faster-ngio, xlodgen, dyndolod
+program = "dyndolod"
+version = "222.1"
+source = { nexus = { mod = 68518, file = 845098 } }
+size = 36648815
+blake3 = "…"
+```
+
+- **The `distant-world` step** runs last, after the Ready checks ([PIPELINE.md](PIPELINE.md)). The detail follows the
+  graphics preset: Low, Medium, and High for the rest.
+- **Records of a newer `Update.esm`** (`update_records.rs`): six Creation Club plugins use 28 records that version
+  1.5.97 lacks, and DynDOLOD refuses to start without them. The step copies them, with the models and textures of The
+  Cause's Ayleid ruins, from the player's Steam copy (only read) into the mod "Sovngarde Update Records", just above
+  the cleaned plugins. A Steam copy older than 1.6 is only a warning. The mod also has copies of three creations'
+  plugins (Farming, Fishing and Goldbrand) without a door's link and six deletions that name objects only the newer
+  masters have. DynDOLOD stops at those too, and in the game they never did anything.
+- **What the player sees:** a "distant world" card on the Ready screen, once the list and PGPatcher are up to date:
+  make it, its parts with their progress, what stopped it, or that it no longer matches the mods. When saves would
+  change, the button waits for the player's yes. `lod::world::view` gives `StatusReport.distantWorld`.
 
 ### List updates (built 2026-12-04)
 

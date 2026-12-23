@@ -374,6 +374,11 @@ Blackreach's weather among them). Simplicity of Sea still drops USSEP's flag on 
   walk in, with lit windows and stars. At 0 they are at 0.03, nearly black. **Decided (the
   owner, 2026-12-22, from the pictures): -2.5.** The list brings it with the `night-exposure` option. In the game with
   only the list's setting, three night views match the trial (brightness within 0.001), and noon is as before.
+- **Violet mountains, seen once** (2026-12-22): in one in-world tour with the distant world, two of three pictures of
+  Whiterun Stables, looking away from a low sun, have mountains in a strong blue violet that grows with distance. That
+  is how fog looks, and NAT III gives its sunny days a dark blue fog. The tour takes the weather the game picks, so
+  which weather it was is not known. Pairs with and without the distant world, same place, 8:00, in cloudy (blue
+  mountains in both) and in `10a234`, have the same colors: the distant world does not change them.
 - **A green cascade, seen once** (2026-12-22): at `Tamriel/8/-5@0`, one still view of seven has a flat green cascade
   under the bridge, unlike the river's color. Six others from the same spot don't, one of them also at noon. Perhaps
   the vanilla distant waterfall, still there right after arriving; not proven.

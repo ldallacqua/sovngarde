@@ -120,13 +120,14 @@ pub fn steps(place: usize, test: &str, label: &str, pose: &Pose, weather: u32) -
     let before = |command: String| step(command, label.to_owned(), None);
     let mut all =
         vec![before(if outdoors { format!("cow {}", test.replace('/', " ")) } else { format!("coc {test}") })];
-    if outdoors {
-        all.push(before(format!("fw {weather:x}")));
-    }
     let mut file = format!("still-{}", slug(test));
     if let Some(id) = pose.at {
         all.push(before(format!("player.moveto {id:08x}")));
         file += &format!("-{id:08x}");
+    }
+    // Last: the game picks a weather itself on arrival.
+    if outdoors {
+        all.push(before(format!("fw {weather:08x}")));
     }
     all.push(before(format!("player.setangle x {}", pose.pitch)));
     if pose.pitch != 0.0 {
@@ -226,8 +227,8 @@ pub(super) mod tests {
             commands(&all),
             [
                 "cow Tamriel 4 -12 ",
-                "fw 81a ",
                 "player.moveto 00001a2b ",
+                "fw 0000081a ",
                 "player.setangle x 5 ",
                 "player.setangle z 90 "
             ]

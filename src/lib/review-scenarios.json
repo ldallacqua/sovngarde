@@ -439,6 +439,60 @@
     "goal": "PGPatcher's last run stopped: see what the game misses without it, and run it again from here."
   },
   {
+    "id": "ready-distant-missing",
+    "stage": "ready",
+    "goal": "After the setup: learn what the distant world is and how long it takes, and start it or play without it.",
+    "scroll": "[data-review=ready-distant-world]"
+  },
+  {
+    "id": "ready-distant-runtime",
+    "stage": "ready",
+    "goal": "The distant world needs Microsoft's .NET: get it, check again, and know the game plays without it.",
+    "scroll": "[data-review=ready-distant-world]"
+  },
+  {
+    "id": "ready-distant-preparing-running",
+    "stage": "ready",
+    "goal": "The programs are being downloaded: see that it started, and cancel.",
+    "scroll": "[data-review=ready-distant-world]"
+  },
+  {
+    "id": "ready-distant-running",
+    "stage": "ready",
+    "goal": "The distant world is being made: see the step, the world, the time, why Play waits, and cancel.",
+    "scroll": "[data-review=ready-distant-world]"
+  },
+  {
+    "id": "ready-distant-patching-running",
+    "stage": "ready",
+    "goal": "PGPatcher runs between two steps of the distant world: see that it still works.",
+    "scroll": "[data-review=ready-distant-world]"
+  },
+  {
+    "id": "ready-distant-failed",
+    "stage": "ready",
+    "goal": "A step of the distant world stopped: see which and why, that the game still plays, and try again.",
+    "scroll": "[data-review=ready-distant-world]"
+  },
+  {
+    "id": "ready-distant-stale",
+    "stage": "ready",
+    "goal": "Mods changed after the distant world was made: make it again, or play as it is.",
+    "scroll": "[data-review=ready-distant-world]"
+  },
+  {
+    "id": "ready-distant-stale-saves",
+    "stage": "ready",
+    "goal": "Making the distant world again can break saves: understand that and say yes before it starts.",
+    "scroll": "[data-review=ready-distant-world]"
+  },
+  {
+    "id": "ready-distant-done",
+    "stage": "ready",
+    "goal": "The distant world is made: see that it matches the mods, and what each step took.",
+    "scroll": "[data-review=ready-distant-world]"
+  },
+  {
     "id": "ready-list-options-new",
     "stage": "ready",
     "goal": "After a list update that brought settings: see which ones, and open Game options to check them."

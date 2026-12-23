@@ -53,6 +53,8 @@ export const STEP_TO_STAGE: Record<StepId, StageId> = {
   modlist: "modlist",
   ini: "options",
   finalize: "ready",
+  // Made after setup, from the Ready stage's own card: it isn't one of the stages' steps, so it never holds Play back.
+  "distant-world": "ready",
 };
 
 export type StageState = "locked" | "available" | "running" | "done" | "failed";
@@ -149,7 +151,7 @@ export function stageState(
   const console = consoleDowngradeState(status, live);
   if (console && def.id === "apply") return console;
   if (console && def.id === "depots") return "available";
-  if (def.id === "ready" && (!status.ready || Object.entries(live).some(([step, state]) => step !== "finalize" && state === "running"))) return "locked";
+  if (def.id === "ready" && (!status.ready || Object.entries(live).some(([step, state]) => step !== "finalize" && step !== "distant-world" && state === "running"))) return "locked";
   const liveStatuses = def.steps.map((s) => live[s]);
   if (liveStatuses.includes("running")) return "running";
   if (isStageComplete(def.id, status, ack, live)) return "done";
