@@ -1,0 +1,14 @@
+name = "XEMI Utility"
+why = "Lets window and lamp glow follow the weather in Lumina's rooms."
+
+[source]
+# 1.7.0.0.
+nexus = { mod = 159084, file = 810289 }
+
+[install]
+kind = "plain"
+
+# Requires: address-library, and po3-tweaks for the distant world's lights. Lumina and window-shadows-ultimate need it.
+# Conflicts (checked 2026-12-30, list 0.8.0): no file in common with any other mod.
+# Load order: no plugin.
+# Save safety: safe for an existing save (an SKSE plugin; it adds no records).

@@ -1,5 +1,67 @@
 # Lighting for Community Shaders
 
+This note has two rounds. The newest is first: Lumina for interiors (2026-12-30), which replaced Lux, Lux Orbis, Lux CS
+and ISL Helper in list 0.8.0. The first round, which put Lux in the list, is below.
+
+## 2026-12-30: Lumina instead of Lux
+
+Question: the owner asked to replace the lighting setup with
+[Lumina - Advanced Lighting](https://www.nexusmods.com/skyrimspecialedition/mods/197082) (197082), and for its Effects 11
+preset.
+
+### Takeaway
+
+- **Lumina 1.0.5 is in the list**, with the "Default" templates and local shadows on. In the pictures its rooms are darker
+  than Lux's, the sun draws the windows on the floor, and firelight stays near the fire, the look the owner chose on
+  2026-12-22. The "Darker" templates were too dark [R: pictures].
+- **Lux, Lux CS and ISL Helper leave.** Lumina's page says Lumina doesn't work with Lux, and calls ISL Helper
+  "semi compatible" and not recommended [R].
+- **Lux Via stays.** It lights the roads and touches no interior, and Lumina's page doesn't name it. Without it, the
+  Riverwood road was dark at night, and three straight seams came back in the river: Northern Roads' Rocks Patch puts an
+  old water type back, and Northern Roads' Lux Via patch corrects it (`curate reverts`, 0 seams with it) [R].
+- **Lux Orbis leaves.** Lumina places its own lights on the lamps and fires of the towns. At 23:00 Whiterun, Riverwood
+  and Solitude were lit without Orbis, Solitude better than before [R: pictures]. With both, the same lamps would get two
+  lights. That is a guess from the files: the two weren't tested together. One loss: windows seen from outside at night
+  are whiter, without Orbis's gold.
+- **The Effects 11 preset is out.** It would replace Golden Hour's post-processing, its author calls it unsupported, and it
+  needs seven more files (191 MB). Its dependencies weren't downloaded.
+
+### What Lumina needs
+
+| Mod | Nexus mod / file | Version | BLAKE3 |
+|---|---|---|---|
+| Lumina | 197082 / 862840 | 1.0.5 | `e4f20806097a5e7ab19476018c0fb8aff617b09aa3989374a42265a69ef8db77` |
+| Luma Utility | 177961 / 832718 | 2.1.0.0 | `f1b0276800952d7ecdfe55dec1fb3c5f39f7d55b7db81e2cb3691514bbfef178` |
+| XEMI Utility | 159084 / 810289 | 1.7.0.0 | `95f45f6f204505cdbe8bbc747b9b89b602064cf8c80c619b0f9417f5d6cbc83d` |
+| Interior DALC Fix | 187914 / 793569 | 1.0.1 | `d73a4fe9ab27c1a9745737446ebe8f401ab4447ee1f47783895efd7b9216d6ec` |
+| Window Shadows Ultimate | 150494 / 852247 | 1.4.7 | `64c5f05f8a45a3adadb9197da8d1cbc5a4950b88697c4ae4e0959a44f3844a24` |
+
+- Interior DALC Fix and Window Shadows Ultimate are optional; Lumina's page recommends the first and has a patch for the
+  second [R].
+- **Local shadows.** Lumina ships the setting in its own Community Shaders pack, and Community Shaders 2.0 reads only the
+  packs in use, which here is Golden Hour. So the list has its own file, `lumina-local-shadows`, with Lumina's values in
+  Golden Hour's folder [R].
+- **Other mods with a choice for it:** CS Light has a Lumina set. Embers XD uses its standard plugins, not the Lux Orbis
+  ones. Vanaheimr's blending meshes use the vanilla version. The Northern Roads and Nordic Cut patch collections keep only
+  their Lux Via patches.
+- **Lumina Patches** (202844 / 862834) was read and left out: its patches are for town, dungeon and house mods the list
+  does not have.
+- **Load order:** one rule, `Lumina.esp` after `Embers XD.esp`, which Lumina's page asks for. Without it LOOT loads Embers
+  XD later and it undoes three of Lumina's records.
+- **LOOT says Window Shadows Ultimate needs Ambient Templates for Lighting Mods** (153425). Left out: Lumina brings its own
+  templates, and the tests passed without it.
+- **Fixes undone** (`curate reverts`): Lumina over the unofficial patch on 41 records and over Update.esm on 12, Window
+  Shadows Ultimate over the unofficial patch on 119. By type they are positions, states and weather links of references
+  these mods relight.
+
+### Not verified
+
+- Those undone records one by one, in SSEEdit.
+- The frame rate against Lux.
+- Every Creation Club house: Lumina has no patch for them, so they keep the game's own light.
+
+## 2026-12-05: Lux with Lux CS
+
 Checked 2026-12-05. Question: the owner asked to install in the release candidate the lighting mods that
 Wabbajack lists and collections with Community Shaders use most, confirming the old list's pick (Lux with Lux CS).
 Relevant parts of the list: Community Shaders 2.0.2 and its features, Particle Patch, USSEP, Assorted Mesh Fixes,
@@ -17,7 +79,7 @@ Sources:
 
 Marks: [R] read in the source, [O] the old list's research, [S] secondhand.
 
-## Takeaway
+### Takeaway
 
 - Lux with Lux CS is still the pick [R]. In Wabbajack lists with Community Shaders: Embers XD 39, Light Placer 38,
   CS Light 37, Lux Via 28, Lux 26, First person magic hand light fix 26, Lux Orbis 22, ISL Helper SKSE 22, Lux CS
@@ -68,7 +130,7 @@ required ("Save safety" below). CS Light 2.0.2 came out the same day, after the 
 | Embers XD 2K | 37085 / 821729 | 3.3.0 | 406,699,431 bytes | `418b072e06509ea9636d852998970fb02108aaf5d1d1015edbb2a397dd037fa7` |
 | Lux Via (main) | 63588 / 490662 | 2.2 | 1,401,865,276 bytes | `7b9790328377db7a069fe50e667f37c73bf023bf8bb0438c4d9c16457b75c69c` |
 
-## The mods
+### The mods
 
 - **Lux** (GGUNIT) relights interiors. **Lux Orbis** relights towns, forts and camps outside. **Lux Via** lights
   the roads between towns and reworks bridges and crossroads; it edits navmesh and landscape. Each has a patch hub
@@ -84,7 +146,7 @@ required ("Save safety" below). CS Light 2.0.2 came out the same day, after the 
   works in first person [R].
 - **Embers XD** (busybobo) overhauls fires and campfires. Its "Lux Orbis" plugin leaves exterior cells to Orbis [R].
 
-## Fit with this list
+### Fit with this list
 
 - **Game version:** two SKSE plugins, both with the 1.5.97 interface [R].
   - Light Placer: its FOMOD's "SSE v1.5.97" DLL, which exports `SKSEPlugin_Query`.
@@ -132,7 +194,7 @@ required ("Save safety" below). CS Light 2.0.2 came out the same day, after the 
   fires, and Lux Orbis's Alternate Start patch overrides the Tamriel worldspace record, so Dawnguard and
   HearthFires lose their large references there. Both small; no rule.
 
-## How each mod is installed
+### How each mod is installed
 
 **Sections** (MO2 priority, highest first): Lighting (new, between Shaders and Interface): Embers XD, First person
 magic hand light fix, CS Light, Lux CS, Lux Orbis - Patch Hub, Lux Orbis, Lux - Patch Hub, Lux - Main Plugin
@@ -176,7 +238,7 @@ above its main file.
   Plantation`. Left out: Solitude Braziers (needs Base Object Swapper, not in the list), the Forges and Lava
   Craters add-ons.
 
-## Not verified
+### Not verified
 
 - Lux CS 2.6.0 and ISL Helper SKSE 1.0.6 with Community Shaders 2.0. The owner's test: towns and interiors at night,
   torches, campfires, magic in first person, and the Community Shaders log.

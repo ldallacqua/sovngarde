@@ -79,6 +79,10 @@ select = ['SSE v1.5.97 ("Special Edition")']
   writes the lab's sorted order there (MCP `curate_order`). Read what it reports as new, moved or left out.
 - **Requirements:** each one is in the list too, before it in the order when that matters.
 
+- **Same file, other installer choices (or `data`, `hide`):** give the mod another `name` too, for example
+  `CS Light (Lumina)`. The installer keeps a mod whose file and folder name haven't changed, so players who update
+  would stay with the old choices. Use the same folder name in the lab.
+
 ## 3. Bump the version
 
 - Until 1.0: raise the minor version (0.1.0 → 0.2.0) when mods are added, updated or removed. Raise the patch

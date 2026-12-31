@@ -1,4 +1,5 @@
-name = "Embers XD"
+# The name has "(Lumina)" so that a PC with list 0.7.0 installs it again: same file, other installer choices.
+name = "Embers XD (Lumina)"
 why = "New fires, campfires and embers, with Community Shaders flames."
 
 [source]
@@ -8,7 +9,7 @@ nexus = { mod = 37085, file = 821729 }
 [install]
 kind = "fomod"
 
-# The lab's choices, as recorded (2026-12-05). Every shown group needs an answer; 1 answer nothing.
+# The lab's choices, as recorded (2026-12-30). Every shown group needs an answer; 1 answer nothing.
 
 [[install.choices]]
 step = "Flames And Lights Customization"
@@ -28,7 +29,7 @@ select = ["100%"]
 [[install.choices]]
 step = "Plugin Selection"
 group = "Select One"
-select = ["Lux Orbis"]
+select = ["Standard (Master + ESP)"]
 
 [[install.choices]]
 step = "Add-On Selection"
@@ -43,17 +44,15 @@ select = ["Subtle Smoke"]
 [[install.choices]]
 step = "Compatibility Patches"
 group = "Select Required"
-select = ["Giant Campfires Cast Shadows", "Survival Mode", "Goldenhills Plantation"]
+select = ["Survival Mode", "Goldenhills Plantation"]
 
-# Plugins: Embers XD.esp (full), its Survival Mode and Goldenhills Plantation patches (light).
-# Choices: Community Shaders flames, no particle lights (CS Light and Light Placer place the lights; Lux CS ships an
-#   Embers Light Placer file), 100% intensity, the Lux Orbis plugin (exteriors stay Orbis's), subtle smoke, and
-#   the patches for giant campfire shadows, Survival Mode and Goldenhills Plantation. Left out: Solitude braziers
-#   (needs Base Object Swapper, not in the list), the forges and lava craters add-ons.
+# Plugins: Embers XD.esm, Embers XD.esp (full), its Survival Mode and Goldenhills Plantation patches (light).
+# Choices: Community Shaders flames, no particle lights (Lumina, CS Light and Light Placer place the lights), 100%
+#   intensity, the standard plugins, subtle smoke, and the patches for Survival Mode and Goldenhills Plantation. Left
+#   out: giant campfire shadows (Lumina lights them), Solitude braziers, the forges and lava craters add-ons.
 # Conflicts (checked 2026-12-05, list 0.4.0): wins over Particle Patch on 14 fire meshes; Particle Patch's author
 #   says to let other mods overwrite it.
 # Settings: iMaxDesired = 10000 under [Particles] in SkyrimPrefs.ini, as its page asks: the list's "particles"
 #   option. Its own Embers XD.ini sets the same.
-# Lux - Farmer patch wins over its Goldenhills Plantation patch on 4 fires (lux-patches).
-# Load order: Embers XD.esp before Lux Orbis's Embers XD patch (LOOT, no rule needed).
+# Load order: Embers XD.esp before Lumina.esp (the list's LOOT rule, as Lumina's page asks).
 # Save safety: safe for an existing save (its author: no scripts, safe to install and uninstall).

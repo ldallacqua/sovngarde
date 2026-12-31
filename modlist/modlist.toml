@@ -5,18 +5,19 @@
 # Format: docs/MODLIST.md ("Manifest format").
 
 name = "Sovngarde Starter"
-version = "0.7.0"
+version = "0.8.0"
 channel = "beta"
 # 0.1.8 makes the distant world ([lod] below, manifest schema 5). 0.1.7 sets values in JSON files and picks the shader
 # preset (sky-preset, interior-exposure and night-exposure below). 0.1.6 runs PGPatcher ([pgpatcher] below, manifest
-# schema 4). 0.1.5 cleans Bethesda's plugins ([clean] below, manifest schema 3). 0.1.4 reads hidden files (Lux Orbis's
-# `hide`). 0.1.3 reads the list's options ([[option]] below) and writes them at every Play. 0.1.2 checks the Visual
-# C++ runtime that Community Shaders and Crash Logger need, and knows `saves_from`.
+# schema 4). 0.1.5 cleans Bethesda's plugins ([clean] below, manifest schema 3). 0.1.4 reads hidden files (`hide`)
+# and the list's own files (`bundled`). 0.1.3 reads the list's options ([[option]] below) and writes them at every
+# Play. 0.1.2 checks the Visual C++ runtime that Community Shaders and Crash Logger need, and knows `saves_from`.
 min_app_version = "0.1.8"
 # Saves made with this version of the list or a newer one keep working. An older save needs a new game, and the
 # app says so before it updates (0.2.0 added USSEP and Live Another Life; 0.4.0 added the lighting mods, which
-# change cells a running save may have stored; 0.5.0 added the PBR set, whose roads, trees and snow do too).
-saves_from = "0.5.0"
+# change cells a running save may have stored; 0.5.0 added the PBR set, whose roads, trees and snow do too; 0.8.0
+# replaced Lux and Lux Orbis, whose plugins older saves use, with Lumina).
+saves_from = "0.8.0"
 
 # Load order of the list's own plugins. They load after the base game and every
 # Creation Club plugin in Skyrim.ccc. The curator sorts this list with LOOT when
@@ -24,15 +25,15 @@ saves_from = "0.5.0"
 plugins = [
   "Unofficial Skyrim Special Edition Patch.esp",
   "Natural Waterfalls.esp",
-  "Lux Orbis - Master plugin.esm",
   "Better Dynamic Snow SE - DisableRefs.esm",
-  "Lux - Resources.esp",
-  "Lux Via.esp",
-  "Lux - Master plugin.esm",
   "Cathedral - 3D Mountain Flowers.esp",
   "Natural Waterfalls - Blackreach.esp",
   "Natural Waterfalls - Dawnguard.esp",
   "Natural Waterfalls - Dragonborn.esp",
+  "Embers XD.esm",
+  "Lumina-Resources.esp",
+  "Lux - Resources.esp",
+  "Lux Via.esp",
   "SkyUI_SE.esp",
   "Particle Patch.esp",
   "SMIM-SE-Merged-All.esp",
@@ -40,51 +41,32 @@ plugins = [
   "TerrainHelper.esp",
   "Nature of the Wild Lands.esp",
   "NotWL - Nordic Cut.esp",
-  "Lux Via - plugin.esp",
-  "Lux Orbis.esp",
-  "Lux Orbis CS.esp",
   "NAT-ENB.esp",
+  "Lux Via - plugin.esp",
   "Northern Roads.esp",
   "Northern Roads - Rocks Patch.esp",
   "Northern Roads - Lux Via patch.esp",
   "Northern Roads - Collision and Placement Fix.esp",
   "Northern Roads - Additional Roads.esp",
   "IcyFixes.esp",
+  "Embers XD.esp",
+  "Lumina.esp",
   "Northern Roads - Floating Plants Fix.esp",
   "Nature of the Wild Lands - Northern Roads Patch.esp",
-  "Northern Roads - Lux Orbis Patch.esp",
   "Nature of the Wild Lands - Lux Via.esp",
   "NAT-ENB remove mist.esp",
   "Northern Roads - USSEP Additions.esp",
   "Northern Roads - CC Fishing patch.esp",
   "Northern Roads - CC Farming patch.esp",
-  "Lux Orbis - Saints and Seducers patch.esp",
-  "Lux Orbis - CC Fish patch.esp",
-  "Lux Orbis - Tundra Homestead patch.esp",
   "Nature of the Wild Lands - CC Tundra Homestead.esp",
-  "Lux Orbis - USSEP patch.esp",
-  "Lux Orbis - Farming CC patch.esp",
-  "Embers XD.esp",
-  "Lux Orbis - Embers XD patch.esp",
   "Northern Roads - CC Tundra Homestead patch.esp",
   "Northern Roads - CC The Cause patch.esp",
-  "Lux Orbis - Arms of Chaos CC.esp",
   "Northern Roads - CC Myrwatch patch.esp",
-  "Lux Orbis - Bow of Shadow CC.esp",
-  "Lux Orbis - Lord's Mail CC.esp",
-  "Lux Orbis - Saturalia CC.esp",
-  "Lux Orbis - Spell Knight Armor CC.esp",
-  "Northern Roads - CC Saints and Seducers patch.esp",
   "Northern Roads - Whiterun Collision Box Fix.esp",
-  "Lux Via - CC Farming Patch.esp",
-  "Lux Orbis - Goblins CC.esp",
-  "Embers XD - Patch - Goldenhills Plantation.esp",
-  "Embers XD - Patch - Survival Mode.esp",
   "Tomato's PBR Landscapes.esp",
   "Vanaheimr - Mines and Caves - PBR.esp",
   "TomatoRim PBR - Northern Roads.esp",
   "Better Dynamic Snow SE - No Glacier Snow.esp",
-  "Northern Roads - Blended Roads Solitude Bridge Fix.esp",
   "NotWL - Autumn Rift.esp",
   "Merethic Grasslands.esp",
   "Diverse Glowing Mushroom by Mari.esp",
@@ -102,40 +84,17 @@ plugins = [
   "Natural Waterfalls - Sounds.esp",
   "water mod.esp",
   "FOLIP.esp",
+  "Embers XD - Patch - Goldenhills Plantation.esp",
+  "Embers XD - Patch - Survival Mode.esp",
+  "Northern Roads - Blended Roads Solitude Bridge Fix.esp",
+  "Northern Roads - CC Saints and Seducers patch.esp",
+  "Lux Via - CC Farming Patch.esp",
   "Alternate Start - Live Another Life.esp",
-  "Lux Orbis - Alternate Start patch.esp",
   "Nature of the Wild Lands - Alternate Start Patch.esp",
   "Northern Roads - Alternate Start Live Another Life patch.esp",
-  "Lux.esp",
-  "Lux - USSEP patch.esp",
-  "Lux - Bittercup Patch.esp",
-  "Lux - Bloodchill Manor patch.esp",
-  "Lux - CC Fish patch.esp",
-  "Lux - Dawnfang CC.esp",
-  "Lux - Dead Mans Dread Patch.esp",
-  "Lux - Elite Crossbows.esp",
-  "Lux - Farmer patch.esp",
-  "Lux - Forgotten Seasons.esp",
-  "Lux - Ghosts of the Tribunal CC.esp",
-  "Lux - Goblins CC.esp",
-  "Lux - Goldbrand CC.esp",
-  "Lux - Hendraheim patch.esp",
-  "Lux - Live Another Life patch.esp",
-  "Lux - Nchuanthumz Dwarven Home patch.esp",
-  "Lux - Necrohouse patch.esp",
-  "Lux - Pets of Skyrim CC.esp",
-  "Lux - Saints and Seducers patch.esp",
-  "Lux - Shadowfoot Sanctum patch.esp",
-  "Lux - Staff of Hasedoki CC.esp",
-  "Lux - The Cause patch.esp",
-  "Lux - Tundra Homestead patch.esp",
-  "Lux - Umbra CC.esp",
-  "Lux - Vigil Enforcer CC.esp",
-  "Lux - HDR.esp",
-  "Lux CS - Bulbs.esp",
-  "Lux CS Templates - Default.esp",
-  "Northern Roads - Lux patch.esp",
-  "NotWL - Nordic Cut - Lux Patch.esp",
+  "Window Shadows Ultimate.esp",
+  "Window Shadows Ultimate Supplement.esp",
+  "Lumina - Window Shadows Ultimate Patch.esp",
   "CS Light.esp",
 ]
 
@@ -186,7 +145,6 @@ mods = [
   "cs-procedural-aurora",
   "cs-tree-wind",
   "ngio",
-  "isl-helper",
 ]
 
 # The PBR set, which PGPatcher patches on the player's PC ([pgpatcher] below). TomatoRim's ground over ERM's rocks
@@ -255,8 +213,9 @@ mods = [
   "tomato-pbr-ivy",
 ]
 
-# Lux for interiors, Lux Orbis for towns, Lux Via for roads, with Lux CS for Community Shaders, CS Light and Embers
-# XD. Each update sits right above its main file. Research: research/lighting.md.
+# Lumina for interiors and the lamps and fires of towns, Lux Via for roads, with CS Light and Embers XD. Each update
+# sits right above its main file. Lumina sits above Embers XD, as its page asks. Lumina and Lux don't work together:
+# only Lux Via, which touches no interior, stays. Research: research/lighting.md.
 [[section]]
 name = "Lighting"
 blurb = "Light for interiors, towns, roads and fires, made for Community Shaders."
@@ -266,15 +225,15 @@ mods = [
   "lux-via-plugin-update",
   "lux-resources-update",
   "lux-via-patches",
-  "lux",
-  "lux-plugin-update",
-  "lux-patches",
-  "lux-orbis",
-  "lux-orbis-patches",
-  "lux-cs",
+  "luma-utility",
+  "xemi-utility",
+  "interior-dalc-fix",
+  "window-shadows-ultimate",
   "cs-light",
   "magic-hand-light-fix",
   "embers-xd",
+  "lumina",
+  "lumina-local-shadows",
 ]
 
 # Faultier's PBR Skyrim over the PBR mods for the places it skips, as its page orders.
@@ -413,7 +372,7 @@ ini = [
 ]
 
 # Tree Wind's tip: let 200 trees move in the wind instead of the game's 40 (every game preset has 40). Tree Wind
-# itself stays off until the player turns it on in Community Shaders' menu (END).
+# itself is on once installed; Community Shaders' menu (END) turns it off.
 [[option]]
 id = "swaying-trees"
 name = "Trees in the wind"

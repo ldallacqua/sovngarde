@@ -1,0 +1,35 @@
+name = "Lumina"
+why = "New light for every interior: real shadows, dark corners, and light that stays near its lamps."
+
+[source]
+# 1.0.5 (Nexus page "Lumina - Advanced Lighting").
+nexus = { mod = 197082, file = 862840 }
+
+[install]
+kind = "fomod"
+
+[[install.choices]]
+step = "Templates"
+group = "Templates"
+select = ["Default"]
+
+[[install.choices]]
+step = "Lumina"
+group = "Candle Horn Addon"
+select = ["Yes"]
+
+[[install.choices]]
+step = "Lumina"
+group = "Patches"
+select = ["Window Shadows Ultimate"]
+
+# Requires: light-placer, luma-utility, xemi-utility, community-shaders. Not compatible with Lux (its page).
+# Choices: the "Default" templates. "Darker" was too dark in the lab's pictures (2026-12-30).
+# Conflicts (checked 2026-12-30, list 0.8.0): wins over NAT III's and Particle Patch's light beams, on purpose. Its
+#   page asks for its files above Embers XD's; they share none. Of NAT III's weathers it changes three, Blackreach's
+#   and Apocrypha's two, which it lights itself; the outdoor skies stay NAT III's.
+# It undoes 41 changes of the unofficial patch and 12 of Update.esm (`curate reverts`): mostly the position and state
+#   of lights it moves or turns off. Read by record type, not one by one in SSEEdit.
+# Load order: after Embers XD.esp, as its page asks (the list's LOOT rule).
+# Settings: local shadows come from lumina-local-shadows.
+# Save safety: new game required. It changes cells and references, which a running save may have stored.

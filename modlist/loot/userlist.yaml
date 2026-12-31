@@ -1,8 +1,8 @@
 plugins:
-  - name: 'Lux Orbis.esp'
+  - name: 'Lumina.esp'
     after:
-      - name: 'Lux Via - plugin.esp'
-        detail: 'Lux Via''s author: its light plugin loads near the bottom, but Orbis should win most conflicts (both edit Solitude''s vanilla lanterns). Without the rule, Lux Via - plugin.esp took 25 Orbis records (23 base objects) and 6 of Lux Orbis CS.esp; checked with curate records on 2026-12-05.'
+      - name: 'Embers XD.esp'
+        detail: 'Lumina''s page asks for it: Lumina was made with Embers XD. Without the rule LOOT loads Embers XD later, and it undoes three of Lumina''s records (two cells'' lighting and one object). Found with curate reverts on 2026-12-30.'
   - name: 'Northern Roads.esp'
     after:
       - name: 'NotWL - Nordic Cut.esp'

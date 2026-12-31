@@ -114,8 +114,8 @@ A mod's MO2 priority is its position in `modlist.toml`'s `mods = [...]`. The fir
 file conflicts. Place the trial mod in the lab where it will sit in that list, with MO2 closed:
 
 ```powershell
-sovngarde curate place "Lux" --section Lighting        # the end of the section: its highest priority
-sovngarde curate place "Lux Patch" --after "Lux"       # wins Lux's file conflicts
+sovngarde curate place "Lumina" --section Lighting     # the end of the section: its highest priority
+sovngarde curate place "Lumina Patch" --after "Lumina" # wins Lumina's file conflicts
 sovngarde curate place "Old Fix" --before "USSEP"      # loses to it
 ```
 

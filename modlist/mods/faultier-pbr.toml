@@ -8,7 +8,7 @@ nexus = { mod = 125308, file = 736780 }
 
 [install]
 kind = "plain"
-# Hidden: Whiterun's Lux window mask (Tomato's windows bring their own; the old list hid it too, with the owner's OK),
+# Hidden: Whiterun's window mask (Tomato's windows bring their own; the old list hid it too, with the owner's OK),
 # and four fire meshes where Embers XD's embers should show. PGPatcher still makes Embers XD's copies PBR.
 hide = [
   "meshes/clutter/giant/giantsmokestack01.nif",
@@ -22,6 +22,6 @@ hide = [
 #   places it skips, then this AIO over them, then PGPatcher's output.
 # Conflicts (checked 2026-12-07, list 0.5.0): wins on purpose over the game (655 meshes), USSEP (112), SMIM (101),
 #   Assorted Mesh Fixes (29), Particle Patch (20), Vanaheimr (60 textures), TomatoRim (45 files), Farmhouses (13), PBR
-#   Flora (8), Lux (5), Tomato's ivy (5) and Whiterun (4).
+#   Flora (8), Tomato's ivy (5) and Whiterun (4).
 # Load order: seven plugins, where LOOT sorts them.
 # Save safety: safe for an existing save, its page says: its plugins make no critical changes.

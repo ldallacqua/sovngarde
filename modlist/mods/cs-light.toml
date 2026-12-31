@@ -1,4 +1,5 @@
-name = "CS Light"
+# The name has "(Lumina)" so that a PC with list 0.7.0 installs it again: same file, other installer choices.
+name = "CS Light (Lumina)"
 why = "Gems, mushrooms, Dwemer lights and magic give off real light."
 
 [source]
@@ -8,74 +9,53 @@ nexus = { mod = 138443, file = 851229 }
 [install]
 kind = "fomod"
 
-# The lab's choices, as recorded (2026-12-05). Every shown group needs an answer; 4 answer nothing. 2.0.2's installer
-# starts with a new step, the lighting overhaul in use: "None" (the list has Lux) shows the same options 2.0.1 had,
-# and the choices below install 34 files, as 2.0.1's did (checked 2026-12-09).
+# The lab's choices, as recorded (2026-12-30): the installer's own set for Lumina. Every shown group needs an answer;
+# 4 answer nothing.
 
 [[install.choices]]
 step = "Main Lighting Overhaul"
 group = "Choose One"
-select = ["None"]
+select = ["Lumina"]
 
 [[install.choices]]
-step = "Main lights"
-group = "Soulgems"
-select = ["Regular soulgems"]
+step = "Lumina Options"
+group = "Soul Gems"
+select = ["Regular Soulgems"]
 
 [[install.choices]]
-step = "Main lights"
+step = "Lumina Options"
 group = "Potions"
 select = ["Dim"]
 
 [[install.choices]]
-step = "Main lights"
-group = "College of Winterhold"
-select = ["College Lights"]
-
-[[install.choices]]
-step = "Main lights"
+step = "Lumina Options"
 group = "Solstheim"
-select = ["Solstheim", "Stahlrim", "Spiders"]
+select = ["Solstheim","Stalhrim","Spiders"]
 
 [[install.choices]]
-step = "Main lights"
-group = "Afflicted"
-select = ["Goop"]
-
-[[install.choices]]
-step = "Main lights"
+step = "Lumina Options"
 group = "Ayleid"
 select = ["Ruins"]
 
 [[install.choices]]
-step = "Main lights"
+step = "Lumina Options"
 group = "Dawnguard DLC"
-select = ["Aetherial Artifacts", "Aetherium Shards", "Moon Crests", "Paragon Gems", "Caveworms"]
+select = ["Aetherial Artifacts","Aetherium Shards","Moon Crests","Paragon Gems","Caveworms"]
 
 [[install.choices]]
-step = "Main lights"
-group = "Dragonborn DLC"
-select = ["Staff Enchanters"]
-
-[[install.choices]]
-step = "Main lights"
+step = "Lumina Options"
 group = "Misc Effects and Lights"
-select = ["Misc Lights", "Misc Effects"]
+select = ["Misc Lights","Misc Effects"]
 
 [[install.choices]]
-step = "Main lights"
-group = "Meridia"
-select = ["Meridia"]
-
-[[install.choices]]
-step = "Main lights"
+step = "Lumina Options"
 group = "Misc"
-select = ["Clutter", "Standing Stones", "Falmer lights", "Motes", "Wisps", "Dwarven Spiders", "Ebonmere", "Glowing Mushrooms", "Nirnroot", "Blackreach", "Torchbugs and Blissbugs", "Deathbell"]
+select = ["Clutter","Standing Stones","Falmer Lights","Motes","Wisps","Dwarven Spiders","Ebonmere","Torchbugs and Blissbugs","Deathbell"]
 
 [[install.choices]]
 step = "Anniversary Edition"
 group = "Creations"
-select = ["Ghosts of the Tribunal", "Saints and Seducers"]
+select = ["Ghosts of the Tribunal","Saints and Seducers"]
 
 [[install.choices]]
 step = "Mods"
@@ -104,10 +84,9 @@ select = []
 
 # Requires: light-placer, community-shaders.
 # Plugin: CS Light.esp (light), the hand light plugin.
-# Choices: every option its installer recommends, regular soul gems and dim potions. Left out: Furniture (Lux CS
-#   has its own furniture lights), interior window lights (Lux has its own), the Light Placer magic add-ons, and
-#   patches for mods not in the list.
-# Conflicts (checked 2026-12-05, list 0.4.0): CS Light wins the magic hand light fade over Lux, Orbis and Via, as
-#   meant.
+# Choices: the installer's Lumina options, which leave out the lights Lumina places itself; regular soul gems and dim
+#   potions, as before. Left out: interior window lights (Window Shadows Ultimate has them), the Light Placer magic
+#   add-ons, and patches for mods not in the list.
+# Conflicts (checked 2026-12-30, list 0.8.0): no file in common with Lumina.
 # Load order: CS Light.esp last (LOOT, no rule needed).
 # Save safety: safe for an existing save (no scripts; it changes light values).

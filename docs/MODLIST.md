@@ -489,7 +489,7 @@ ini = [{ file = "SkyrimPrefs.ini", section = "Trees", key = "uiMaxSkinnedTreesTo
 - **One choice.** An option with a single choice is a setting the list always makes, such as NGIO's grass settings
   (`grass-distance`, 0.3.2). It is written like any other, but the Game tab doesn't show it and an update doesn't
   name it (Sovngarde 0.1.4; 0.1.3 shows it with its one choice).
-- **Optional mods.** A choice can turn mods on: `mods = ["lux"]` on the choice. A mod an option names is optional:
+- **Optional mods.** A choice can turn mods on: `mods = ["lumina"]` on the choice. A mod an option names is optional:
   the list installs it like any other, and at each Play the choice in use enables its mods and disables the
   option's other mods in MO2, with their plugins. A plugin stays active while another enabled mod (or the game)
   has it. A mod belongs to one option at most. A choice may have no `ini` when its option turns mods.

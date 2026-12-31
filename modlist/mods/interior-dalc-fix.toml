@@ -1,0 +1,15 @@
+name = "Interior DALC Fix"
+why = "Removes the false sun that shines inside closed rooms."
+
+[source]
+# 1.0.1.
+nexus = { mod = 187914, file = 793569 }
+
+[install]
+kind = "plain"
+
+# Requires: address-library. Recommended on Lumina's page.
+# Conflicts (checked 2026-12-30, list 0.8.0): no file in common with any other mod.
+# Load order: no plugin.
+# Settings: its own INI, unchanged.
+# Save safety: safe for an existing save (an SKSE plugin; it adds no records).

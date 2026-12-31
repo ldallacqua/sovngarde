@@ -104,7 +104,8 @@ fn describes_an_update_from_the_lockfile() {
             folder: m.name.clone(),
             source: m.source.clone(),
             version: m.version.clone(),
-            blake3: String::new(),
+            // As the installer records it: the hash tells whether the list's own files changed.
+            blake3: m.blake3.clone().unwrap_or_default(),
             files: 1,
         })
         .collect();

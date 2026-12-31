@@ -79,7 +79,7 @@ seconds and with no program. **Run it after every sort.** It reports:
   river or lake. The plugin named has the wrong water. Fix each with a load order rule, and `modlist lint` warns
   while one is left. This is how Riverwood's seam of 2026-12-22 would have been caught, and it found two more.
 - **Fixes undone,** per pair of plugins: fields that are Skyrim.esm's again after Bethesda's own updates or the
-  unofficial patch changed them. A lead, not a verdict: Lux moves lights on purpose. `--plugin <name>` lists that
+  unofficial patch changed them. A lead, not a verdict: Lumina moves lights on purpose. `--plugin <name>` lists that
   plugin's records, `--all` every record.
 
 To see a place in the game, [visit it](../WORLD_TEST.md): `sovngarde test --world --candidate --visit

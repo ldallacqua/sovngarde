@@ -1,5 +1,5 @@
 name = "Tree Wind - Community Shaders"
-why = "Trees sway in the wind. Off until turned on in Community Shaders' menu."
+why = "Trees sway in the wind."
 
 [source]
 # 1.0.0.
@@ -12,5 +12,8 @@ kind = "plain"
 #   what it needs (shaders, settings).
 # Conflicts (checked 2026-12-02, list 0.3.0): no file in common with any other mod.
 # Load order: no plugin.
-# Settings: off until turned on in the menu (Landscape & Textures > Tree Wind). The page's tip, SkyrimPrefs.ini [Trees] uiMaxSkinnedTreesToRender=200, waits for list INI settings (`ini`).
+# Settings: on as soon as its file is installed (seen in 2.0.8, 2026-12-30). The page's tip, SkyrimPrefs.ini [Trees]
+#   uiMaxSkinnedTreesToRender=200, is the list's option `swaying-trees`.
+# Performance (measured 2026-12-30 with and without it, camera turning in Whiterun and Riverwood): the same CPU, and
+#   10 to 18 W more on the graphics card.
 # Save safety: safe for an existing save. Shaders don't write to the save.

@@ -1,5 +1,5 @@
 name = "Light Placer"
-why = "Puts lights on models from simple files. Lux CS and CS Light use it to light candles, gems and magic."
+why = "Puts lights on models from simple files. Lumina and CS Light use it to light candles, gems and magic."
 
 [source]
 # 5.2.0. Its installer has a DLL per game version.

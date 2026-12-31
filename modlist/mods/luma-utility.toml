@@ -1,0 +1,15 @@
+name = "Luma Utility"
+why = "Lets Lumina change a room's light without overwriting other mods' rooms."
+
+[source]
+# 2.1.0.0.
+nexus = { mod = 177961, file = 832718 }
+
+[install]
+kind = "plain"
+
+# Requires: address-library. Lumina needs it: it reads Lumina's Luma folder as the game loads.
+# Conflicts (checked 2026-12-30, list 0.8.0): no file in common with any other mod.
+# Load order: no plugin.
+# Tested: LumaUtil's log has one error, about an optional listener for a mod the list doesn't have.
+# Save safety: safe for an existing save (an SKSE plugin; it adds no records).

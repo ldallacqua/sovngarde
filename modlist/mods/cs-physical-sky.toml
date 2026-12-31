@@ -8,7 +8,7 @@ nexus = { mod = 199592, file = 860726 }
 
 [install]
 kind = "plain"
-# Since 0.2.1 the pack sets interior auto exposure to -4..0 (outside: -2..2.5), which leaves Lux's dark rooms flat and
+# Since 0.2.1 the pack sets interior auto exposure to -4..0 (outside: -2..2.5), which leaves dark rooms flat and
 # far too bright (the owner's test, 2026-12-09; 0.2.2 has the same file). Without it, interiors use the outside range.
 hide = ["SKSE/Plugins/CommunityShaders/Presets/Default Physical Sky/InteriorOnly/Default Physical Sky_PostProcessing.json"]
 

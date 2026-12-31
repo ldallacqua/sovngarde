@@ -9,7 +9,7 @@ nexus = { mod = 202189, file = 852758 }
 kind = "plain"
 
 # Requires: community-shaders, cs-physical-sky, cs-post-processing, nat-iii, remove-nat-mist and no-mountain-fogs (all
-#   in the list). Its page also asks for Helios (181533), left out: it edits interior light, as Lux does.
+#   in the list). Its page also asks for Helios (181533), left out: it edits interior light, as Lumina does.
 # Conflicts (checked 2026-12-22, list 0.6.0): no file in common with any other mod.
 # Load order: no plugin.
 # Settings: the list's sky-preset option picks it in Community Shaders, once. interior-exposure and night-exposure keep

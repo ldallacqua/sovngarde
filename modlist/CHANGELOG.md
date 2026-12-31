@@ -4,6 +4,48 @@ Each version says whether it's safe for an existing save. Changes are marked **A
 **Removed**, **Fixed** or **Changed** (settings), with the review's results under each one. How to write an entry:
 "Write the changelog" in [../docs/curation/MANIFEST.md](../docs/curation/MANIFEST.md).
 
+## 0.8.0 (2026-12-30): new game required
+
+Lumina replaces Lux: new light in every interior, with real shadows, darker corners, and sun that draws the windows on the
+floor. The list is now 116 mods and 23.1 GB. The manifest says `savesFrom = "0.8.0"`: older saves use plugins that
+left. Research: [lighting.md](research/lighting.md).
+
+- **Added, Lighting section:**
+  - Lumina 1.0.5 ([Nexus 197082](https://www.nexusmods.com/skyrimspecialedition/mods/197082), file 862840), with the Default templates, its own candle horns and its patch for Window
+    Shadows Ultimate
+  - Luma Utility 2.1.0.0 ([Nexus 177961](https://www.nexusmods.com/skyrimspecialedition/mods/177961), file 832718) and XEMI Utility 1.7.0.0 ([Nexus 159084](https://www.nexusmods.com/skyrimspecialedition/mods/159084), file 810289), which Lumina
+    needs
+  - Interior DALC Fix 1.0.1 ([Nexus 187914](https://www.nexusmods.com/skyrimspecialedition/mods/187914), file 793569), which Lumina's page recommends
+  - Window Shadows Ultimate 1.4.7 ([Nexus 150494](https://www.nexusmods.com/skyrimspecialedition/mods/150494), file 852247), with the window masks of Faultier's and Tomato's textures
+  - Sovngarde Local Shadows, one file of the list's own: Lumina's local shadow setting, under the Golden Hour preset
+- **Removed:** Lux with its update and Patch Hub, Lux Orbis with its Patch Hub, Lux CS, and ISL Helper. Why: the owner
+  chose Lumina, which doesn't work with Lux, lights the towns' lamps itself, and doesn't recommend ISL Helper. Lux Via
+  stays for the roads.
+- **Changed, installers:** CS Light with its Lumina choices, Embers XD with its standard plugins, Vanaheimr's mine blending
+  with the vanilla version, and the Northern Roads and Nordic Cut patches without their Lux and Lux Orbis plugins. Their
+  names now end in "(Lumina)", so an update from 0.7.0 installs them again instead of keeping the old choices.
+- **Fixed, the text of Tree Wind:** it said the wind was off until turned on in the menu. It is on once installed.
+- **Conflicts:** Lumina wins over NAT III and Particle Patch on light beam meshes, and over NAT III on the weathers of
+  Blackreach and Apocrypha, on purpose. The outdoor skies stay NAT III's. PGPatcher still patches 96
+  of Lumina's meshes. Lumina changes back 41 records of the unofficial patch and 12 of Update.esm, and Window Shadows
+  Ultimate 119: positions, states and weather links of references they relight. `curate reverts` finds no seam in the
+  water.
+- **Load order:** `Lumina.esp` loads after `Embers XD.esp`, by a rule in `loot/userlist.yaml`, as Lumina's page asks. A
+  second sort changes nothing.
+- **Look:** windows seen from outside at night are whiter, without the gold Lux Orbis gave them.
+- **Checked, the CPU in Whiterun and Riverwood** (the owner's report): it is the NVIDIA driver compiling shaders at a new
+  place or view, and it did the same before 0.7.0
+  ([community-shaders.md](research/community-shaders.md)). Nothing in the list was changed for it.
+- **Tested:** the release candidate in its final order, with its own PGPatcher output and distant world: 16 of 16 stops,
+  save and load. Interiors, towns at night and roads were compared with 0.7.0 in pictures of the same views.
+- **Tested, the one-click install:** over an installed 0.7.0, with the lab's files as the result, and PGPatcher with the
+  same 16,307 files and 0 errors. The in-world test of that install passed too, 16 of 16 stops with save and load, while
+  its distant world was still the one 0.7.0 made.
+- **After the update, make the distant world again** (Ready stage). Until then the game skips the old one's plugins,
+  which need Lux, so far objects can be wrong.
+- **Not tested:** the owner playing it.
+- **Not measured:** the frame rate against 0.7.0.
+
 ## 0.7.0 (2026-12-22): safe for saves from 0.5.0 on
 
 The distant world: what you see from far away now matches the list's trees, mountains, roads and ground. It is made on

@@ -1,0 +1,13 @@
+name = "Sovngarde Local Shadows"
+why = "Lets lamps, candles and fires cast shadows."
+
+[source]
+# One file: the Golden Hour preset's Light Limit Fix settings with local shadows on. Values from Lumina's own
+# LightLimitFix.json. Community Shaders only reads settings from the packs in use, so Lumina's own copy, which is in
+# another pack, does nothing in this list.
+bundled = "lumina-local-shadows"
+
+# Requires: golden-hour, lumina.
+# Conflicts (checked 2026-12-30, list 0.8.0): Golden Hour has no file with this name.
+# Load order: no plugin.
+# Save safety: safe for an existing save (settings only).

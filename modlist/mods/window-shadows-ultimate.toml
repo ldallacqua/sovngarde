@@ -1,0 +1,34 @@
+name = "Window Shadows Ultimate"
+why = "Daylight comes in through the windows and draws their shape on the floor."
+
+[source]
+# 1.4.7.
+nexus = { mod = 150494, file = 852247 }
+
+[install]
+kind = "fomod"
+
+[[install.choices]]
+step = "Window Mask Textures Patches"
+group = "Mask Textures"
+select = ["Faultier's PBR Windows", "Tomato's Whiterun Remake", "Tomato's PBR Farmhouses 2.0"]
+
+[[install.choices]]
+step = "Window Glow Emissive"
+group = "Window Glow"
+select = ["Vanilla"]
+
+[[install.choices]]
+step = "Light Ray Brightness"
+group = "Light Rays"
+select = ["Normal"]
+
+# Requires: base-object-swapper, xemi-utility, luma-utility. Lumina has a patch for it (lumina's "Window Shadows
+#   Ultimate" choice).
+#   Its page and LOOT also name Ambient Templates for Lighting Mods (153425); left out, because Lumina brings its own
+#   templates. The in-game tests passed without it.
+# Choices: the window masks of the list's texture mods.
+# Conflicts (checked 2026-12-30, list 0.8.0): it changes 118 window lights the unofficial patch also changed
+#   (`curate reverts`), nearly all their link to the weather. On purpose: it relights the windows.
+# Load order: near the end, before Lumina's patch for it (LOOT, no rule needed).
+# Save safety: new game required, as the rest of the interior lighting.

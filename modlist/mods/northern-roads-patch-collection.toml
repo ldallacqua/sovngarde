@@ -1,8 +1,9 @@
-name = "Northern Roads Patch Collection"
-why = "Makes Northern Roads fit Lux, Lux Orbis, Lux Via, Live Another Life and the Creation Club."
+# The name has "(Lumina)" so that a PC with list 0.7.0 installs it again: same file, other installer choices.
+name = "Northern Roads Patch Collection (Lumina)"
+why = "Makes Northern Roads fit Lux Via, Live Another Life and the Creation Club."
 
 [source]
-# 1.41.1. Lux, Lux Orbis, Lux Via, the six Creation Club patches, Live Another Life, and the Blended Roads Solitude
+# 1.41.1. Lux Via, the six Creation Club patches, Live Another Life, and the Blended Roads Solitude
 # Bridge Fix (TomatoRim's Solitude bridge comes from Blended Roads). Not the experimental "Lux Via - NR bridges", nor
 # the Better Dynamic Snow patch, which is for 2.11 and older.
 nexus = { mod = 77386, file = 812353 }
@@ -20,7 +21,7 @@ select = ["I'VE READ AND UNDERSTAND 💬"]
 [[install.choices]]
 step = "Main patches"
 group = "GGUNIT's mods"
-select = ["Lux", "Lux Orbis", "Lux Via"]
+select = ["Lux Via"]
 
 [[install.choices]]
 step = "Main patches"
@@ -234,6 +235,6 @@ select = []
 
 # Requires: northern-roads, and the mods it patches (in the list).
 # Conflicts (checked 2026-12-07, list 0.5.0): no file in common.
-# Load order: eleven patch plugins, where LOOT sorts them.
+# Load order: nine patch plugins, where LOOT sorts them.
 # Save safety: needs a new game: its plugin changes the world's cells, which a running save stores. List 0.5.0 asks
 #   for one.

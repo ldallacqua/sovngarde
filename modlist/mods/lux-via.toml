@@ -44,6 +44,6 @@ select = []
 # Plugins: Lux - Resources.esp, Lux Via - plugin.esp (light), Lux Via.esp (full); 4 BSAs.
 # Conflicts (checked 2026-12-05, list 0.4.0): Lux Via - plugin.esp wins over 7 USSEP navmeshes and 1 of HearthFires,
 #   around the bridges it rebuilt; its author says their navigation had to be redone. On purpose.
-# Load order: the list's LOOT rule puts Lux Orbis.esp after Lux Via - plugin.esp, as Lux Via's author asks.
+# Load order: before Northern Roads.esp (the list's LOOT rule).
 # Save safety: new game required. It adds references and changes cells, which a running save may have stored;
 #   not tested on an old save.

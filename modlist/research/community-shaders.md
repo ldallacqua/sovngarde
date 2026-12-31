@@ -155,8 +155,8 @@ the hand installs):
 - **Display Tweaks:** the shipped INI, unchanged: VSync on, a 240 fps limit, and the display mode from
   `SkyrimPrefs.ini` (borderless, 3840×2160 on the owner's PC). Sovngarde now writes `SSEDisplayTweaks_Custom.ini`
   at every Play (see below).
-- **Everything else** keeps its defaults until the owner tests in game. Tree Wind is off until turned on in the
-  menu (Landscape & Textures > Tree Wind) [R].
+- **Everything else** keeps its defaults until the owner tests in game. Corrected 2026-12-30: Tree Wind
+  is on as soon as its file is installed, not off until turned on in the menu.
 
 ## Graphics settings (written by Sovngarde)
 
@@ -276,3 +276,29 @@ it off, the full in-world test passes: 16 of 16 stops, save and load. The lighti
 - **The owner's decision (2026-12-05):** list 0.3.2 ships `Grass-cliffs-enabled = false` and only the game's
   grass distance. The `far` choice comes back once the list ships a grass cache. Sovngarde 0.1.4 moves an Overwrite
   copy of a list INI to `Backups/overwrite/` ([MODLIST.md](../../docs/MODLIST.md), "Options").
+
+## 2026-12-30: high CPU in Whiterun and Riverwood is the driver compiling shaders
+
+Question: why does the CPU stay high inside Whiterun and in Riverwood, as if shaders never stopped compiling (the owner's
+report)?
+
+**Takeaway:** they are shaders compiling, in the NVIDIA driver, when a place or a view is new. It calms down after about
+45 seconds standing still in Riverwood and 95 in Whiterun. Nothing in the list was changed for it.
+
+Measured on the owner's PC with the game running, per thread, every 2 seconds. 100% is one core.
+
+- **The game alone** takes about 135%: one core for the main thread, always, and a third of another for the rest. The
+  frame rate cap doesn't lower the main thread's core, probably because the cap waits in a loop.
+- **The driver** (threads of `nvwgf2umx.dll`) adds 200 to 300% on arrival and with a turning camera. Standing still in
+  Riverwood it fell from 154% to about 14 to 60%.
+- **The driver keeps its work.** On a second start in the same place it averaged 53%, against 66% in the first. Its cache
+  grew by only 10 MB, to 727 MB of a 1024 MB limit. The limit is the player's own NVIDIA setting. A driver update
+  empties the cache: the owner's was on 2026-12-25.
+- **Not Tree Wind.** With and without it, camera turning, 16-second averages: Riverwood 448, 410 and 416% against 446, 425
+  and 434%; Whiterun 396, 351 and 165% against 319, 352 and 191%. The graphics card uses 10 to 18 W more with it.
+- **Not the grass cache, nor the distant world:** the list without its grass cache, and the list from before 0.7.0, had
+  about the same load (321 and 315%, against 301 to 307%).
+- **The disk** reads distant blocks again and again only while the camera circles, as the in-world test's does. Standing
+  still it reads under 1 MB/s.
+
+Not verified: a newer Community Shaders, and a larger driver cache.
